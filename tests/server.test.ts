@@ -9,6 +9,8 @@ import { seedAdmin, DEMO_PASSWORD } from "@/server/db/seed";
 import { hashPassword, verifyPassword } from "@/server/password";
 import { renderCommercialPdf } from "@/server/pdf";
 import { DEFAULT_SETTINGS } from "@/lib/site-content";
+import { canDecide, decide, openApproval, resolveApprover } from "@/server/approvals";
+import type { CurrentUser } from "@/server/auth";
 
 let db: DB;
 
@@ -90,5 +92,40 @@ describe("PDF", () => {
     const draft = await renderCommercialPdf({ ...base, isFinal: false });
     expect(Buffer.from(final.slice(0, 5)).toString()).toBe("%PDF-");
     expect(final.length).toBeGreaterThan(draft.length);
+  });
+});
+
+describe("validation N+1", () => {
+  const userByEmail = async (email: string) => {
+    const [u] = await db.select().from(schema.users).where(eq(schema.users.email, email));
+    return u as unknown as CurrentUser;
+  };
+
+  it("remonte la hiérarchie jusqu'au manager disposant d'un compte", async () => {
+    const chauffeur = await userByEmail("chauffeur@demo.sentrajet.sn");
+    const flotte = await userByEmail("flotte@demo.sentrajet.sn");
+    const mecano = await userByEmail("mecanicien@demo.sentrajet.sn");
+    expect((await resolveApprover(db, chauffeur.id)).userId).toBe(flotte.id);
+    expect((await resolveApprover(db, mecano.id)).userId).toBe(flotte.id);
+    const admin = await userByEmail("admin@demo.sentrajet.sn");
+    expect(await resolveApprover(db, admin.id)).toEqual({ userId: null, label: "Direction" });
+  });
+
+  it("une note de frais n'est validée que par le N+1, jamais par son auteur", async () => {
+    const chauffeur = await userByEmail("chauffeur@demo.sentrajet.sn");
+    const flotte = await userByEmail("flotte@demo.sentrajet.sn");
+    const [exp] = await db
+      .insert(schema.expenses)
+      .values({ category: "note_de_frais", label: "Repas mission (test)", amountHt: 5000, taxAmount: 0, amountTtc: 5000, spentAt: "2026-11-10", paymentMethod: "wave", paymentReference: "T-1" })
+      .returning();
+    const r = await openApproval(db, { kind: "expense", entityId: exp.id, title: "Note de frais test", amount: 5000, requester: chauffeur });
+    expect(r.autoApproved).toBe(false);
+    const [a] = await db.select().from(schema.approvals).where(eq(schema.approvals.entityId, exp.id));
+    expect(canDecide(chauffeur, a)).toBe(false);
+    expect(canDecide(flotte, a)).toBe(true);
+    expect((await decide(flotte, a.id, false, null)).ok).toBe(false);
+    expect((await decide(flotte, a.id, true, null)).ok).toBe(true);
+    const [after] = await db.select().from(schema.expenses).where(eq(schema.expenses.id, exp.id));
+    expect(after.status).toBe("validee");
   });
 });

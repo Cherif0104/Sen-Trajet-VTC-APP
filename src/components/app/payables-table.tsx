@@ -1,9 +1,10 @@
+import { ProofFields } from "@/components/app/proof-fields";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
-import { ActionForm, SelectField, SubmitButton, TextField } from "@/components/forms";
+import { ActionForm, SubmitButton, TextField } from "@/components/forms";
 import { Badge, StatusBadge } from "@/components/app/ui";
 import { cancelPayable, markPayablePaid } from "@/server/actions/admin-suppliers";
 import type { schema } from "@/server/db";
-import { PAYABLE_STATUSES, PAYMENT_METHODS, payableKindLabel, paymentMethodLabel } from "@/lib/domain";
+import { PAYABLE_STATUSES, payableKindLabel, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { daysLate } from "@/lib/schedule";
 
@@ -59,11 +60,11 @@ export function PayablesTable({ rows, penaltyPerDay, today }: { rows: Payable[];
                     {r.status === "a_payer" && (
                       <details className="group text-right">
                         <summary className="inline-flex cursor-pointer list-none rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:border-gold">Régler</summary>
-                        <div className="mt-2 w-64 space-y-2 rounded-lg border border-border bg-white p-3 text-left shadow-sm">
+                        <div className="mt-2 w-80 space-y-2 rounded-lg border border-border bg-white p-3 text-left shadow-sm">
                           <ActionForm action={markPayablePaid} className="space-y-2">
                             <input type="hidden" name="id" value={r.id} />
                             <TextField name="paidAt" type="date" label="Payé le" defaultValue={today} />
-                            <SelectField name="method" label="Mode" options={PAYMENT_METHODS} defaultValue="wave" />
+                            <ProofFields />
                             <SubmitButton className="w-full">Enregistrer le paiement</SubmitButton>
                           </ActionForm>
                           <ConfirmActionButton action={cancelPayable} fields={{ id: r.id }} confirm={`Annuler l'échéance « ${r.label} » ?`} size="sm" variant="ghost" className="w-full text-destructive">

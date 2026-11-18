@@ -18,10 +18,12 @@ describe("permissions", () => {
   });
 
   it("ne donne aucun droit back-office aux comptes externes", () => {
-    for (const role of ["client", "proprietaire", "chauffeur"] as const) {
+    for (const role of ["client", "proprietaire"] as const) {
       expect(ROLE_PERMISSIONS[role]).toEqual([]);
       expect(isStaff(role)).toBe(false);
     }
+    expect(ROLE_PERMISSIONS.chauffeur).toEqual(["self.service"]);
+    expect(isStaff("chauffeur")).toBe(false);
     expect(can(null, "dashboard.view")).toBe(false);
     expect(can("inconnu", "dashboard.view")).toBe(false);
   });

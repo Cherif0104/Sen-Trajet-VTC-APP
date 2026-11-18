@@ -2,6 +2,7 @@ import type { Role } from "./domain";
 
 export const PERMISSIONS = [
   "dashboard.view",
+  "self.service",
   "requests.manage",
   "quotes.manage",
   "missions.manage",
@@ -14,6 +15,9 @@ export const PERMISSIONS = [
   "invoices.manage",
   "finance.manage",
   "suppliers.manage",
+  "accounting.manage",
+  "hr.manage",
+  "payroll.manage",
   "reports.view",
   "maintenance.manage",
   "content.manage",
@@ -31,6 +35,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   admin: ALL,
   commercial: [
     "dashboard.view",
+    "self.service",
     "requests.manage",
     "quotes.manage",
     "missions.manage",
@@ -41,6 +46,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   flotte: [
     "dashboard.view",
+    "self.service",
     "vehicles.manage",
     "catalog.manage",
     "owners.manage",
@@ -51,16 +57,22 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   financier: [
     "dashboard.view",
+    "self.service",
     "invoices.manage",
     "finance.manage",
     "suppliers.manage",
+    "accounting.manage",
+    "payroll.manage",
     "reports.view",
     "contracts.manage",
     "quotes.manage",
   ],
+  rh: ["dashboard.view", "self.service", "hr.manage", "payroll.manage", "drivers.manage", "contracts.manage"],
+  mecanicien: ["dashboard.view", "self.service", "maintenance.manage"],
+  employe: ["dashboard.view", "self.service"],
   client: [],
   proprietaire: [],
-  chauffeur: [],
+  chauffeur: ["self.service"],
 };
 
 export function can(role: string | null | undefined, permission: Permission): boolean {
@@ -81,6 +93,7 @@ export function homeFor(role: string): string {
 
 export const PERMISSION_LABELS: Record<Permission, string> = {
   "dashboard.view": "Tableau de bord",
+  "self.service": "Mon dossier : congés, avances, notes de frais, bulletins",
   "requests.manage": "Demandes et réservations",
   "quotes.manage": "Devis",
   "missions.manage": "Missions",
@@ -93,6 +106,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "invoices.manage": "Facturation",
   "finance.manage": "Finances",
   "suppliers.manage": "Fournisseurs",
+  "accounting.manage": "Comptabilité (journal, pièces, exports)",
+  "hr.manage": "Ressources humaines (dossiers du personnel)",
+  "payroll.manage": "Paie (bulletins et versements)",
   "reports.view": "Rapports et exports",
   "maintenance.manage": "Maintenance",
   "content.manage": "Contenus, partenaires, témoignages",

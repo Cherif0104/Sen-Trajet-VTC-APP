@@ -145,6 +145,7 @@ export const owners = pgTable("owners", {
   city: text("city"),
   status: text("status").notNull().default("prospect"),
   payoutDetails: text("payout_details"),
+  photoFileId: uuid("photo_file_id"),
   notes: text("notes"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -189,6 +190,8 @@ export const vehicles = pgTable(
     inspectionExpiresAt: date("inspection_expires_at"),
     insuranceExpiresAt: date("insurance_expires_at"),
     hasGps: boolean("has_gps").notNull().default(false),
+    condition: text("condition"),
+    conditionNotes: text("condition_notes"),
     customFeatures: jsonb("custom_features").$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -235,6 +238,7 @@ export const customers = pgTable(
     city: text("city"),
     address: text("address"),
     source: text("source").notNull().default("site"),
+    photoFileId: uuid("photo_file_id"),
     notes: text("notes"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -327,6 +331,7 @@ export const drivers = pgTable("drivers", {
   fullName: text("full_name").notNull(),
   phone: text("phone"),
   email: text("email"),
+  employeeId: uuid("employee_id").references((): AnyPgColumn => employees.id, { onDelete: "set null" }),
   licenseNumber: text("license_number"),
   licenseExpiry: date("license_expiry"),
   languages: text("languages"),
@@ -434,6 +439,8 @@ export const contracts = pgTable("contracts", {
   paymentDay: integer("payment_day"),
   latePenaltyPerDay: integer("late_penalty_per_day"),
   usageZone: text("usage_zone"),
+  noticeDays: integer("notice_days"),
+  employeeId: uuid("employee_id").references((): AnyPgColumn => employees.id, { onDelete: "set null" }),
   terms: text("terms"),
   status: text("status").notNull().default("brouillon"),
   sharedWithParty: boolean("shared_with_party").notNull().default(false),
@@ -528,10 +535,169 @@ export const expenses = pgTable("expenses", {
   spentAt: date("spent_at").notNull(),
   supplier: text("supplier"),
   supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+  employeeId: uuid("employee_id").references((): AnyPgColumn => employees.id, { onDelete: "set null" }),
+  paymentMethod: text("payment_method"),
+  paymentReference: text("payment_reference"),
+  proofUrl: text("proof_url"),
+  status: text("status").notNull().default("a_valider"),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
   notes: text("notes"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
+
+export const contractEvents = pgTable(
+  "contract_events",
+  {
+    id: id(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull().default("note"),
+    eventDate: date("event_date").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    fileId: uuid("file_id").references(() => files.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("contract_events_idx").on(t.contractId)],
+);
+
+/* ───────── Ressources humaines ───────── */
+
+export const departments = pgTable("departments", {
+  id: id(),
+  name: text("name").notNull(),
+  code: text("code"),
+  description: text("description"),
+  headEmployeeId: uuid("head_employee_id").references((): AnyPgColumn => employees.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const employees = pgTable(
+  "employees",
+  {
+    id: id(),
+    matricule: text("matricule").notNull(),
+    fullName: text("full_name").notNull(),
+    photoFileId: uuid("photo_file_id"),
+    position: text("position").notNull().default("autre"),
+    jobTitle: text("job_title"),
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+    managerId: uuid("manager_id").references((): AnyPgColumn => employees.id, { onDelete: "set null" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    employmentType: text("employment_type").notNull().default("cdi"),
+    hireDate: date("hire_date"),
+    trialEndDate: date("trial_end_date"),
+    endDate: date("end_date"),
+    status: text("status").notNull().default("actif"),
+    phone: text("phone"),
+    email: text("email"),
+    address: text("address"),
+    city: text("city"),
+    birthDate: date("birth_date"),
+    birthPlace: text("birth_place"),
+    nationalId: text("national_id"),
+    emergencyContact: text("emergency_contact"),
+    baseSalary: integer("base_salary"),
+    allowances: integer("allowances"),
+    salaryPaymentMethod: text("salary_payment_method"),
+    salaryAccount: text("salary_account"),
+    notes: text("notes"),
+    validationStatus: text("validation_status").notNull().default("valide"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("employees_matricule_idx").on(t.matricule), index("employees_manager_idx").on(t.managerId), index("employees_user_idx").on(t.userId)],
+);
+
+export const leaveRequests = pgTable(
+  "leave_requests",
+  {
+    id: id(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    type: text("type").notNull().default("conge_annuel"),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    days: integer("days").notNull(),
+    reason: text("reason"),
+    status: text("status").notNull().default("en_attente"),
+    fileId: uuid("file_id").references(() => files.id, { onDelete: "set null" }),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("leave_employee_idx").on(t.employeeId)],
+);
+
+export const salaryAdvances = pgTable("salary_advances", {
+  id: id(),
+  employeeId: uuid("employee_id")
+    .notNull()
+    .references(() => employees.id, { onDelete: "cascade" }),
+  amount: integer("amount").notNull(),
+  reason: text("reason"),
+  status: text("status").notNull().default("en_attente"),
+  paidAt: date("paid_at"),
+  method: text("method"),
+  reference: text("reference"),
+  expenseId: uuid("expense_id"),
+  payslipId: uuid("payslip_id"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const payslips = pgTable(
+  "payslips",
+  {
+    id: id(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    period: text("period").notNull(),
+    baseSalary: integer("base_salary").notNull().default(0),
+    allowances: integer("allowances").notNull().default(0),
+    bonuses: integer("bonuses").notNull().default(0),
+    deductions: integer("deductions").notNull().default(0),
+    advances: integer("advances").notNull().default(0),
+    netPay: integer("net_pay").notNull().default(0),
+    status: text("status").notNull().default("brouillon"),
+    paidAt: date("paid_at"),
+    method: text("method"),
+    reference: text("reference"),
+    expenseId: uuid("expense_id"),
+    notes: text("notes"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("payslips_emp_period_idx").on(t.employeeId, t.period)],
+);
+
+/** Circuit de validation hiérarchique (N+1) commun à toutes les demandes. */
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: id(),
+    kind: text("kind").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    title: text("title").notNull(),
+    amount: integer("amount"),
+    payload: jsonb("payload").$type<Record<string, unknown>>(),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    approverUserId: uuid("approver_user_id").references(() => users.id, { onDelete: "set null" }),
+    approverLabel: text("approver_label"),
+    status: text("status").notNull().default("en_attente"),
+    comment: text("comment"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("approvals_approver_idx").on(t.approverUserId, t.status), index("approvals_entity_idx").on(t.kind, t.entityId)],
+);
 
 /* ───────── Contenus & communication ───────── */
 

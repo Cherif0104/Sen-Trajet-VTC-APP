@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { OwnerForm } from "@/components/app/owner-form";
 import { Card, PageHeader, StatusBadge } from "@/components/app/ui";
+import { PersonAvatar } from "@/components/app/person-avatar";
+import { PhotoUploadForm } from "@/components/app/photo-upload-form";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { CONTRACT_STATUSES, PUBLICATION_STATUSES, SUBMISSION_STATUSES, paymentMethodLabel } from "@/lib/domain";
@@ -27,6 +29,12 @@ export default async function OwnerDetail({ params }: PageProps<"/admin/propriet
       <PageHeader back={{ href: "/admin/proprietaires", label: "Propriétaires" }} title={o.fullName} description={o.userId ? "Compte espace propriétaire actif" : "Pas de compte espace propriétaire"} />
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Fiche">
+            <div className="mb-5 flex items-center gap-4">
+              <PersonAvatar name={o.fullName} fileId={o.photoFileId} size="lg" />
+              <div className="flex-1">
+                <PhotoUploadForm target="owner" id={o.id} />
+              </div>
+            </div>
           <OwnerForm owner={o} />
         </Card>
         <div className="space-y-6">

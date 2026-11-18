@@ -15,6 +15,13 @@
       "when": 1794999645936,
       "tag": "0001_modules_os",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795001662890,
+      "tag": "0002_rh_compta_validations",
+      "breakpoints": true
     }
   ]
 }

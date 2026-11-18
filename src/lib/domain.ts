@@ -18,13 +18,16 @@ export const ROLES = [
   { value: "admin", label: "Administrateur" },
   { value: "commercial", label: "Commercial" },
   { value: "flotte", label: "Gestionnaire de flotte" },
-  { value: "financier", label: "Financier" },
+  { value: "financier", label: "Financier / comptable" },
+  { value: "rh", label: "Ressources humaines" },
+  { value: "mecanicien", label: "Mécanicien" },
+  { value: "employe", label: "Personnel administratif" },
   { value: "client", label: "Client" },
   { value: "proprietaire", label: "Propriétaire partenaire" },
   { value: "chauffeur", label: "Chauffeur" },
 ] as const;
 export type Role = (typeof ROLES)[number]["value"];
-export const STAFF_ROLES: Role[] = ["super_admin", "admin", "commercial", "flotte", "financier"];
+export const STAFF_ROLES: Role[] = ["super_admin", "admin", "commercial", "flotte", "financier", "rh", "mecanicien", "employe"];
 export const roleLabel = (v: string) => labelOf(ROLES, v);
 
 export const ACCOUNT_TYPES = [
@@ -195,7 +198,9 @@ export const EXPENSE_CATEGORIES = [
   { value: "carburant", label: "Carburant" },
   { value: "entretien", label: "Entretien et réparations" },
   { value: "assurance", label: "Assurance" },
-  { value: "salaires", label: "Salaires chauffeurs" },
+  { value: "salaires", label: "Salaires et rémunérations" },
+  { value: "avance_personnel", label: "Avance sur salaire (récupérable)" },
+  { value: "note_de_frais", label: "Note de frais du personnel" },
   { value: "peage", label: "Péages et stationnement" },
   { value: "reversement", label: "Reversement propriétaire" },
   { value: "location_vehicule", label: "Location de véhicule (fournisseur)" },
@@ -305,6 +310,14 @@ export const DOC_TYPES = [
   { value: "piece_identite", label: "Pièce d'identité" },
   { value: "contrat", label: "Contrat" },
   { value: "photo", label: "Photo du véhicule" },
+  { value: "contrat_travail", label: "Contrat de travail" },
+  { value: "cv", label: "CV" },
+  { value: "diplome", label: "Diplôme ou attestation de formation" },
+  { value: "casier", label: "Extrait de casier judiciaire" },
+  { value: "certificat_medical", label: "Certificat médical" },
+  { value: "attestation", label: "Attestation (travail, résidence…)" },
+  { value: "rib", label: "RIB ou coordonnées de paiement" },
+  { value: "facture", label: "Facture ou reçu" },
   { value: "autre", label: "Autre document" },
 ] as const;
 export const docTypeLabel = (v: string) => labelOf(DOC_TYPES, v);
@@ -315,10 +328,12 @@ export const DOC_STATUSES = [
 ] as const;
 
 export const CONTRACT_TYPES = [
-  { value: "client", label: "Contrat client" },
+  { value: "client", label: "Contrat de prestation client" },
   { value: "corporate", label: "Contrat corporate" },
-  { value: "proprietaire", label: "Partenariat propriétaire" },
+  { value: "proprietaire", label: "Contrat d'exploitation (propriétaire partenaire)" },
   { value: "fournisseur", label: "Contrat fournisseur (location de véhicule…)" },
+  { value: "acquisition", label: "Acquisition d'un véhicule (achat, vente échelonnée)" },
+  { value: "travail", label: "Contrat de travail" },
 ] as const;
 export const contractTypeLabel = (v: string) => labelOf(CONTRACT_TYPES, v);
 export const CONTRACT_STATUSES = [
@@ -400,3 +415,113 @@ export const VEHICLE_OWNERSHIP = [
   { value: "proprietaire_partenaire", label: "Confié par un propriétaire partenaire" },
 ] as const;
 export const vehicleOwnershipLabel = (v: string) => labelOf(VEHICLE_OWNERSHIP, v);
+
+/* ───────── Ressources humaines ───────── */
+
+export const EMPLOYEE_POSITIONS = [
+  { value: "direction", label: "Direction" },
+  { value: "chauffeur", label: "Chauffeur" },
+  { value: "commercial", label: "Commercial" },
+  { value: "gestionnaire_flotte", label: "Gestionnaire de flotte" },
+  { value: "mecanicien", label: "Mécanicien" },
+  { value: "comptable", label: "Comptable / financier" },
+  { value: "rh", label: "Ressources humaines" },
+  { value: "administratif", label: "Administratif / assistanat" },
+  { value: "autre", label: "Autre poste" },
+] as const;
+export const employeePositionLabel = (v: string) => labelOf(EMPLOYEE_POSITIONS, v);
+
+export const EMPLOYMENT_TYPES = [
+  { value: "cdi", label: "CDI" },
+  { value: "cdd", label: "CDD" },
+  { value: "stage", label: "Stage" },
+  { value: "journalier", label: "Journalier" },
+  { value: "prestataire", label: "Prestataire" },
+] as const;
+export const employmentTypeLabel = (v: string) => labelOf(EMPLOYMENT_TYPES, v);
+
+export const EMPLOYEE_STATUSES = [
+  { value: "actif", label: "En poste", tone: "success" },
+  { value: "essai", label: "Période d'essai", tone: "info" },
+  { value: "conge", label: "En congé", tone: "warning" },
+  { value: "suspendu", label: "Suspendu", tone: "danger" },
+  { value: "sorti", label: "Sorti des effectifs", tone: "muted" },
+] as const;
+
+export const VALIDATION_STATUSES = [
+  { value: "en_attente", label: "En attente de validation", tone: "warning" },
+  { value: "valide", label: "Validé", tone: "success" },
+  { value: "rejete", label: "Refusé", tone: "danger" },
+] as const;
+
+export const LEAVE_TYPES = [
+  { value: "conge_annuel", label: "Congé annuel" },
+  { value: "maladie", label: "Maladie" },
+  { value: "permission", label: "Permission exceptionnelle" },
+  { value: "sans_solde", label: "Congé sans solde" },
+  { value: "maternite_paternite", label: "Maternité / paternité" },
+  { value: "autre", label: "Autre absence" },
+] as const;
+export const leaveTypeLabel = (v: string) => labelOf(LEAVE_TYPES, v);
+
+export const REQUEST_STATUSES_HR = [
+  { value: "en_attente", label: "En attente", tone: "warning" },
+  { value: "approuve", label: "Approuvé", tone: "success" },
+  { value: "rejete", label: "Refusé", tone: "danger" },
+  { value: "annule", label: "Annulé", tone: "muted" },
+  { value: "verse", label: "Versé", tone: "info" },
+  { value: "deduit", label: "Déduit de la paie", tone: "muted" },
+] as const;
+
+export const PAYSLIP_STATUSES = [
+  { value: "brouillon", label: "Brouillon", tone: "muted" },
+  { value: "a_valider", label: "À valider", tone: "warning" },
+  { value: "valide", label: "Validé, à payer", tone: "info" },
+  { value: "paye", label: "Payé", tone: "success" },
+  { value: "annule", label: "Annulé", tone: "muted" },
+] as const;
+
+export const EXPENSE_STATUSES = [
+  { value: "a_valider", label: "À valider", tone: "warning" },
+  { value: "validee", label: "Validée", tone: "success" },
+  { value: "rejetee", label: "Refusée", tone: "danger" },
+  { value: "sans_justificatif", label: "Justificatif manquant", tone: "danger" },
+] as const;
+
+export const expenseStatusLabel = (v: string) => labelOf(EXPENSE_STATUSES, v);
+
+export const APPROVAL_KINDS = [
+  { value: "expense", label: "Dépense" },
+  { value: "leave", label: "Congé ou absence" },
+  { value: "advance", label: "Avance sur salaire" },
+  { value: "payslip", label: "Bulletin de paie" },
+  { value: "employee_create", label: "Nouvelle fiche RH" },
+  { value: "employee_change", label: "Modification de fiche RH" },
+] as const;
+export const approvalKindLabel = (v: string) => labelOf(APPROVAL_KINDS, v);
+
+export const VEHICLE_CONDITIONS = [
+  { value: "neuf", label: "Neuf" },
+  { value: "tres_bon", label: "Très bon état" },
+  { value: "bon", label: "Bon état" },
+  { value: "moyen", label: "État moyen" },
+  { value: "a_reviser", label: "À réviser" },
+] as const;
+export const vehicleConditionLabel = (v: string) => labelOf(VEHICLE_CONDITIONS, v);
+
+export const CONTRACT_EVENT_KINDS = [
+  { value: "avenant", label: "Avenant" },
+  { value: "etat_des_lieux", label: "État des lieux / remise du véhicule" },
+  { value: "relance", label: "Relance ou mise en demeure" },
+  { value: "renouvellement", label: "Renouvellement" },
+  { value: "resiliation", label: "Résiliation ou préavis" },
+  { value: "note", label: "Note de suivi" },
+] as const;
+export const contractEventKindLabel = (v: string) => labelOf(CONTRACT_EVENT_KINDS, v);
+
+/** Contrat attendu selon l'origine du véhicule. */
+export const CONTRACT_FOR_OWNERSHIP: Record<string, string> = {
+  propre: "acquisition",
+  location_fournisseur: "fournisseur",
+  proprietaire_partenaire: "proprietaire",
+};

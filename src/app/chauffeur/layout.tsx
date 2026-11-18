@@ -22,6 +22,7 @@ export default async function DriverLayout({ children }: LayoutProps<"/chauffeur
           items: [
             { href: "/chauffeur", label: "Mes missions", icon: "missions", exact: true },
             { href: "/chauffeur/notifications", label: "Notifications", icon: "bell", badge: unread },
+            { href: "/chauffeur/dossier", label: "Mon dossier RH", icon: "staff" },
             { href: "/chauffeur/profil", label: "Mon profil", icon: "user" },
           ],
         },

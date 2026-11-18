@@ -1,12 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { audit } from "../core";
 import { fileUrl, storeFile, validateFile } from "../files";
 import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
 import {
+  CONTRACT_FOR_OWNERSHIP,
+  VEHICLE_CONDITIONS,
+  contractTypeLabel,
   VEHICLE_OWNERSHIP,
   COMMERCIAL_STATUSES,
   DRIVER_STATUSES,
@@ -62,12 +65,28 @@ export const saveVehicle = adminAction("vehicles.manage", async (user, fd) => {
     .filter(Boolean)
     .slice(0, 30);
   const featureIds = fd.getAll("features").map(String).filter((v) => /^[0-9a-f-]{36}$/.test(v));
+  const ownership = oneOf(fd, "ownership", VEHICLE_OWNERSHIP, "propre");
+  const ownerId = ownership === "proprietaire_partenaire" ? str(fd, "ownerId") : null;
+  const supplierId = ownership === "location_fournisseur" ? str(fd, "supplierId") : null;
+  if (ownership === "proprietaire_partenaire" && !ownerId) throw new UserError("Choisissez le propriétaire partenaire.", { cause: "ownerId" });
+  if (ownership === "location_fournisseur" && !supplierId) throw new UserError("Choisissez le loueur.", { cause: "supplierId" });
+  const [before] = id ? await db.select({ publicationStatus: schema.vehicles.publicationStatus }).from(schema.vehicles).where(eq(schema.vehicles.id, id)) : [];
+  if (publicationStatus === "publie" && before?.publicationStatus !== "publie") {
+    const linked = id
+      ? await db.$count(schema.contracts, and(eq(schema.contracts.vehicleId, id), inArray(schema.contracts.status, ["signe", "actif"]), eq(schema.contracts.type, CONTRACT_FOR_OWNERSHIP[ownership])))
+      : 0;
+    if (!linked)
+      throw new UserError(
+        `Avant publication, rattachez ce véhicule à un contrat signé ou actif de type « ${contractTypeLabel(CONTRACT_FOR_OWNERSHIP[ownership])} ».`,
+        { cause: "publicationStatus" },
+      );
+  }
   const data = {
     brand,
     model,
     version: str(fd, "version"),
     categoryId: str(fd, "categoryId"),
-    ownerId: str(fd, "ownerId"),
+    ownerId,
     year,
     transmission: str(fd, "transmission") ? oneOf(fd, "transmission", TRANSMISSIONS) : null,
     fuel: str(fd, "fuel") ? oneOf(fd, "fuel", FUELS) : null,
@@ -77,8 +96,10 @@ export const saveVehicle = adminAction("vehicles.manage", async (user, fd) => {
     color: str(fd, "color"),
     plate: str(fd, "plate"),
     mileage: int(fd, "mileage"),
-    ownership: oneOf(fd, "ownership", VEHICLE_OWNERSHIP, "propre"),
-    supplierId: str(fd, "supplierId"),
+    ownership,
+    supplierId,
+    condition: str(fd, "condition") ? oneOf(fd, "condition", VEHICLE_CONDITIONS) : null,
+    conditionNotes: str(fd, "conditionNotes"),
     vin: str(fd, "vin"),
     firstRegistrationDate: dateOrNull(fd, "firstRegistrationDate"),
     inspectionExpiresAt: dateOrNull(fd, "inspectionExpiresAt"),

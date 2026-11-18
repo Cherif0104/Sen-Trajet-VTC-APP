@@ -2,13 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { audit, computeTotals, nextReference, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
 import { storeFile, validateFile } from "../files";
+import { employeeOfUser, openApproval } from "../approvals";
+import { readProof, storeExpenseProof } from "../proof";
+import { can } from "@/lib/permissions";
 import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
-import { CONTRACT_STATUSES, CONTRACT_TYPES, EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/domain";
+import { CONTRACT_EVENT_KINDS, CONTRACT_STATUSES, CONTRACT_TYPES, EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
 import type { LineItem } from "../db/schema";
@@ -27,6 +30,12 @@ export const saveContract = adminAction("contracts.manage", async (user, fd) => 
   if (type === "proprietaire" && !ownerId) throw new UserError("Sélectionnez le propriétaire.", { cause: "ownerId" });
   if (type === "fournisseur" && !supplierId) throw new UserError("Sélectionnez le fournisseur.", { cause: "supplierId" });
   if ((type === "client" || type === "corporate") && !customerId) throw new UserError("Sélectionnez le client.", { cause: "customerId" });
+  const employeeId = str(fd, "employeeId");
+  const vehicleIdIn = str(fd, "vehicleId");
+  if (type === "travail" && !employeeId) throw new UserError("Sélectionnez le salarié.", { cause: "employeeId" });
+  if ((type === "acquisition" || type === "fournisseur") && !vehicleIdIn) throw new UserError("Sélectionnez le véhicule concerné.", { cause: "vehicleId" });
+  const noticeDays = int(fd, "noticeDays");
+  if (noticeDays !== null && (noticeDays < 0 || noticeDays > 365)) throw new UserError("Préavis invalide.", { cause: "noticeDays" });
   const paymentDay = int(fd, "paymentDay");
   if (paymentDay !== null && (paymentDay < 1 || paymentDay > 28)) throw new UserError("Jour d'échéance entre 1 et 28.", { cause: "paymentDay" });
   const startDate = dateOrNull(fd, "startDate");
@@ -43,8 +52,10 @@ export const saveContract = adminAction("contracts.manage", async (user, fd) => 
     title: req(fd, "title", "L'intitulé"),
     customerId: type === "client" || type === "corporate" ? customerId : null,
     ownerId: type === "proprietaire" ? ownerId : null,
-    supplierId: type === "fournisseur" ? supplierId : null,
-    vehicleId: str(fd, "vehicleId"),
+    supplierId: type === "fournisseur" || type === "acquisition" ? supplierId : null,
+    employeeId: type === "travail" ? employeeId : null,
+    vehicleId: vehicleIdIn,
+    noticeDays,
     startDate,
     endDate,
     amount: int(fd, "amount"),
@@ -88,6 +99,26 @@ export const saveContract = adminAction("contracts.manage", async (user, fd) => 
   revalidatePath("/admin/contrats");
   revalidatePath(`/admin/contrats/${contractId}`);
   return { ok: true, message: "Contrat enregistré.", redirectTo: id ? undefined : `/admin/contrats/${contractId}` };
+});
+
+export const addContractEvent = adminAction("contracts.manage", async (user, fd) => {
+  const db = await getDb();
+  const contractId = req(fd, "contractId", "Le contrat");
+  const eventDate = dateOrNull(fd, "eventDate") ?? todayIso();
+  const kind = oneOf(fd, "kind", CONTRACT_EVENT_KINDS, "note");
+  const title = req(fd, "title", "L'intitulé");
+  const file = fd.get("file");
+  if (file instanceof File && file.size > 0) {
+    const err = validateFile(file);
+    if (err) throw new UserError(err, { cause: "file" });
+  }
+  await db.transaction(async (tx) => {
+    const fileId = file instanceof File && file.size > 0 ? await storeFile(tx, file, { entityType: "contract", entityId: contractId, uploadedBy: user.id }) : null;
+    await tx.insert(schema.contractEvents).values({ contractId, kind, eventDate, title, description: str(fd, "description"), fileId, createdBy: user.id });
+  });
+  await audit(user.id, "contract.event", "contract", contractId, { kind });
+  revalidatePath(`/admin/contrats/${contractId}`);
+  return { ok: true, message: "Étape ajoutée au suivi." };
 });
 
 /* ───────── Factures ───────── */
@@ -208,72 +239,121 @@ export const recordOwnerPayout = adminAction("finance.manage", async (user, fd) 
   const amount = int(fd, "amount");
   if (!amount || amount <= 0) throw new UserError("Montant invalide.", { cause: "amount" });
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
+  if (paidAt > todayIso()) throw new UserError("La date de paiement ne peut pas être future.", { cause: "paidAt" });
   const method = oneOf(fd, "method", PAYMENT_METHODS);
+  const proof = readProof(fd, method);
   const [o] = await db.select().from(schema.owners).where(eq(schema.owners.id, ownerId));
   if (!o) throw new UserError("Propriétaire introuvable.", { cause: "ownerId" });
-  await db.insert(schema.payments).values({
-    direction: "decaissement",
-    ownerId,
-    contractId: str(fd, "contractId"),
-    amount,
-    method,
-    reference: str(fd, "reference"),
-    paidAt,
-    notes: str(fd, "notes"),
-    createdBy: user.id,
+  await db.transaction(async (tx) => {
+    const [p] = await tx
+      .insert(schema.payments)
+      .values({
+        direction: "decaissement",
+        ownerId,
+        contractId: str(fd, "contractId"),
+        amount,
+        method,
+        reference: [proof.reference, proof.proofUrl].filter(Boolean).join(" · ") || null,
+        paidAt,
+        notes: str(fd, "notes"),
+        createdBy: user.id,
+      })
+      .returning({ id: schema.payments.id });
+    if (proof.file) {
+      const fileId = await storeFile(tx, proof.file, { entityType: "payment", entityId: p.id, uploadedBy: user.id });
+      await tx.insert(schema.documents).values({ fileId, entityType: "payment", entityId: p.id, docType: "facture", label: "Preuve de reversement", status: "valide", uploadedBy: user.id });
+    }
   });
   await notifyUser(db, o.userId, "Reversement enregistré", `${fcfa(amount)} le ${paidAt}`, "/proprietaire/paiements");
   await audit(user.id, "payout.record", "owner", ownerId, { amount });
   revalidatePath("/admin/finances");
-  return { ok: true, message: "Reversement enregistré." };
+  revalidatePath("/admin/comptabilite");
+  return { ok: true, message: "Reversement enregistré avec sa preuve." };
 });
 
-export const saveExpense = adminAction("finance.manage", async (user, fd) => {
+/** Toute dépense part en validation N+1 et n'est comptée qu'une fois validée, avec sa preuve. */
+export const saveExpense = adminAction("self.service", async (user, fd) => {
   const db = await getDb();
   const amountHt = int(fd, "amountHt");
   if (amountHt === null || amountHt <= 0) throw new UserError("Montant HT invalide.", { cause: "amountHt" });
   const taxAmount = int(fd, "taxAmount") ?? 0;
   if (taxAmount < 0) throw new UserError("TVA invalide.", { cause: "taxAmount" });
-  const receipt = fd.get("receipt");
-  if (receipt instanceof File && receipt.size > 0) {
-    const err = validateFile(receipt);
-    if (err) throw new UserError(err, { cause: "receipt" });
-  }
-  const supplierId = str(fd, "supplierId");
+  const spentAt = dateOrNull(fd, "spentAt") ?? todayIso();
+  if (spentAt > todayIso()) throw new UserError("La date de la dépense ne peut pas être future.", { cause: "spentAt" });
+  const method = oneOf(fd, "method", PAYMENT_METHODS);
+  const proof = readProof(fd, method);
+  const isFinance = can(user.role, "finance.manage");
+  const supplierId = isFinance ? str(fd, "supplierId") : null;
   const [supplierRow] = supplierId ? await db.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, supplierId)) : [];
   if (supplierId && !supplierRow) throw new UserError("Fournisseur introuvable.", { cause: "supplierId" });
-  await db.transaction(async (tx) => {
+  const me = await employeeOfUser(db, user.id);
+  const category = isFinance ? oneOf(fd, "category", EXPENSE_CATEGORIES) : "note_de_frais";
+  const label = req(fd, "label", "Le libellé");
+  const result = await db.transaction(async (tx) => {
     const [e] = await tx
       .insert(schema.expenses)
       .values({
-        category: oneOf(fd, "category", EXPENSE_CATEGORIES),
+        category,
         vehicleId: str(fd, "vehicleId"),
-        label: req(fd, "label", "Le libellé"),
+        label,
         amountHt,
         taxAmount,
         amountTtc: amountHt + taxAmount,
-        spentAt: dateOrNull(fd, "spentAt") ?? todayIso(),
+        spentAt,
         supplier: supplierRow?.name ?? str(fd, "supplier"),
         supplierId: supplierRow ? supplierId : null,
+        employeeId: isFinance ? str(fd, "employeeId") : (me?.id ?? null),
+        paymentMethod: method,
+        paymentReference: proof.reference,
+        proofUrl: proof.proofUrl,
+        status: "a_valider",
         notes: str(fd, "notes"),
         createdBy: user.id,
       })
       .returning({ id: schema.expenses.id });
-    if (receipt instanceof File && receipt.size > 0) {
-      const fileId = await storeFile(tx, receipt, { entityType: "expense", entityId: e.id, uploadedBy: user.id });
-      await tx.insert(schema.documents).values({ fileId, entityType: "expense", entityId: e.id, docType: "autre", label: "Justificatif", status: "valide", uploadedBy: user.id });
-    }
+    if (proof.file) await storeExpenseProof(tx, e.id, proof.file, user.id);
+    return openApproval(tx, { kind: "expense", entityId: e.id, title: label, amount: amountHt + taxAmount, requester: user });
   });
-  await audit(user.id, "expense.create", "expense");
+  await audit(user.id, "expense.create", "expense", null, { label, auto: result.autoApproved });
   revalidatePath("/admin/finances");
-  return { ok: true, message: "Dépense enregistrée." };
+  revalidatePath("/admin/comptabilite");
+  revalidatePath("/admin/moi");
+  revalidatePath("/chauffeur/dossier");
+  return { ok: true, message: result.autoApproved ? "Dépense enregistrée et validée." : `Dépense enregistrée, en attente de validation par ${result.approverLabel}.` };
+});
+
+/** Ajoute la preuve manquante d'une dépense ancienne et la remet dans le circuit de validation. */
+export const attachExpenseProof = adminAction("finance.manage", async (user, fd) => {
+  const db = await getDb();
+  const id = req(fd, "id", "La dépense");
+  const [e] = await db.select().from(schema.expenses).where(eq(schema.expenses.id, id));
+  if (!e) throw new UserError("Dépense introuvable.");
+  const method = oneOf(fd, "method", PAYMENT_METHODS);
+  const proof = readProof(fd, method);
+  await db.transaction(async (tx) => {
+    if (proof.file) await storeExpenseProof(tx, id, proof.file, user.id);
+    await tx
+      .update(schema.expenses)
+      .set({ paymentMethod: method, paymentReference: proof.reference ?? e.paymentReference, proofUrl: proof.proofUrl ?? e.proofUrl, status: e.status === "validee" ? "validee" : "a_valider" })
+      .where(eq(schema.expenses.id, id));
+    if (e.status !== "validee") await openApproval(tx, { kind: "expense", entityId: id, title: e.label, amount: e.amountTtc, requester: user });
+  });
+  await audit(user.id, "expense.proof", "expense", id);
+  revalidatePath("/admin/finances");
+  revalidatePath("/admin/comptabilite");
+  return { ok: true, message: "Justificatif ajouté." };
 });
 
 export const deleteExpense = buttonAction("finance.manage", async (user, fd) => {
   const db = await getDb();
   const id = String(fd.get("id"));
+  const [e] = await db.select({ status: schema.expenses.status }).from(schema.expenses).where(eq(schema.expenses.id, id));
+  if (!e) return { ok: false, message: "Dépense introuvable." };
+  if (e.status === "validee") return { ok: false, message: "Une dépense validée reste au journal pour la traçabilité : elle ne peut pas être supprimée." };
   await db.delete(schema.expenses).where(eq(schema.expenses.id, id));
+  await db.delete(schema.approvals).where(and(eq(schema.approvals.kind, "expense"), eq(schema.approvals.entityId, id), eq(schema.approvals.status, "en_attente")));
   await audit(user.id, "expense.delete", "expense", id);
   revalidatePath("/admin/finances");
+  revalidatePath("/admin/comptabilite");
   return { ok: true, message: "Dépense supprimée." };
 });

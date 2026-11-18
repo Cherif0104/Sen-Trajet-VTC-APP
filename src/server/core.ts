@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema, type DB } from "./db";
 import { sendQueuedEmail } from "./email";
-import type { Role } from "@/lib/domain";
+import { STAFF_ROLES } from "@/lib/domain";
 import { can, type Permission } from "@/lib/permissions";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -61,7 +61,7 @@ export async function notifyUser(conn: Conn, userId: string | null | undefined, 
 
 /** Notifie toutes les personnes de l'équipe qui disposent de la permission donnée. */
 export async function notifyStaff(conn: Conn, permission: Permission, title: string, body?: string, link?: string) {
-  const roles = (["super_admin", "admin", "commercial", "flotte", "financier"] as Role[]).filter((r) => can(r, permission));
+  const roles = STAFF_ROLES.filter((r) => can(r, permission));
   const staff = await conn
     .select({ id: schema.users.id })
     .from(schema.users)

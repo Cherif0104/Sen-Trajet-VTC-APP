@@ -3,9 +3,9 @@ import { getCurrentUser } from "@/server/auth";
 import { audit } from "@/server/core";
 import { getDb, schema } from "@/server/db";
 import { formatMoney, renderSummaryPdf } from "@/server/pdf";
-import { financeReport, periodOf } from "@/server/queries/finance";
+import { CHANNELS, financeReport, journal, periodOf } from "@/server/queries/finance";
 import { getSettings } from "@/server/settings";
-import { accountTypeLabel, expenseCategoryLabel, invoiceStatusLabel, paymentMethodLabel, requestStatusLabel, serviceLabel } from "@/lib/domain";
+import { EXPENSE_CATEGORIES, accountTypeLabel, expenseCategoryLabel, expenseStatusLabel, invoiceStatusLabel, paymentMethodLabel, requestStatusLabel, serviceLabel } from "@/lib/domain";
 import { can } from "@/lib/permissions";
 import { toCsv } from "@/lib/csv";
 
@@ -55,8 +55,51 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[kind]">)
       );
     return csv(
       toCsv(
-        ["Date", "Categorie", "Libelle", "Fournisseur", "Vehicule", "Montant HT", "TVA", "Montant TTC"],
-        r.expenses.map(({ e, brand, model }) => [e.spentAt, expenseCategoryLabel(e.category), e.label, e.supplier, brand ? `${brand} ${model}` : "", e.amountHt, e.taxAmount, e.amountTtc]),
+        ["Date", "Categorie", "Libelle", "Fournisseur", "Vehicule", "Montant HT", "TVA", "Montant TTC", "Statut", "Moyen", "Reference", "Lien de transaction", "Pieces jointes"],
+        r.expenses.map(({ e, brand, model, docs }) => [
+          e.spentAt,
+          expenseCategoryLabel(e.category),
+          e.label,
+          e.supplier,
+          brand ? `${brand} ${model}` : "",
+          e.amountHt,
+          e.taxAmount,
+          e.amountTtc,
+          expenseStatusLabel(e.status),
+          e.paymentMethod ? paymentMethodLabel(e.paymentMethod) : "",
+          e.paymentReference,
+          e.proofUrl,
+          docs,
+        ]),
+      ),
+    );
+  }
+
+  if (kind === "journal") {
+    if (!can(user.role, "accounting.manage")) return new Response("Accès refusé", { status: 403 });
+    const j = await journal(period);
+    await audit(user.id, "export.journal", "report", null, period);
+    let balance = 0;
+    return csv(
+      toCsv(
+        ["Date", "Piece", "Libelle", "Categorie", "Canal", "Moyen", "Recette", "Depense", "Solde cumule", "Reference", "Lien de transaction", "Piece jointe"],
+        j.entries.map((x) => {
+          balance += x.inflow - x.outflow;
+          return [
+            x.date,
+            x.piece,
+            x.label,
+            EXPENSE_CATEGORIES.some((c) => c.value === x.category) ? expenseCategoryLabel(x.category) : x.category,
+            CHANNELS.find((c) => c.value === x.channel)?.label ?? x.channel,
+            x.method ? paymentMethodLabel(x.method) : "",
+            x.inflow || "",
+            x.outflow || "",
+            balance,
+            x.proof.reference ?? "",
+            x.proof.url ?? "",
+            x.proof.fileId ? `${new URL(req.url).origin}/api/files/${x.proof.fileId}` : "",
+          ];
+        }),
       ),
     );
   }

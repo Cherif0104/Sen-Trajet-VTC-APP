@@ -4,6 +4,7 @@ import { requirePermission } from "@/server/auth";
 import { logout } from "@/server/actions/public";
 import { getDb, schema } from "@/server/db";
 import { unreadCount } from "@/server/queries/client";
+import { pendingApprovalCount } from "@/server/approvals";
 import { getSettings } from "@/server/settings";
 import { roleLabel } from "@/lib/domain";
 import { isoDayFromNow } from "@/lib/format";
@@ -14,7 +15,7 @@ export const metadata = { title: { default: "Back-office", template: "%s · Back
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requirePermission("dashboard.view");
   const db = await getDb();
-  const [settings, unread, requests, messages, submissions, testimonials, overduePayables] = await Promise.all([
+  const [settings, unread, requests, messages, submissions, testimonials, overduePayables, approvals] = await Promise.all([
     getSettings(),
     unreadCount(user.id),
     db.$count(schema.requests, eq(schema.requests.status, "nouvelle")),
@@ -22,12 +23,19 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     db.$count(schema.ownerSubmissions, eq(schema.ownerSubmissions.status, "soumis")),
     db.$count(schema.testimonials, eq(schema.testimonials.status, "en_attente")),
     db.$count(schema.payables, and(eq(schema.payables.status, "a_payer"), lt(schema.payables.dueDate, isoDayFromNow(0)))),
+    pendingApprovalCount(user),
   ]);
-  const c = { requests, messages, submissions, testimonials, overduePayables };
+  const c = { requests, messages, submissions, testimonials, overduePayables, approvals };
 
   type Item = NavSection["items"][number] & { perm: Permission };
   const sections: { title?: string; items: Item[] }[] = [
-    { items: [{ href: "/admin", label: "Tableau de bord", icon: "dashboard", exact: true, perm: "dashboard.view" }] },
+    {
+      items: [
+        { href: "/admin", label: "Tableau de bord", icon: "dashboard", exact: true, perm: "dashboard.view" },
+        { href: "/admin/validations", label: "Validations", icon: "approvals", badge: c.approvals, perm: "dashboard.view" },
+        { href: "/admin/moi", label: "Mon dossier", icon: "user", perm: "self.service" },
+      ],
+    },
     {
       title: "Commercial",
       items: [
@@ -56,7 +64,17 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         { href: "/admin/fournisseurs", label: "Fournisseurs", icon: "suppliers", badge: c?.overduePayables, perm: "suppliers.manage" },
         { href: "/admin/factures", label: "Facturation", icon: "invoices", perm: "invoices.manage" },
         { href: "/admin/finances", label: "Finances", icon: "finance", perm: "finance.manage" },
+        { href: "/admin/comptabilite", label: "Comptabilité", icon: "accounting", perm: "accounting.manage" },
         { href: "/admin/rapports", label: "Rapports & exports", icon: "reports", perm: "reports.view" },
+      ],
+    },
+    {
+      title: "Ressources humaines",
+      items: [
+        { href: "/admin/rh", label: "Personnel", icon: "staff", perm: "hr.manage" },
+        { href: "/admin/rh/organisation", label: "Organisation", icon: "org", perm: "hr.manage" },
+        { href: "/admin/rh/conges", label: "Congés & absences", icon: "leaves", perm: "hr.manage" },
+        { href: "/admin/rh/paie", label: "Paie", icon: "payroll", perm: "payroll.manage" },
       ],
     },
     {

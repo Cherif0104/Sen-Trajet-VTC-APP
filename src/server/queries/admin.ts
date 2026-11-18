@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { getDb, schema } from "../db";
+import { CONTRACT_FOR_OWNERSHIP, docTypeLabel } from "@/lib/domain";
 
 const monthKey = (d: Date) => d.toISOString().slice(0, 7);
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -48,7 +49,7 @@ export async function dashboardData() {
     db.$count(schema.messages, eq(schema.messages.status, "nouveau")),
     db.select({ createdAt: schema.requests.createdAt, kind: schema.requests.kind }).from(schema.requests).where(gte(schema.requests.createdAt, new Date(since))),
     db.select({ amount: schema.payments.amount, paidAt: schema.payments.paidAt, direction: schema.payments.direction }).from(schema.payments).where(gte(schema.payments.paidAt, since)),
-    db.select({ amount: schema.expenses.amountTtc, spentAt: schema.expenses.spentAt }).from(schema.expenses).where(gte(schema.expenses.spentAt, since)),
+    db.select({ amount: schema.expenses.amountTtc, spentAt: schema.expenses.spentAt }).from(schema.expenses).where(and(gte(schema.expenses.spentAt, since), eq(schema.expenses.status, "validee"))),
     db
       .select({ due: sql<number>`coalesce(sum(${schema.invoices.total} - ${schema.invoices.amountPaid}), 0)::int`, n: sql<number>`count(*)::int` })
       .from(schema.invoices)
@@ -85,7 +86,7 @@ export async function dashboardData() {
   ]);
 
   const in30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-  const [vehicleDocs, payablesDue] = await Promise.all([
+  const [vehicleDocs, payablesDue, activeAnchors, hrDocs, hrPeople] = await Promise.all([
     db
       .select({
         id: schema.vehicles.id,
@@ -97,7 +98,7 @@ export async function dashboardData() {
         ownership: schema.vehicles.ownership,
       })
       .from(schema.vehicles)
-      .where(and(ne(schema.vehicles.publicationStatus, "archive"), isNotNull(schema.vehicles.plate))),
+      .where(ne(schema.vehicles.publicationStatus, "archive")),
     db
       .select({ id: schema.payables.id, label: schema.payables.label, dueDate: schema.payables.dueDate, amount: schema.payables.amount, supplierId: schema.payables.supplierId, supplier: schema.suppliers.name })
       .from(schema.payables)
@@ -105,10 +106,34 @@ export async function dashboardData() {
       .where(and(eq(schema.payables.status, "a_payer"), lte(schema.payables.dueDate, in15)))
       .orderBy(asc(schema.payables.dueDate))
       .limit(8),
+    db
+      .select({ vehicleId: schema.contracts.vehicleId, type: schema.contracts.type })
+      .from(schema.contracts)
+      .where(and(isNotNull(schema.contracts.vehicleId), inArray(schema.contracts.status, ["signe", "actif"]))),
+    db
+      .select({ id: schema.documents.id, entityId: schema.documents.entityId, docType: schema.documents.docType, expiresAt: schema.documents.expiresAt, name: schema.employees.fullName })
+      .from(schema.documents)
+      .innerJoin(schema.employees, eq(schema.employees.id, schema.documents.entityId))
+      .where(and(eq(schema.documents.entityType, "employee"), isNotNull(schema.documents.expiresAt), lte(schema.documents.expiresAt, in30), ne(schema.employees.status, "sorti"))),
+    db
+      .select({ id: schema.employees.id, name: schema.employees.fullName, endDate: schema.employees.endDate, trialEndDate: schema.employees.trialEndDate })
+      .from(schema.employees)
+      .where(ne(schema.employees.status, "sorti")),
   ]);
+  const anchored = new Set(activeAnchors.map((a) => `${a.vehicleId}:${a.type}`));
+  const hrAlerts = [
+    ...hrDocs.map((d) => ({ id: d.id, employeeId: d.entityId, label: `${docTypeLabel(d.docType)} — ${d.name}`, date: d.expiresAt!, expired: d.expiresAt! < today })),
+    ...hrPeople.flatMap((p) => [
+      ...(p.endDate && p.endDate <= in30 ? [{ id: `${p.id}-end`, employeeId: p.id, label: `Fin de contrat — ${p.name}`, date: p.endDate, expired: p.endDate < today }] : []),
+      ...(p.trialEndDate && p.trialEndDate >= today && p.trialEndDate <= in30 ? [{ id: `${p.id}-trial`, employeeId: p.id, label: `Fin de période d'essai — ${p.name}`, date: p.trialEndDate, expired: false }] : []),
+    ]),
+  ].sort((a, b) => a.date.localeCompare(b.date));
   const vehicleAlerts = vehicleDocs.flatMap((v) => {
     const out: { id: string; vehicleId: string; label: string; date: string | null; expired: boolean }[] = [];
     const name = `${v.brand} ${v.model}${v.plate ? ` (${v.plate})` : ""}`;
+    if (!anchored.has(`${v.id}:${CONTRACT_FOR_OWNERSHIP[v.ownership] ?? "acquisition"}`))
+      out.push({ id: `${v.id}-ct`, vehicleId: v.id, label: `Sans contrat de rattachement — ${name}`, date: null, expired: true });
+    if (!v.plate) return out;
     if (v.inspection && v.inspection <= in30) out.push({ id: `${v.id}-vt`, vehicleId: v.id, label: `Visite technique — ${name}`, date: v.inspection, expired: v.inspection < today });
     if (!v.insurance) out.push({ id: `${v.id}-as`, vehicleId: v.id, label: `Assurance non renseignée — ${name}`, date: null, expired: true });
     else if (v.insurance <= in30) out.push({ id: `${v.id}-as`, vehicleId: v.id, label: `Assurance — ${name}`, date: v.insurance, expired: v.insurance < today });
@@ -131,6 +156,7 @@ export async function dashboardData() {
   return {
     vehicleAlerts,
     payablesDue,
+    hrAlerts,
     kpi: {
       newRequests,
       openRequests,

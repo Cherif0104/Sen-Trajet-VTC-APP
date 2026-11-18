@@ -9,6 +9,7 @@ import { storeFile, validateFile } from "../files";
 import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
 import { PAYABLE_KINDS, PAYMENT_METHODS, SUPPLIER_CATEGORIES } from "@/lib/domain";
 import { buildSchedule } from "@/lib/schedule";
+import { readProof, storeExpenseProof } from "../proof";
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -117,6 +118,7 @@ export const markPayablePaid = adminAction("suppliers.manage", async (user, fd) 
   if (p.status !== "a_payer") throw new UserError("Cette échéance n'est plus à payer.");
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
   if (paidAt > todayIso()) throw new UserError("La date de paiement ne peut pas être dans le futur.", { cause: "paidAt" });
+  const proof = readProof(fd, method);
   const [s] = await db.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, p.supplierId));
   const [c] = p.contractId ? await db.select({ vehicleId: schema.contracts.vehicleId }).from(schema.contracts).where(eq(schema.contracts.id, p.contractId)) : [];
   await db.transaction(async (tx) => {
@@ -135,10 +137,21 @@ export const markPayablePaid = adminAction("suppliers.manage", async (user, fd) 
           spentAt: paidAt,
           supplier: s?.name ?? null,
           supplierId: p.supplierId,
+          paymentMethod: method,
+          paymentReference: proof.reference,
+          proofUrl: proof.proofUrl,
+          status: "validee",
+          approvedBy: user.id,
+          approvedAt: new Date(),
+          notes: "Échéance d'un contrat fournisseur signé.",
           createdBy: user.id,
         })
         .returning({ id: schema.expenses.id });
       expenseId = e.id;
+      if (proof.file) await storeExpenseProof(tx, e.id, proof.file, user.id, `Preuve de paiement — ${p.label}`);
+    } else if (proof.file) {
+      const fileId = await storeFile(tx, proof.file, { entityType: "supplier", entityId: p.supplierId, uploadedBy: user.id });
+      await tx.insert(schema.documents).values({ fileId, entityType: "supplier", entityId: p.supplierId, docType: "facture", label: `Preuve de paiement — ${p.label}`, status: "valide", uploadedBy: user.id });
     }
     await tx.update(schema.payables).set({ status: "paye", paidAt, method, expenseId }).where(eq(schema.payables.id, id));
   });

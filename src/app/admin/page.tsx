@@ -156,6 +156,24 @@ export default async function AdminDashboard() {
         </Card>
       )}
 
+      {show("hr.manage") && d.hrAlerts.length > 0 && (
+        <Card title="Ressources humaines : échéances sous 30 jours" className="mt-6">
+          <ul className="grid gap-3 md:grid-cols-2">
+            {d.hrAlerts.map((a) => (
+              <li key={a.id} className="flex items-start gap-3 rounded-lg border border-border p-3">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                <Link href={`/admin/rh/${a.employeeId}`} className="text-sm hover:text-gold">
+                  <span className="font-medium">{a.label}</span>
+                  <span className={`block text-xs ${a.expired ? "text-red-600" : "text-muted-foreground"}`}>
+                    {a.expired ? "Dépassé depuis le" : "Le"} {fdate(a.date)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {(show("maintenance.manage") || show("owners.manage")) && (
         <Card title="Rappels (échéances sous 15 jours ou dépassées)" className="mt-6">
           {d.maint.length === 0 && d.docs.length === 0 ? (

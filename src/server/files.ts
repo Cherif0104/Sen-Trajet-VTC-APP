@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema, type DB } from "./db";
 import type { CurrentUser } from "./auth";
-import { can, type Permission } from "@/lib/permissions";
+import { can, isStaff, type Permission } from "@/lib/permissions";
 
 export const MAX_FILE_BYTES = 3.5 * 1024 * 1024;
 const ALLOWED = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
@@ -51,15 +51,28 @@ const ENTITY_PERMISSION: Record<string, Permission> = {
   content: "content.manage",
   supplier: "suppliers.manage",
   stamp: "settings.manage",
+  payment: "finance.manage",
+  customer: "customers.manage",
+  employee: "hr.manage",
+  leave: "hr.manage",
+  contract_event: "contracts.manage",
 };
 
 export async function canReadFile(user: CurrentUser | null, file: { isPublic: boolean; entityType: string | null; entityId: string | null; uploadedBy: string | null }) {
   if (file.isPublic) return true;
   if (!user) return false;
+  if (file.entityType === "employee_photo" && isStaff(user.role)) return true;
+  if (file.entityType === "expense" && can(user.role, "accounting.manage")) return true;
   if (file.uploadedBy === user.id) return true;
   const perm = file.entityType ? ENTITY_PERMISSION[file.entityType] : undefined;
   if (perm && can(user.role, perm)) return true;
   if (user.role === "super_admin" || user.role === "admin") return true;
+
+  if (file.entityType === "employee" && file.entityId) {
+    const db = await getDb();
+    const [e] = await db.select({ id: schema.employees.id }).from(schema.employees).where(and(eq(schema.employees.id, file.entityId), eq(schema.employees.userId, user.id))).limit(1);
+    return !!e;
+  }
 
   if (user.role === "proprietaire" && file.entityId) {
     const db = await getDb();

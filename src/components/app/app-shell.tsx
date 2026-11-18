@@ -40,6 +40,12 @@ import {
   Store,
   MapPinned,
   Newspaper,
+  IdCard,
+  Network,
+  CalendarDays,
+  HandCoins,
+  BookOpenCheck,
+  Stamp,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -77,6 +83,12 @@ const ICONS = {
   suppliers: Store,
   news: Newspaper,
   destinations: MapPinned,
+  staff: IdCard,
+  org: Network,
+  leaves: CalendarDays,
+  payroll: HandCoins,
+  accounting: BookOpenCheck,
+  approvals: Stamp,
 } as const;
 export type IconName = keyof typeof ICONS;
 

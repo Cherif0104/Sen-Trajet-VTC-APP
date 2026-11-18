@@ -152,6 +152,8 @@ export async function seedDemo(db: DB) {
       mk("entreprise@demo.sentrajet.sn", "Aminata Sow (démo)", "client", { accountType: "entreprise", companyName: "Société Démo SARL", jobTitle: "Responsable logistique" }),
       mk("proprietaire@demo.sentrajet.sn", "Ousmane Diallo (démo)", "proprietaire"),
       mk("chauffeur@demo.sentrajet.sn", "Mamadou Gueye (démo)", "chauffeur"),
+      mk("rh@demo.sentrajet.sn", "Aïssatou Ka (démo)", "rh"),
+      mk("mecanicien@demo.sentrajet.sn", "Babacar Sène (démo)", "mecanicien"),
     ])
     .returning();
   const byEmail = (e: string) => users.find((u) => u.email === e)!;
@@ -290,13 +292,31 @@ export async function seedDemo(db: DB) {
   await db.insert(schema.counters).values({ key: "invoice", year, value: 1 });
   await db.insert(schema.payments).values({ invoiceId: inv.id, amount: 200000, method: "wave", paidAt: day(-1), direction: "encaissement", createdBy: admin.id });
   await db.insert(schema.expenses).values([
-    { category: "carburant", vehicleId: hilux.id, label: "Carburant mission Kédougou (démo)", amountHt: 85000, taxAmount: 0, amountTtc: 85000, spentAt: day(-4) },
-    { category: "peage", vehicleId: hilux.id, label: "Péage autoroute (démo)", amountHt: 6000, taxAmount: 0, amountTtc: 6000, spentAt: day(-5) },
+    { category: "carburant", vehicleId: hilux.id, label: "Carburant mission Kédougou (démo)", amountHt: 85000, taxAmount: 0, amountTtc: 85000, spentAt: day(-4), paymentMethod: "wave", paymentReference: "DEMO-WAVE-0001", status: "validee" },
+    { category: "peage", vehicleId: hilux.id, label: "Péage autoroute (démo)", amountHt: 6000, taxAmount: 0, amountTtc: 6000, spentAt: day(-5), status: "sans_justificatif" },
   ]);
+
+  const [dirDept, expDept, comDept, finDept] = await db
+    .insert(schema.departments)
+    .values([{ name: "Direction", code: "DIR" }, { name: "Exploitation et flotte", code: "EXP" }, { name: "Commercial", code: "COM" }, { name: "Finances et RH", code: "FIN" }])
+    .returning();
+  const emp = async (matricule: string, u: (typeof users)[number] | null, data: Partial<typeof schema.employees.$inferInsert> & { fullName: string }) =>
+    (await db.insert(schema.employees).values({ matricule, userId: u?.id ?? null, phone: u?.phone ?? null, email: u?.email ?? null, hireDate: day(-200), ...data }).returning())[0];
+  const eDir = await emp("SJP-0001", admin, { fullName: admin.fullName, position: "direction", jobTitle: "Directrice générale (démo)", departmentId: dirDept.id });
+  const eFlotte = await emp("SJP-0002", byEmail("flotte@demo.sentrajet.sn"), { fullName: "Ibrahima Ndiaye (démo)", position: "gestionnaire_flotte", departmentId: expDept.id, managerId: eDir.id, baseSalary: 350000 });
+  await emp("SJP-0003", byEmail("commercial@demo.sentrajet.sn"), { fullName: "Moussa Fall (démo)", position: "commercial", departmentId: comDept.id, managerId: eDir.id, baseSalary: 300000, allowances: 50000 });
+  const eFin = await emp("SJP-0004", byEmail("finance@demo.sentrajet.sn"), { fullName: "Fatou Sarr (démo)", position: "comptable", departmentId: finDept.id, managerId: eDir.id, baseSalary: 320000 });
+  await emp("SJP-0005", byEmail("rh@demo.sentrajet.sn"), { fullName: "Aïssatou Ka (démo)", position: "rh", departmentId: finDept.id, managerId: eFin.id, baseSalary: 280000 });
+  await emp("SJP-0006", byEmail("mecanicien@demo.sentrajet.sn"), { fullName: "Babacar Sène (démo)", position: "mecanicien", departmentId: expDept.id, managerId: eFlotte.id, baseSalary: 200000, employmentType: "cdd", endDate: day(25) });
+  const eDriver = await emp("SJP-0007", driverUser, { fullName: driverUser.fullName, position: "chauffeur", jobTitle: "Chauffeur grand tourisme", departmentId: expDept.id, managerId: eFlotte.id, baseSalary: 180000, allowances: 30000 });
+  await db.update(schema.departments).set({ headEmployeeId: eDir.id }).where(sql`${schema.departments.id} = ${dirDept.id}`);
+  await db.update(schema.departments).set({ headEmployeeId: eFlotte.id }).where(sql`${schema.departments.id} = ${expDept.id}`);
+  await db.update(schema.departments).set({ headEmployeeId: eFin.id }).where(sql`${schema.departments.id} = ${finDept.id}`);
+  await db.insert(schema.counters).values({ key: "employee", year: 0, value: 7 }).onConflictDoNothing();
 
   const [driver] = await db
     .insert(schema.drivers)
-    .values({ userId: driverUser.id, fullName: driverUser.fullName, phone: driverUser.phone, email: driverUser.email, licenseNumber: "DEMO-0001", licenseExpiry: day(400), languages: "Français, Wolof" })
+    .values({ employeeId: eDriver.id, userId: driverUser.id, fullName: driverUser.fullName, phone: driverUser.phone, email: driverUser.email, licenseNumber: "DEMO-0001", licenseExpiry: day(400), languages: "Français, Wolof" })
     .returning();
   await db.insert(schema.missions).values({
     reference: `MIS-${year}-00001`,

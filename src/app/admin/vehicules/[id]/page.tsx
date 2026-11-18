@@ -12,7 +12,7 @@ import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { ownerOptions, supplierOptions } from "@/server/queries/admin";
 import { archiveVehicle, deleteVehicleImage, setVehicleCover, uploadVehicleImages } from "@/server/actions/admin-fleet";
-import { MAINTENANCE_STATUSES, maintenanceTypeLabel, MISSION_STATUSES, PUBLICATION_STATUSES } from "@/lib/domain";
+import { CONTRACT_FOR_OWNERSHIP, CONTRACT_STATUSES, contractTypeLabel, vehicleOwnershipLabel, MAINTENANCE_STATUSES, maintenanceTypeLabel, MISSION_STATUSES, PUBLICATION_STATUSES } from "@/lib/domain";
 import { fdate, fdatetime } from "@/lib/format";
 
 export default async function VehicleDetail({ params }: PageProps<"/admin/vehicules/[id]">) {
@@ -32,6 +32,14 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
     db.select().from(schema.missions).where(eq(schema.missions.vehicleId, id)).orderBy(desc(schema.missions.startAt)).limit(10),
     supplierOptions(),
   ]);
+  const contracts = await db
+    .select({ id: schema.contracts.id, number: schema.contracts.number, title: schema.contracts.title, type: schema.contracts.type, status: schema.contracts.status, endDate: schema.contracts.endDate })
+    .from(schema.contracts)
+    .where(eq(schema.contracts.vehicleId, id))
+    .orderBy(desc(schema.contracts.createdAt));
+  const expectedType = CONTRACT_FOR_OWNERSHIP[v.ownership] ?? "acquisition";
+  const anchor = contracts.find((c) => c.type === expectedType && (c.status === "signe" || c.status === "actif"));
+  const party = v.ownership === "proprietaire_partenaire" && v.ownerId ? `&proprietaire=${v.ownerId}` : v.ownership === "location_fournisseur" && v.supplierId ? `&fournisseur=${v.supplierId}` : "";
   const gallery = [...(v.coverImage && !images.some((i) => i.url === v.coverImage) ? [{ id: "cover", url: v.coverImage, alt: null }] : []), ...images];
 
   return (
@@ -58,6 +66,37 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
       <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
         <VehicleForm vehicle={v} featureIds={vf.map((x) => x.id)} categories={categories} features={features} owners={owners} suppliers={suppliers} />
         <div className="space-y-6">
+          <Card
+            title="Contrat de rattachement"
+            actions={
+              <ButtonLink href={`/admin/contrats/nouveau?type=${expectedType}&vehicule=${v.id}${party}`} size="sm" variant="outline">
+                Nouveau contrat
+              </ButtonLink>
+            }
+          >
+            <p className={`mb-3 rounded-lg p-3 text-sm ${anchor ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+              {vehicleOwnershipLabel(v.ownership)} ·{" "}
+              {anchor ? `rattaché au contrat ${anchor.number}` : `aucun contrat « ${contractTypeLabel(expectedType)} » signé : le véhicule ne peut pas être publié.`}
+            </p>
+            {contracts.length > 0 && (
+              <ul className="space-y-2 text-sm">
+                {contracts.map((c) => (
+                  <li key={c.id}>
+                    <a href={`/admin/contrats/${c.id}`} className="flex items-center justify-between gap-2 hover:text-gold">
+                      <span>
+                        {c.title}
+                        <span className="block text-xs text-muted-foreground">
+                          {c.number} · {contractTypeLabel(c.type)}
+                          {c.endDate ? ` · fin ${fdate(c.endDate)}` : ""}
+                        </span>
+                      </span>
+                      <StatusBadge list={CONTRACT_STATUSES} value={c.status} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
           <Card title="Photos">
             {gallery.length === 0 ? (
               <p className="mb-4 text-sm text-muted-foreground">Aucune photo. Le site affichera un visuel neutre.</p>

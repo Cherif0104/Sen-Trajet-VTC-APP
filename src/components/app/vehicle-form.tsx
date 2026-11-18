@@ -1,6 +1,7 @@
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { saveVehicle } from "@/server/actions/admin-fleet";
-import { COMMERCIAL_STATUSES, FUELS, PUBLICATION_STATUSES, TECHNICAL_STATUSES, TRANSMISSIONS, VEHICLE_OWNERSHIP, WITH_DRIVER } from "@/lib/domain";
+import { OwnershipFields } from "@/components/app/ownership-fields";
+import { COMMERCIAL_STATUSES, FUELS, PUBLICATION_STATUSES, TECHNICAL_STATUSES, TRANSMISSIONS, WITH_DRIVER } from "@/lib/domain";
 import type { schema } from "@/server/db";
 
 type Vehicle = typeof schema.vehicles.$inferSelect;
@@ -41,15 +42,16 @@ export function VehicleForm({
           <TextField name="model" label="Modèle" required defaultValue={v?.model} />
           <TextField name="version" label="Version / finition" defaultValue={v?.version} />
           <SelectField name="categoryId" label="Catégorie" options={categories} placeholder="Sans catégorie" defaultValue={v?.categoryId ?? ""} />
-          <SelectField name="ownerId" label="Propriétaire partenaire" options={owners} placeholder="Véhicule de la société" defaultValue={v?.ownerId ?? ""} />
           <TextField name="plate" label="Immatriculation (interne)" defaultValue={v?.plate} hint="Jamais affichée sur le site." />
         </div>
       </Section>
 
-      <Section title="Détention et documents" hint="Informations internes, jamais affichées sur le site. Les échéances proches sont signalées dans le tableau de bord.">
+      <Section title="Origine et état" hint="Quelle que soit l'origine, le véhicule doit être rattaché à un contrat signé (acquisition, exploitation ou location) avant d'être publié.">
+        <OwnershipFields ownership={v?.ownership} ownerId={v?.ownerId} supplierId={v?.supplierId} condition={v?.condition} conditionNotes={v?.conditionNotes} owners={owners} suppliers={suppliers} />
+      </Section>
+
+      <Section title="Documents et échéances" hint="Informations internes, jamais affichées sur le site. Les échéances proches sont signalées dans le tableau de bord.">
         <div className="grid gap-4 md:grid-cols-3">
-          <SelectField name="ownership" label="Détention" options={VEHICLE_OWNERSHIP} defaultValue={v?.ownership ?? "propre"} />
-          <SelectField name="supplierId" label="Fournisseur (si loué)" options={suppliers} placeholder="—" defaultValue={v?.supplierId ?? ""} />
           <TextField name="vin" label="N° de châssis (VIN)" defaultValue={v?.vin} />
           <TextField name="firstRegistrationDate" type="date" label="1re mise en circulation" defaultValue={v?.firstRegistrationDate} />
           <TextField name="inspectionExpiresAt" type="date" label="Visite technique valable jusqu'au" defaultValue={v?.inspectionExpiresAt} />

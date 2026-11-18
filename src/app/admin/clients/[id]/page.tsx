@@ -1,13 +1,18 @@
 import { notFound } from "next/navigation";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { EntityDocuments } from "@/components/app/entity-documents";
+import { PersonAvatar } from "@/components/app/person-avatar";
+import { PhotoUploadForm } from "@/components/app/photo-upload-form";
 import { CustomerForm } from "@/components/app/customer-form";
 import { Card, PageHeader, StatCard, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { INVOICE_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
+import { DOC_TYPES, INVOICE_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { can } from "@/lib/permissions";
+
+const CUSTOMER_DOCS = DOC_TYPES.filter((d) => ["piece_identite", "contrat", "attestation", "facture", "autre"].includes(d.value));
 
 export default async function CustomerDetail({ params }: PageProps<"/admin/clients/[id]">) {
   const user = await requirePermission("customers.manage");
@@ -16,7 +21,8 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
   const db = await getDb();
   const [c] = await db.select().from(schema.customers).where(eq(schema.customers.id, id)).limit(1);
   if (!c) notFound();
-  const [requests, quotes, invoices, totals] = await Promise.all([
+  const [docs, requests, quotes, invoices, totals] = await Promise.all([
+    db.select().from(schema.documents).where(and(eq(schema.documents.entityType, "customer"), eq(schema.documents.entityId, id))).orderBy(desc(schema.documents.createdAt)),
     db.select().from(schema.requests).where(eq(schema.requests.customerId, id)).orderBy(desc(schema.requests.createdAt)).limit(50),
     db.select().from(schema.quotes).where(eq(schema.quotes.customerId, id)).orderBy(desc(schema.quotes.createdAt)).limit(50),
     db.select().from(schema.invoices).where(eq(schema.invoices.customerId, id)).orderBy(desc(schema.invoices.createdAt)).limit(50),
@@ -43,9 +49,18 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
         <StatCard label="Reste à payer" value={fcfa(Math.max(0, t.billed - t.paid))} />
       </div>
       <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
-        <Card title="Fiche">
-          <CustomerForm customer={c} />
-        </Card>
+        <div className="space-y-6">
+          <Card title="Fiche">
+            <div className="mb-5 flex items-center gap-4">
+              <PersonAvatar name={c.companyName ?? c.fullName} fileId={c.photoFileId} size="lg" />
+              <div className="flex-1">
+                <PhotoUploadForm target="customer" id={c.id} />
+              </div>
+            </div>
+            <CustomerForm customer={c} />
+          </Card>
+          <EntityDocuments entityType="customer" entityId={c.id} docs={docs} docTypes={CUSTOMER_DOCS} canEdit title="Documents du client" />
+        </div>
         <div className="space-y-6">
           <Card title="Demandes">
             <SimpleList
