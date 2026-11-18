@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { getCurrentUser } from "@/server/auth";
 import { renderCommercialPdf } from "@/server/pdf";
+import { loadFileBytes, loadImageBytes } from "@/server/brand-assets";
 import { getSettings } from "@/server/settings";
 import { myCustomerIds } from "@/server/queries/client";
 import { audit } from "@/server/core";
@@ -35,6 +36,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pdf/[kind]/[id]
   const isQuote = kind === "devis";
   const quote = doc as typeof schema.quotes.$inferSelect;
   const invoice = doc as typeof schema.invoices.$inferSelect;
+  const isFinal = doc.status !== "brouillon" && doc.status !== "annulee";
+  const [logo, stamp] = await Promise.all([
+    loadImageBytes(settings.branding.documentLogoUrl),
+    isFinal && settings.documents.applyStamp ? loadFileBytes(settings.branding.stampFileId) : null,
+  ]);
 
   const bytes = await renderCommercialPdf({
     kind: isQuote ? "DEVIS" : "FACTURE",
@@ -63,6 +69,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pdf/[kind]/[id]
     amountPaid: isQuote ? undefined : invoice.amountPaid,
     notes: doc.notes,
     settings,
+    isFinal,
+    logo,
+    stamp,
   });
   await audit(user.id, `pdf.${kind}`, kind === "devis" ? "quote" : "invoice", doc.id);
   return new Response(Buffer.from(bytes), {

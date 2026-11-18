@@ -22,6 +22,7 @@ export function RequestForm({
   defaults: {
     kind: "reservation" | "devis";
     serviceType?: string;
+    destination?: string;
     vehicleId?: string;
     categoryId?: string;
     contactName?: string;
@@ -134,7 +135,8 @@ export function RequestForm({
             label="Destination"
             name="destination"
             placeholder={serviceType === "interurbain" ? "Ex. Saint-Louis" : "Ex. Plateau, Diamniadio…"}
-            list={serviceType === "interurbain" ? "destinations" : undefined}
+            list="destinations"
+            defaultValue={defaults.destination}
             state={state}
             className="md:col-span-2"
           />

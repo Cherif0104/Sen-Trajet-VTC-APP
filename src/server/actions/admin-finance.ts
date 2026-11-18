@@ -23,8 +23,12 @@ export const saveContract = adminAction("contracts.manage", async (user, fd) => 
   const type = oneOf(fd, "type", CONTRACT_TYPES);
   const customerId = str(fd, "customerId");
   const ownerId = str(fd, "ownerId");
+  const supplierId = str(fd, "supplierId");
   if (type === "proprietaire" && !ownerId) throw new UserError("Sélectionnez le propriétaire.", { cause: "ownerId" });
-  if (type !== "proprietaire" && !customerId) throw new UserError("Sélectionnez le client.", { cause: "customerId" });
+  if (type === "fournisseur" && !supplierId) throw new UserError("Sélectionnez le fournisseur.", { cause: "supplierId" });
+  if ((type === "client" || type === "corporate") && !customerId) throw new UserError("Sélectionnez le client.", { cause: "customerId" });
+  const paymentDay = int(fd, "paymentDay");
+  if (paymentDay !== null && (paymentDay < 1 || paymentDay > 28)) throw new UserError("Jour d'échéance entre 1 et 28.", { cause: "paymentDay" });
   const startDate = dateOrNull(fd, "startDate");
   const endDate = dateOrNull(fd, "endDate");
   if (startDate && endDate && endDate < startDate) throw new UserError("La date de fin précède la date de début.", { cause: "endDate" });
@@ -37,12 +41,17 @@ export const saveContract = adminAction("contracts.manage", async (user, fd) => 
   const data = {
     type,
     title: req(fd, "title", "L'intitulé"),
-    customerId: type === "proprietaire" ? null : customerId,
+    customerId: type === "client" || type === "corporate" ? customerId : null,
     ownerId: type === "proprietaire" ? ownerId : null,
+    supplierId: type === "fournisseur" ? supplierId : null,
     vehicleId: str(fd, "vehicleId"),
     startDate,
     endDate,
     amount: int(fd, "amount"),
+    deposit: int(fd, "deposit"),
+    paymentDay,
+    latePenaltyPerDay: int(fd, "latePenaltyPerDay"),
+    usageZone: str(fd, "usageZone"),
     terms: str(fd, "terms"),
     status: oneOf(fd, "status", CONTRACT_STATUSES, "brouillon"),
     sharedWithParty,
@@ -230,6 +239,9 @@ export const saveExpense = adminAction("finance.manage", async (user, fd) => {
     const err = validateFile(receipt);
     if (err) throw new UserError(err, { cause: "receipt" });
   }
+  const supplierId = str(fd, "supplierId");
+  const [supplierRow] = supplierId ? await db.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, supplierId)) : [];
+  if (supplierId && !supplierRow) throw new UserError("Fournisseur introuvable.", { cause: "supplierId" });
   await db.transaction(async (tx) => {
     const [e] = await tx
       .insert(schema.expenses)
@@ -241,7 +253,8 @@ export const saveExpense = adminAction("finance.manage", async (user, fd) => {
         taxAmount,
         amountTtc: amountHt + taxAmount,
         spentAt: dateOrNull(fd, "spentAt") ?? todayIso(),
-        supplier: str(fd, "supplier"),
+        supplier: supplierRow?.name ?? str(fd, "supplier"),
+        supplierId: supplierRow ? supplierId : null,
         notes: str(fd, "notes"),
         createdBy: user.id,
       })

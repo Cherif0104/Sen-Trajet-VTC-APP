@@ -10,7 +10,7 @@ function messageFor(pathname: string): string {
   }
   if (pathname.startsWith("/vehicules")) return "Bonjour SENTRAJET PREMIUM, je souhaite des informations sur vos véhicules.";
   if (pathname.startsWith("/prestations/voyages-interurbains"))
-    return "Bonjour SENTRAJET PREMIUM, je souhaite organiser un voyage interurbain au départ de Dakar.";
+    return "Bonjour SENTRAJET PREMIUM, je souhaite organiser un voyage interurbain.";
   if (pathname.startsWith("/prestations/location-corporate"))
     return "Bonjour SENTRAJET PREMIUM, je représente une entreprise et souhaite discuter d'une solution de mobilité.";
   if (pathname.startsWith("/prestations/groupes")) return "Bonjour SENTRAJET PREMIUM, je souhaite un minibus pour un groupe.";

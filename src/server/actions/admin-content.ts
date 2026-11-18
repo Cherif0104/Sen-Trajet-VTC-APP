@@ -10,6 +10,7 @@ import { fileUrl, storeFile, validateFile } from "../files";
 import { adminAction, bool, buttonAction, int, oneOf, req, str, UserError } from "../admin/util";
 import { ACCOUNT_TYPES, ROLES, TESTIMONIAL_STATUSES, type Role } from "@/lib/domain";
 import { SITE_URL } from "@/lib/site";
+import { getSettings } from "../settings";
 
 async function putSetting(key: string, value: unknown) {
   const db = await getDb();
@@ -43,8 +44,40 @@ export const saveContentSection = adminAction("content.manage", async (user, fd)
         hours: str(fd, "hours") ?? "",
         ninea: str(fd, "ninea") ?? "",
         rccm: str(fd, "rccm") ?? "",
+        legalForm: str(fd, "legalForm") ?? "",
+        representative: str(fd, "representative") ?? "",
+        representativeTitle: str(fd, "representativeTitle") ?? "",
+        otherPhones: str(fd, "otherPhones") ?? "",
+        website: str(fd, "website") ?? "",
+        serviceArea: str(fd, "serviceArea") ?? "",
       };
       break;
+    }
+    case "documents": {
+      await assertPermission("settings.manage");
+      value = {
+        directorMessage: str(fd, "directorMessage") ?? "",
+        footerNote: str(fd, "footerNote") ?? "",
+        bankDetails: str(fd, "bankDetails") ?? "",
+        applyStamp: bool(fd, "applyStamp"),
+      };
+      break;
+    }
+    case "stamp": {
+      await assertPermission("settings.manage");
+      const stamp = fd.get("stamp");
+      const current = (await getSettings()).branding;
+      if (bool(fd, "removeStamp")) value = { ...current, stampFileId: null };
+      else if (stamp instanceof File && stamp.size > 0) {
+        if (stamp.type !== "image/png") throw new UserError("Le cachet doit être un PNG sur fond transparent.", { cause: "stamp" });
+        const err = validateFile(stamp, { imagesOnly: true });
+        if (err) throw new UserError(err, { cause: "stamp" });
+        value = { ...current, stampFileId: await storeFile(db, stamp, { isPublic: false, entityType: "stamp", uploadedBy: user.id }) };
+      } else throw new UserError("Choisissez le fichier du cachet.", { cause: "stamp" });
+      await putSetting("branding", value);
+      await audit(user.id, "content.update", "settings", "branding", { stamp: !bool(fd, "removeStamp") });
+      refreshSite();
+      return { ok: true, message: "Cachet enregistré." };
     }
     case "hero":
       value = { title: req(fd, "title", "Le titre"), subtitle: req(fd, "subtitle", "Le sous-titre") };
@@ -93,11 +126,12 @@ export const saveContentSection = adminAction("content.manage", async (user, fd)
       break;
     case "branding": {
       const logo = fd.get("logo");
-      if (bool(fd, "removeLogo")) value = { logoUrl: null };
+      const current = (await getSettings()).branding;
+      if (bool(fd, "removeLogo")) value = { ...current, logoUrl: null };
       else if (logo instanceof File && logo.size > 0) {
         const err = validateFile(logo, { imagesOnly: true });
         if (err) throw new UserError(err, { cause: "logo" });
-        value = { logoUrl: fileUrl(await storeFile(db, logo, { isPublic: true, entityType: "content", uploadedBy: user.id })) };
+        value = { ...current, logoUrl: fileUrl(await storeFile(db, logo, { isPublic: true, entityType: "content", uploadedBy: user.id })) };
       } else throw new UserError("Choisissez un fichier de logo.", { cause: "logo" });
       break;
     }

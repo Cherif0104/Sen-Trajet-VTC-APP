@@ -84,6 +84,37 @@ export async function dashboardData() {
       .limit(6),
   ]);
 
+  const in30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const [vehicleDocs, payablesDue] = await Promise.all([
+    db
+      .select({
+        id: schema.vehicles.id,
+        brand: schema.vehicles.brand,
+        model: schema.vehicles.model,
+        plate: schema.vehicles.plate,
+        inspection: schema.vehicles.inspectionExpiresAt,
+        insurance: schema.vehicles.insuranceExpiresAt,
+        ownership: schema.vehicles.ownership,
+      })
+      .from(schema.vehicles)
+      .where(and(ne(schema.vehicles.publicationStatus, "archive"), isNotNull(schema.vehicles.plate))),
+    db
+      .select({ id: schema.payables.id, label: schema.payables.label, dueDate: schema.payables.dueDate, amount: schema.payables.amount, supplierId: schema.payables.supplierId, supplier: schema.suppliers.name })
+      .from(schema.payables)
+      .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.payables.supplierId))
+      .where(and(eq(schema.payables.status, "a_payer"), lte(schema.payables.dueDate, in15)))
+      .orderBy(asc(schema.payables.dueDate))
+      .limit(8),
+  ]);
+  const vehicleAlerts = vehicleDocs.flatMap((v) => {
+    const out: { id: string; vehicleId: string; label: string; date: string | null; expired: boolean }[] = [];
+    const name = `${v.brand} ${v.model}${v.plate ? ` (${v.plate})` : ""}`;
+    if (v.inspection && v.inspection <= in30) out.push({ id: `${v.id}-vt`, vehicleId: v.id, label: `Visite technique — ${name}`, date: v.inspection, expired: v.inspection < today });
+    if (!v.insurance) out.push({ id: `${v.id}-as`, vehicleId: v.id, label: `Assurance non renseignée — ${name}`, date: null, expired: true });
+    else if (v.insurance <= in30) out.push({ id: `${v.id}-as`, vehicleId: v.id, label: `Assurance — ${name}`, date: v.insurance, expired: v.insurance < today });
+    return out;
+  });
+
   const requestsByMonth = months.map((m) => ({
     month: m.label,
     reservations: reqRows.filter((r) => monthKey(r.createdAt) === m.key && r.kind === "reservation").length,
@@ -98,6 +129,8 @@ export async function dashboardData() {
   }));
 
   return {
+    vehicleAlerts,
+    payablesDue,
     kpi: {
       newRequests,
       openRequests,
@@ -159,6 +192,11 @@ export async function driverOptions() {
 export async function ownerOptions() {
   const db = await getDb();
   return db.select({ value: schema.owners.id, label: schema.owners.fullName }).from(schema.owners).orderBy(asc(schema.owners.fullName));
+}
+
+export async function supplierOptions() {
+  const db = await getDb();
+  return db.select({ value: schema.suppliers.id, label: schema.suppliers.name }).from(schema.suppliers).orderBy(asc(schema.suppliers.name));
 }
 
 export const PAGE_SIZE = 25;

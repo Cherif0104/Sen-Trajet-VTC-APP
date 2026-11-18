@@ -7,6 +7,7 @@ import { audit } from "../core";
 import { fileUrl, storeFile, validateFile } from "../files";
 import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
 import {
+  VEHICLE_OWNERSHIP,
   COMMERCIAL_STATUSES,
   DRIVER_STATUSES,
   FUELS,
@@ -76,6 +77,13 @@ export const saveVehicle = adminAction("vehicles.manage", async (user, fd) => {
     color: str(fd, "color"),
     plate: str(fd, "plate"),
     mileage: int(fd, "mileage"),
+    ownership: oneOf(fd, "ownership", VEHICLE_OWNERSHIP, "propre"),
+    supplierId: str(fd, "supplierId"),
+    vin: str(fd, "vin"),
+    firstRegistrationDate: dateOrNull(fd, "firstRegistrationDate"),
+    inspectionExpiresAt: dateOrNull(fd, "inspectionExpiresAt"),
+    insuranceExpiresAt: dateOrNull(fd, "insuranceExpiresAt"),
+    hasGps: bool(fd, "hasGps"),
     shortDescription: str(fd, "shortDescription"),
     description: str(fd, "description"),
     usages: str(fd, "usages"),

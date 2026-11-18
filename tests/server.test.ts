@@ -13,6 +13,7 @@ import { DEFAULT_SETTINGS } from "@/lib/site-content";
 let db: DB;
 
 beforeAll(async () => {
+  if (process.env.DATABASE_URL) throw new Error("Tests interrompus : DATABASE_URL pointe vers une base distante.");
   db = await getDb();
 });
 
@@ -64,5 +65,30 @@ describe("PDF", () => {
       settings: DEFAULT_SETTINGS,
     });
     expect(Buffer.from(bytes.slice(0, 5)).toString()).toBe("%PDF-");
+  });
+
+  it("appose logo et cachet sur une facture émise", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const logo = new Uint8Array(await readFile("public/brand/logo-document.png"));
+    const base = {
+      kind: "FACTURE" as const,
+      number: "FAC-2026-00002",
+      date: "18/11/2026",
+      client: { name: "Client test", company: "Société test" },
+      items: Array.from({ length: 30 }, (_, i) => ({ label: `Mise à disposition Toyota Hiace avec chauffeur, journée ${i + 1}`, quantity: 1, unitPrice: 85000 })),
+      subtotal: 2550000,
+      taxRate: 18,
+      taxAmount: 459000,
+      total: 3009000,
+      amountPaid: 1000000,
+      notes: "Paiement à réception.",
+      settings: { ...DEFAULT_SETTINGS, documents: { ...DEFAULT_SETTINGS.documents, directorMessage: "Texte de test." } },
+      logo,
+      stamp: logo,
+    };
+    const final = await renderCommercialPdf({ ...base, isFinal: true });
+    const draft = await renderCommercialPdf({ ...base, isFinal: false });
+    expect(Buffer.from(final.slice(0, 5)).toString()).toBe("%PDF-");
+    expect(final.length).toBeGreaterThan(draft.length);
   });
 });

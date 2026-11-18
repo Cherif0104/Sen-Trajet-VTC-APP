@@ -6,6 +6,7 @@ import { ActionForm, CheckboxField, SubmitButton, TextAreaField, TextField } fro
 import { requirePermission } from "@/server/auth";
 import { saveContentSection } from "@/server/actions/admin-content";
 import { getSettings } from "@/server/settings";
+import { can } from "@/lib/permissions";
 
 export const metadata = { title: "Contenus du site" };
 
@@ -26,11 +27,13 @@ function Section({ id, title, description, children }: { id: string; title: stri
 }
 
 export default async function ContentPage() {
-  await requirePermission("content.manage");
+  const user = await requirePermission("content.manage");
   const s = await getSettings();
+  const canSettings = can(user.role, "settings.manage");
   const nav = [
     ["branding", "Logo"],
-    ["company", "Coordonnées"],
+    ["company", "Identité et coordonnées"],
+    ...(canSettings ? [["documents", "Devis et factures"], ["stamp", "Cachet"]] : []),
     ["hero", "Accueil"],
     ["stats", "Chiffres clés"],
     ["about", "À propos"],
@@ -59,19 +62,49 @@ export default async function ContentPage() {
           {s.branding.logoUrl && <CheckboxField name="removeLogo" label="Revenir au logo typographique" />}
         </Section>
 
-        <Section id="company" title="Coordonnées de l'entreprise" description="Utilisées dans le pied de page, la page contact, les PDF et les mentions légales. Laissez vide ce qui n'est pas encore confirmé.">
+        <Section id="company" title="Identité et coordonnées" description="Utilisées dans le pied de page, la page contact, les devis, les factures et les mentions légales. Laissez vide ce qui n'est pas encore confirmé.">
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField name="legalName" label="Raison sociale" required defaultValue={s.company.legalName} />
-            <TextField name="phone" label="Téléphone affiché" required defaultValue={s.company.phone} />
+            <TextField name="legalName" label="Nom commercial de l'exploitant" required defaultValue={s.company.legalName} />
+            <TextField name="legalForm" label="Forme juridique" defaultValue={s.company.legalForm} />
+            <TextField name="representative" label="Représentant légal" defaultValue={s.company.representative} />
+            <TextField name="representativeTitle" label="Fonction du représentant" defaultValue={s.company.representativeTitle} />
+            <TextField name="rccm" label="RCCM" defaultValue={s.company.rccm} />
+            <TextField name="ninea" label="NINEA" defaultValue={s.company.ninea} />
+            <TextField name="address" label="Adresse du siège" defaultValue={s.company.address} />
+            <TextField name="city" label="Ville du siège" defaultValue={s.company.city} />
+            <TextField name="phone" label="Téléphone principal" required defaultValue={s.company.phone} />
+            <TextField name="otherPhones" label="Autres téléphones" defaultValue={s.company.otherPhones} />
             <TextField name="whatsapp" label="WhatsApp (format international sans +)" defaultValue={s.company.whatsapp} />
             <TextField name="email" type="email" label="E-mail de contact" defaultValue={s.company.email} />
-            <TextField name="address" label="Adresse" defaultValue={s.company.address} />
-            <TextField name="city" label="Ville" defaultValue={s.company.city} />
+            <TextField name="website" label="Site web" placeholder="www.sen-trajet.com" defaultValue={s.company.website} hint="À renseigner une fois le domaine actif." />
             <TextField name="hours" label="Horaires" defaultValue={s.company.hours} placeholder="Ex. Lun–Sam, 7h–21h" />
-            <TextField name="ninea" label="NINEA" defaultValue={s.company.ninea} />
-            <TextField name="rccm" label="RCCM" defaultValue={s.company.rccm} />
+            <TextField name="serviceArea" label="Zone d'intervention" defaultValue={s.company.serviceArea} className="sm:col-span-2" />
           </div>
         </Section>
+
+        {canSettings && (
+          <Section id="documents" title="Devis et factures" description="Textes ajoutés aux PDF. Le mot du directeur n'apparaît que s'il est rempli.">
+            <TextAreaField name="directorMessage" label="Le mot du directeur" rows={4} defaultValue={s.documents.directorMessage} hint="Texte libre signé par le représentant légal, imprimé sur les devis." />
+            <TextAreaField name="bankDetails" label="Coordonnées de paiement" rows={3} defaultValue={s.documents.bankDetails} placeholder="Ex. Wave : 78 … · Banque : … · IBAN : …" />
+            <TextAreaField name="footerNote" label="Mention complémentaire en bas de page" rows={2} defaultValue={s.documents.footerNote} />
+            <CheckboxField name="applyStamp" label="Apposer le cachet et la signature sur les devis envoyés et les factures émises" hint="Jamais sur les brouillons." defaultChecked={s.documents.applyStamp} />
+          </Section>
+        )}
+
+        {canSettings && (
+          <Section id="stamp" title="Cachet et signature" description="Stocké de façon privée : il n'est jamais accessible depuis le site public et n'est apposé que par le serveur sur les documents émis.">
+            {s.branding.stampFileId ? (
+              <div className="flex items-center justify-center rounded-lg border border-border bg-white p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/files/${s.branding.stampFileId}`} alt="Cachet actuel" className="h-40 w-auto object-contain" />
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">Aucun cachet enregistré : les documents portent un cadre de signature vide.</p>
+            )}
+            <FileInput name="stamp" label="Fichier du cachet (PNG transparent)" accept="image/png" />
+            {s.branding.stampFileId && <CheckboxField name="removeStamp" label="Retirer le cachet" />}
+          </Section>
+        )}
 
         <Section id="hero" title="Bandeau d'accueil">
           <TextField name="title" label="Titre" required defaultValue={s.hero.title} />

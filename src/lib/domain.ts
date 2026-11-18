@@ -82,7 +82,7 @@ export const SERVICES = [
     slug: "voyages-interurbains",
     value: "interurbain",
     title: "Voyages interurbains",
-    short: "Des trajets confortables au départ de Dakar vers les principales villes du Sénégal.",
+    short: "Des trajets confortables entre Dakar, Thiès, Tambacounda, Kédougou et les principales villes du Sénégal.",
     image: "/images/interurbain.webp",
     points: [
       "Dakar – Saint-Louis, Thiès, Touba",
@@ -127,7 +127,23 @@ export const SERVICE_OPTIONS: Opt[] = SERVICES.filter((s) => s.value !== "parten
 }));
 export const serviceLabel = (v: string) => SERVICES.find((s) => s.value === v)?.title ?? v;
 
-export const INTERCITY_DESTINATIONS = ["Saint-Louis", "Thiès", "Touba", "Tambacounda", "Kédougou", "Ziguinchor"];
+export const INTERCITY_DESTINATIONS = [
+  "Kédougou",
+  "Tambacounda",
+  "Thiès",
+  "Touba",
+  "Diourbel",
+  "Saint-Louis",
+  "Ziguinchor",
+  "Dindéfelo",
+  "Saraya",
+  "Sabodala",
+  "Bamako (Mali)",
+  "Labé (Guinée)",
+  "Conakry (Guinée)",
+  "Nouakchott (Mauritanie)",
+  "Abidjan (Côte d'Ivoire)",
+];
 
 export const REQUEST_STATUSES = [
   { value: "nouvelle", label: "Nouvelle demande", tone: "gold" },
@@ -182,6 +198,7 @@ export const EXPENSE_CATEGORIES = [
   { value: "salaires", label: "Salaires chauffeurs" },
   { value: "peage", label: "Péages et stationnement" },
   { value: "reversement", label: "Reversement propriétaire" },
+  { value: "location_vehicule", label: "Location de véhicule (fournisseur)" },
   { value: "administratif", label: "Frais administratifs" },
   { value: "autre", label: "Autre" },
 ] as const;
@@ -301,6 +318,7 @@ export const CONTRACT_TYPES = [
   { value: "client", label: "Contrat client" },
   { value: "corporate", label: "Contrat corporate" },
   { value: "proprietaire", label: "Partenariat propriétaire" },
+  { value: "fournisseur", label: "Contrat fournisseur (location de véhicule…)" },
 ] as const;
 export const contractTypeLabel = (v: string) => labelOf(CONTRACT_TYPES, v);
 export const CONTRACT_STATUSES = [
@@ -330,3 +348,55 @@ export function toneOf(list: readonly { value: string; tone: string }[], value: 
   return (list.find((o) => o.value === value)?.tone as Tone) ?? "muted";
 }
 export { labelOf };
+
+export const SUPPLIER_CATEGORIES = [
+  { value: "carburant", label: "Carburant" },
+  { value: "garage", label: "Garage et mécanique" },
+  { value: "pneus", label: "Pneumatiques" },
+  { value: "pieces", label: "Pièces détachées" },
+  { value: "assurance", label: "Assurance" },
+  { value: "lavage", label: "Lavage et entretien" },
+  { value: "vehicules", label: "Location ou mise à disposition de véhicules" },
+  { value: "chauffeurs", label: "Chauffeurs indépendants" },
+  { value: "hebergement", label: "Hébergement et restauration" },
+  { value: "services", label: "Services et prestataires" },
+  { value: "autre", label: "Autre" },
+] as const;
+export const supplierCategoryLabel = (v: string) => labelOf(SUPPLIER_CATEGORIES, v);
+
+export const POST_KINDS = [
+  { value: "actualite", label: "Actualité", tone: "info" },
+  { value: "mission", label: "Mission réalisée", tone: "success" },
+  { value: "offre", label: "Offre", tone: "gold" },
+  { value: "annonce", label: "Annonce partenaire", tone: "warning" },
+  { value: "guide", label: "Guide pratique", tone: "muted" },
+] as const;
+export type PostKind = (typeof POST_KINDS)[number]["value"];
+export const postKindLabel = (v: string) => labelOf(POST_KINDS, v);
+
+export const DESTINATION_KINDS = [
+  { value: "ville", label: "Ville et région" },
+  { value: "localite", label: "Localité de l'Est" },
+  { value: "international", label: "Trajet transfrontalier" },
+] as const;
+export const destinationKindLabel = (v: string) => labelOf(DESTINATION_KINDS, v);
+
+export const PAYABLE_KINDS = [
+  { value: "loyer", label: "Loyer" },
+  { value: "caution", label: "Caution" },
+  { value: "penalite", label: "Pénalité" },
+  { value: "autre", label: "Autre" },
+] as const;
+export const payableKindLabel = (v: string) => labelOf(PAYABLE_KINDS, v);
+export const PAYABLE_STATUSES = [
+  { value: "a_payer", label: "À payer", tone: "warning" },
+  { value: "paye", label: "Payé", tone: "success" },
+  { value: "annule", label: "Annulé", tone: "muted" },
+] as const;
+
+export const VEHICLE_OWNERSHIP = [
+  { value: "propre", label: "Propriété de l'entreprise" },
+  { value: "location_fournisseur", label: "Loué auprès d'un fournisseur" },
+  { value: "proprietaire_partenaire", label: "Confié par un propriétaire partenaire" },
+] as const;
+export const vehicleOwnershipLabel = (v: string) => labelOf(VEHICLE_OWNERSHIP, v);

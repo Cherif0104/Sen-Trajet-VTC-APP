@@ -37,6 +37,9 @@ import {
   ListChecks,
   ExternalLink,
   BarChart3,
+  Store,
+  MapPinned,
+  Newspaper,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -71,6 +74,9 @@ const ICONS = {
   audit: History,
   documents: FolderOpen,
   reports: BarChart3,
+  suppliers: Store,
+  news: Newspaper,
+  destinations: MapPinned,
 } as const;
 export type IconName = keyof typeof ICONS;
 

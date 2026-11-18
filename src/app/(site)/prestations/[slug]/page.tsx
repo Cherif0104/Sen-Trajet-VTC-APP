@@ -63,7 +63,7 @@ export default async function ServicePage({ params }: PageProps<"/prestations/[s
             </ul>
             {s.value === "interurbain" && (
               <div className="space-y-3 pt-4">
-                <h3 className="text-lg font-semibold">Destinations fréquentes au départ de Dakar</h3>
+                <h3 className="text-lg font-semibold">Destinations fréquentes</h3>
                 <ul className="flex flex-wrap gap-2">
                   {INTERCITY_DESTINATIONS.map((d) => (
                     <li key={d} className="rounded-full bg-mist px-4 py-2 text-sm font-medium">

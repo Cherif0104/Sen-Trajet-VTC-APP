@@ -9,8 +9,15 @@ export type SiteSettings = {
     hours: string;
     ninea: string;
     rccm: string;
+    legalForm: string;
+    representative: string;
+    representativeTitle: string;
+    otherPhones: string;
+    website: string;
+    serviceArea: string;
   };
-  branding: { logoUrl: string | null };
+  branding: { logoUrl: string | null; documentLogoUrl: string | null; stampFileId: string | null };
+  documents: { directorMessage: string; footerNote: string; bankDetails: string; applyStamp: boolean };
   hero: { title: string; subtitle: string };
   stats: { label: string; value: string }[];
   about: { intro: string; mission: string; vision: string; values: string[] };
@@ -25,18 +32,25 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     legalName: "IMPULCIA AFRIQUE",
     phone: "+221 78 832 40 69",
     whatsapp: "221788324069",
-    email: "",
-    address: "",
-    city: "Dakar",
+    email: "sentrajetpremium@gmail.com",
+    address: "Diamaguène, Commune de Thiès Est",
+    city: "Thiès",
     hours: "",
-    ninea: "",
-    rccm: "",
+    ninea: "012240909",
+    rccm: "SN.THS.2025.A.3240",
+    legalForm: "Entreprise individuelle",
+    representative: "Cherif Oumar Aidara NIANG",
+    representativeTitle: "Directeur Général",
+    otherPhones: "+221 77 236 83 83 · +221 77 470 11 11",
+    website: "",
+    serviceArea: "Dakar et toutes les régions du Sénégal",
   },
-  branding: { logoUrl: null },
+  branding: { logoUrl: null, documentLogoUrl: "/brand/logo-document.png", stampFileId: null },
+  documents: { directorMessage: "", footerNote: "", bankDetails: "", applyStamp: true },
   hero: {
     title: "Votre mobilité, notre engagement.",
     subtitle:
-      "Location de véhicules avec chauffeur, solutions corporate, transport de groupes et voyages interurbains au départ de Dakar. Un service exécutif, ponctuel et discret.",
+      "Location de véhicules avec chauffeur, solutions corporate, transport de groupes et voyages interurbains, de Dakar à Kédougou et dans les régions du Sénégal. Un service exécutif, ponctuel et discret.",
   },
   stats: [],
   about: {
@@ -64,7 +78,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     },
     {
       q: "Proposez-vous des voyages vers les régions ?",
-      a: "Oui, au départ de Dakar vers Saint-Louis, Thiès, Touba, Tambacounda, Kédougou, Ziguinchor et d'autres destinations sur demande.",
+      a: "Oui, entre Dakar, Thiès, Touba, Saint-Louis, Tambacounda, Kédougou, Ziguinchor et d'autres villes, ainsi que vers la Guinée, le Mali, la Mauritanie et la Côte d'Ivoire sur devis.",
     },
     {
       q: "Les entreprises peuvent-elles ouvrir un compte ?",

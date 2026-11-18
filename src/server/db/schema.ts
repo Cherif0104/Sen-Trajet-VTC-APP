@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   customType,
   date,
@@ -181,6 +182,13 @@ export const vehicles = pgTable(
     publicationStatus: text("publication_status").notNull().default("brouillon"),
     featured: boolean("featured").notNull().default(false),
     coverImage: text("cover_image"),
+    ownership: text("ownership").notNull().default("propre"),
+    supplierId: uuid("supplier_id").references((): AnyPgColumn => suppliers.id, { onDelete: "set null" }),
+    vin: text("vin"),
+    firstRegistrationDate: date("first_registration_date"),
+    inspectionExpiresAt: date("inspection_expires_at"),
+    insuranceExpiresAt: date("insurance_expires_at"),
+    hasGps: boolean("has_gps").notNull().default(false),
     customFeatures: jsonb("custom_features").$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -416,11 +424,16 @@ export const contracts = pgTable("contracts", {
   title: text("title").notNull(),
   customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
   ownerId: uuid("owner_id").references(() => owners.id, { onDelete: "set null" }),
+  supplierId: uuid("supplier_id").references((): AnyPgColumn => suppliers.id, { onDelete: "set null" }),
   vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
   requestId: uuid("request_id").references(() => requests.id, { onDelete: "set null" }),
   startDate: date("start_date"),
   endDate: date("end_date"),
   amount: integer("amount"),
+  deposit: integer("deposit"),
+  paymentDay: integer("payment_day"),
+  latePenaltyPerDay: integer("late_penalty_per_day"),
+  usageZone: text("usage_zone"),
   terms: text("terms"),
   status: text("status").notNull().default("brouillon"),
   sharedWithParty: boolean("shared_with_party").notNull().default(false),
@@ -466,6 +479,44 @@ export const payments = pgTable("payments", {
   createdAt: createdAt(),
 });
 
+export const suppliers = pgTable("suppliers", {
+  id: id(),
+  name: text("name").notNull(),
+  category: text("category").notNull().default("autre"),
+  contactName: text("contact_name"),
+  phone: text("phone"),
+  email: text("email"),
+  city: text("city"),
+  address: text("address"),
+  ninea: text("ninea"),
+  rccm: text("rccm"),
+  paymentTerms: text("payment_terms"),
+  notes: text("notes"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const payables = pgTable(
+  "payables",
+  {
+    id: id(),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    contractId: uuid("contract_id").references(() => contracts.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull().default("loyer"),
+    label: text("label").notNull(),
+    dueDate: date("due_date").notNull(),
+    amount: integer("amount").notNull(),
+    status: text("status").notNull().default("a_payer"),
+    paidAt: date("paid_at"),
+    method: text("method"),
+    expenseId: uuid("expense_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("payables_due_idx").on(t.status, t.dueDate)],
+);
+
 export const expenses = pgTable("expenses", {
   id: id(),
   category: text("category").notNull(),
@@ -476,6 +527,7 @@ export const expenses = pgTable("expenses", {
   amountTtc: integer("amount_ttc").notNull(),
   spentAt: date("spent_at").notNull(),
   supplier: text("supplier"),
+  supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
   notes: text("notes"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
@@ -494,6 +546,53 @@ export const partners = pgTable("partners", {
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: createdAt(),
 });
+
+export const posts = pgTable(
+  "posts",
+  {
+    id: id(),
+    slug: text("slug").notNull(),
+    kind: text("kind").notNull().default("actualite"),
+    title: text("title").notNull(),
+    excerpt: text("excerpt").notNull(),
+    body: text("body").notNull().default(""),
+    coverUrl: text("cover_url"),
+    sponsor: text("sponsor"),
+    ctaLabel: text("cta_label"),
+    ctaHref: text("cta_href"),
+    isPublished: boolean("is_published").notNull().default(false),
+    isFeatured: boolean("is_featured").notNull().default(false),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    expiresAt: date("expires_at"),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("posts_slug_idx").on(t.slug)],
+);
+
+export const destinations = pgTable(
+  "destinations",
+  {
+    id: id(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    region: text("region"),
+    kind: text("kind").notNull().default("ville"),
+    headline: text("headline").notNull(),
+    intro: text("intro").notNull(),
+    body: text("body").notNull().default(""),
+    useCases: jsonb("use_cases").$type<string[]>().notNull().default([]),
+    nearby: jsonb("nearby").$type<string[]>().notNull().default([]),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
+    isPublished: boolean("is_published").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("destinations_slug_idx").on(t.slug)],
+);
 
 export const testimonials = pgTable("testimonials", {
   id: id(),

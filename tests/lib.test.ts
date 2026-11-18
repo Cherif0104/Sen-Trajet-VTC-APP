@@ -73,3 +73,45 @@ describe("format", () => {
     expect(slugify("Mercedes Classe É 2024")).toBe("mercedes-classe-e-2024");
   });
 });
+
+describe("montants en lettres", () => {
+  it("respecte les règles d'accord", async () => {
+    const { numberToFrenchWords: w } = await import("@/lib/number-words");
+    expect(w(0)).toBe("zéro");
+    expect(w(21)).toBe("vingt et un");
+    expect(w(71)).toBe("soixante et onze");
+    expect(w(80)).toBe("quatre-vingts");
+    expect(w(91)).toBe("quatre-vingt-onze");
+    expect(w(200)).toBe("deux cents");
+    expect(w(250)).toBe("deux cent cinquante");
+    expect(w(1000)).toBe("mille");
+    expect(w(80000)).toBe("quatre-vingt mille");
+    expect(w(200000)).toBe("deux cent mille");
+    expect(w(500000)).toBe("cinq cent mille");
+    expect(w(1_250_000)).toBe("un million deux cent cinquante mille");
+    expect(w(200_000_000)).toBe("deux cents millions");
+    expect(w(53100)).toBe("cinquante-trois mille cent");
+  });
+});
+
+describe("échéancier fournisseur", () => {
+  it("génère douze loyers le 10 et une caution en cinq versements", async () => {
+    const { buildSchedule, daysLate } = await import("@/lib/schedule");
+    const items = buildSchedule({ startDate: "2026-11-01", endDate: "2027-10-31", paymentDay: 10, monthlyAmount: 500000, deposit: 1000000, depositInstallments: 5 });
+    const rents = items.filter((i) => i.kind === "loyer");
+    const deposit = items.filter((i) => i.kind === "caution");
+    expect(rents).toHaveLength(12);
+    expect(rents[0]).toMatchObject({ dueDate: "2026-11-10", label: "Loyer novembre 2026", amount: 500000 });
+    expect(rents.at(-1)?.dueDate).toBe("2027-10-10");
+    expect(deposit.map((d) => d.dueDate)).toEqual(["2026-11-10", "2026-12-10", "2027-01-10", "2027-02-10", "2027-03-10"]);
+    expect(deposit.reduce((s, d) => s + d.amount, 0)).toBe(1000000);
+    expect(daysLate("2026-11-10", "2026-11-18")).toBe(8);
+    expect(daysLate("2026-11-10", "2026-11-10")).toBe(0);
+  });
+
+  it("place le premier loyer à la date de début si le jour d'échéance est déjà passé", async () => {
+    const { buildSchedule } = await import("@/lib/schedule");
+    const items = buildSchedule({ startDate: "2026-11-15", endDate: "2027-01-14", paymentDay: 10, monthlyAmount: 100 });
+    expect(items.map((i) => i.dueDate)).toEqual(["2026-11-15", "2026-12-10", "2027-01-10"]);
+  });
+});

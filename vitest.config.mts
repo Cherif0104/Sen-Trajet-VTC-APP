@@ -13,6 +13,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     testTimeout: 60_000,
     hookTimeout: 120_000,
-    env: { PGLITE_DIR: "memory" },
+    // Les tests ne doivent jamais atteindre une base distante, même si DATABASE_URL est chargée dans le terminal.
+    env: { PGLITE_DIR: "memory", DATABASE_URL: "", SEED_DEMO: "1" },
   },
 });

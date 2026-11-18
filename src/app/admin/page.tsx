@@ -124,6 +124,38 @@ export default async function AdminDashboard() {
         )}
       </div>
 
+      {((show("suppliers.manage") && d.payablesDue.length > 0) || (show("vehicles.manage") && d.vehicleAlerts.length > 0)) && (
+        <Card title="Fournisseurs et documents véhicules" className="mt-6">
+          <ul className="grid gap-3 md:grid-cols-2">
+            {show("suppliers.manage") &&
+              d.payablesDue.map((p) => (
+                <li key={p.id} className="flex items-start gap-3 rounded-lg border border-border p-3">
+                  <Wallet className="mt-0.5 size-4 shrink-0 text-gold" />
+                  <Link href={`/admin/fournisseurs/${p.supplierId}`} className="text-sm hover:text-gold">
+                    <span className="font-medium">{p.label}</span> — {p.supplier} · {fcfa(p.amount)}
+                    <span className={`block text-xs ${p.dueDate < d.today ? "text-red-600" : "text-muted-foreground"}`}>
+                      {p.dueDate < d.today ? "En retard depuis le " : "À payer le "}
+                      {fdate(p.dueDate)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            {show("vehicles.manage") &&
+              d.vehicleAlerts.map((a) => (
+                <li key={a.id} className="flex items-start gap-3 rounded-lg border border-border p-3">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                  <Link href={`/admin/vehicules/${a.vehicleId}`} className="text-sm hover:text-gold">
+                    <span className="font-medium">{a.label}</span>
+                    <span className={`block text-xs ${a.expired ? "text-red-600" : "text-muted-foreground"}`}>
+                      {a.date ? `${a.expired ? "Expirée le" : "Expire le"} ${fdate(a.date)}` : "À compléter dans la fiche véhicule"}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        </Card>
+      )}
+
       {(show("maintenance.manage") || show("owners.manage")) && (
         <Card title="Rappels (échéances sous 15 jours ou dépassées)" className="mt-6">
           {d.maint.length === 0 && d.docs.length === 0 ? (

@@ -49,6 +49,8 @@ const ENTITY_PERMISSION: Record<string, Permission> = {
   driver: "drivers.manage",
   expense: "finance.manage",
   content: "content.manage",
+  supplier: "suppliers.manage",
+  stamp: "settings.manage",
 };
 
 export async function canReadFile(user: CurrentUser | null, file: { isPublic: boolean; entityType: string | null; entityId: string | null; uploadedBy: string | null }) {

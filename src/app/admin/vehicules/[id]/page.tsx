@@ -10,7 +10,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { ownerOptions } from "@/server/queries/admin";
+import { ownerOptions, supplierOptions } from "@/server/queries/admin";
 import { archiveVehicle, deleteVehicleImage, setVehicleCover, uploadVehicleImages } from "@/server/actions/admin-fleet";
 import { MAINTENANCE_STATUSES, maintenanceTypeLabel, MISSION_STATUSES, PUBLICATION_STATUSES } from "@/lib/domain";
 import { fdate, fdatetime } from "@/lib/format";
@@ -22,7 +22,7 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
   const db = await getDb();
   const [v] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, id)).limit(1);
   if (!v) notFound();
-  const [categories, features, owners, vf, images, maint, missions] = await Promise.all([
+  const [categories, features, owners, vf, images, maint, missions, suppliers] = await Promise.all([
     db.select({ value: schema.categories.id, label: schema.categories.name }).from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
     db.select({ value: schema.features.id, label: schema.features.name }).from(schema.features).orderBy(asc(schema.features.sortOrder)),
     ownerOptions(),
@@ -30,6 +30,7 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
     db.select().from(schema.vehicleImages).where(eq(schema.vehicleImages.vehicleId, id)).orderBy(asc(schema.vehicleImages.sortOrder)),
     db.select().from(schema.maintenance).where(eq(schema.maintenance.vehicleId, id)).orderBy(desc(schema.maintenance.scheduledDate)).limit(10),
     db.select().from(schema.missions).where(eq(schema.missions.vehicleId, id)).orderBy(desc(schema.missions.startAt)).limit(10),
+    supplierOptions(),
   ]);
   const gallery = [...(v.coverImage && !images.some((i) => i.url === v.coverImage) ? [{ id: "cover", url: v.coverImage, alt: null }] : []), ...images];
 
@@ -55,7 +56,7 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
         }
       />
       <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
-        <VehicleForm vehicle={v} featureIds={vf.map((x) => x.id)} categories={categories} features={features} owners={owners} />
+        <VehicleForm vehicle={v} featureIds={vf.map((x) => x.id)} categories={categories} features={features} owners={owners} suppliers={suppliers} />
         <div className="space-y-6">
           <Card title="Photos">
             {gallery.length === 0 ? (

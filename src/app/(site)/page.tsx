@@ -5,17 +5,21 @@ import { CtaBand, Eyebrow, SectionHeading, VehicleCard } from "@/components/site
 import { HeroCarousel } from "@/components/site/hero-carousel";
 import { Reveal } from "@/components/site/reveal";
 import { ButtonLink } from "@/components/ui/button-link";
-import { INTERCITY_DESTINATIONS, SERVICES } from "@/lib/domain";
+import { SERVICES, postKindLabel } from "@/lib/domain";
+import { fdate } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
 import { listPublishedPartners, listPublishedTestimonials, listPublishedVehicles } from "@/server/queries/catalog";
+import { listPublishedDestinations, listPublishedPosts } from "@/server/queries/publications";
 import { getSettings } from "@/server/settings";
 
 export default async function HomePage() {
-  const [settings, vehicles, testimonials, partners] = await Promise.all([
+  const [settings, vehicles, testimonials, partners, destinations, featuredPosts] = await Promise.all([
     getSettings(),
     listPublishedVehicles({ limit: 6 }),
     listPublishedTestimonials(3),
     listPublishedPartners(),
+    listPublishedDestinations(),
+    listPublishedPosts({ featured: true, limit: 3 }),
   ]);
   const stats = settings.stats.filter((s) => s.label && s.value);
 
@@ -29,7 +33,10 @@ export default async function HomePage() {
     telephone: settings.company.phone,
     image: `${SITE_URL}/images/hero-sentrajet.webp`,
     address: { "@type": "PostalAddress", addressLocality: settings.company.city || "Dakar", addressCountry: "SN", streetAddress: settings.company.address || undefined },
-    areaServed: "Sénégal",
+    areaServed: [
+      { "@type": "Country", name: "Sénégal" },
+      ...destinations.map((d) => ({ "@type": d.kind === "international" ? "Country" : "Place", name: d.name })),
+    ],
     currenciesAccepted: "XOF",
   };
 
@@ -211,20 +218,27 @@ export default async function HomePage() {
         <div className="container-page grid items-center gap-12 lg:grid-cols-[1fr_1.1fr]">
           <div className="space-y-6">
             <SectionHeading
-              eyebrow="Voyages interurbains"
-              title="Au départ de Dakar, vers tout le Sénégal"
-              intro="Aller simple, aller-retour ou circuit : voyagez confortablement avec un chauffeur habitué aux longues distances."
+              eyebrow="Destinations"
+              title="De Dakar à Kédougou, et au-delà des frontières"
+              intro="Véhicules et chauffeurs basés à Kédougou et dans la plupart des régions. Trajets avec chauffeur vers le Mali, la Guinée, la Mauritanie et la Côte d'Ivoire sur devis."
             />
             <ul className="flex flex-wrap gap-2">
-              {INTERCITY_DESTINATIONS.map((d) => (
-                <li key={d} className="rounded-full border border-border bg-mist px-4 py-2 text-sm font-medium">
-                  Dakar → {d}
+              {destinations.map((d) => (
+                <li key={d.id}>
+                  <Link href={`/destinations/${d.slug}`} className="inline-flex rounded-full border border-border bg-mist px-4 py-2 text-sm font-medium transition-colors hover:border-gold hover:text-ink">
+                    {d.name}
+                  </Link>
                 </li>
               ))}
             </ul>
-            <ButtonLink href="/reservation?service=interurbain" variant="outline" className="h-11 px-5">
-              Préparer un voyage
-            </ButtonLink>
+            <div className="flex flex-wrap gap-3">
+              <ButtonLink href="/reservation?service=interurbain" variant="outline" className="h-11 px-5">
+                Préparer un voyage
+              </ButtonLink>
+              <ButtonLink href="/destinations" variant="ghost" className="h-11 px-5">
+                Toutes les destinations <ArrowRight className="size-4" />
+              </ButtonLink>
+            </div>
           </div>
           <Reveal className="relative aspect-[16/10] overflow-hidden rounded-2xl">
             <Image src="/images/interurbain.webp" alt="Route nationale à travers la savane" fill sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover" />
@@ -287,6 +301,39 @@ export default async function HomePage() {
                   ) : (
                     p.name
                   )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
+      {featuredPosts.length > 0 && (
+        <section className="border-t border-border bg-white py-20 md:py-24">
+          <div className="container-page space-y-10">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <SectionHeading eyebrow="À la une" title="Actualités et offres" />
+              <ButtonLink href="/actualites" variant="outline" className="h-11 px-5">
+                Toutes les actualités
+              </ButtonLink>
+            </div>
+            <ul className="grid gap-6 md:grid-cols-3">
+              {featuredPosts.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/actualites/${p.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-white transition-shadow hover:shadow-lg">
+                    <span className="relative block aspect-[16/9] bg-mist">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.coverUrl ?? "/images/hero-sentrajet.webp"} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" />
+                    </span>
+                    <span className="flex flex-1 flex-col gap-2 p-5">
+                      <span className="text-xs font-semibold tracking-[0.2em] text-gold uppercase">
+                        {p.kind === "annonce" ? `Annonce · ${p.sponsor}` : postKindLabel(p.kind)}
+                      </span>
+                      <span className="font-display text-xl font-semibold group-hover:text-gold">{p.title}</span>
+                      <span className="line-clamp-3 text-sm text-muted-foreground">{p.excerpt}</span>
+                      {p.publishedAt && <span className="mt-auto pt-2 text-xs text-muted-foreground">{fdate(p.publishedAt)}</span>}
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>

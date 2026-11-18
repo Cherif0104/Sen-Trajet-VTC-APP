@@ -4,7 +4,7 @@ import { Card, PageHeader, StatCard } from "@/components/app/ui";
 import { FileInput } from "@/components/file-input";
 import { ActionForm, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { requirePermission } from "@/server/auth";
-import { ownerOptions, vehicleOptions } from "@/server/queries/admin";
+import { ownerOptions, supplierOptions, vehicleOptions } from "@/server/queries/admin";
 import { financeReport, periodOf } from "@/server/queries/finance";
 import { deleteExpense, recordOwnerPayout, saveExpense } from "@/server/actions/admin-finance";
 import { EXPENSE_CATEGORIES, expenseCategoryLabel, PAYMENT_METHODS, paymentMethodLabel } from "@/lib/domain";
@@ -17,7 +17,7 @@ export default async function FinancesPage({ searchParams }: PageProps<"/admin/f
   const sp = await searchParams;
   const period = periodOf(sp);
   const preOwner = typeof sp.proprietaire === "string" ? sp.proprietaire : "";
-  const [r, owners, vehicles] = await Promise.all([financeReport(period), ownerOptions(), vehicleOptions(true)]);
+  const [r, owners, vehicles, suppliers] = await Promise.all([financeReport(period), ownerOptions(), vehicleOptions(true), supplierOptions()]);
   const t = r.totals;
   const today = new Date().toISOString().slice(0, 10);
 
@@ -93,7 +93,8 @@ export default async function FinancesPage({ searchParams }: PageProps<"/admin/f
                 <TextField name="amountHt" type="number" label="Montant HT" required />
                 <TextField name="taxAmount" type="number" label="TVA" defaultValue={0} />
                 <SelectField name="vehicleId" label="Véhicule" options={vehicles} placeholder="Aucun" />
-                <TextField name="supplier" label="Fournisseur" />
+                <SelectField name="supplierId" label="Fournisseur enregistré" options={suppliers} placeholder="Aucun" />
+                <TextField name="supplier" label="Autre fournisseur (texte libre)" className="sm:col-span-2" />
               </div>
               <FileInput name="receipt" label="Justificatif" />
               <SubmitButton className="w-full">Enregistrer</SubmitButton>

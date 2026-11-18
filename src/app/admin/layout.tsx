@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { requirePermission } from "@/server/auth";
 import { logout } from "@/server/actions/public";
@@ -6,6 +6,7 @@ import { getDb, schema } from "@/server/db";
 import { unreadCount } from "@/server/queries/client";
 import { getSettings } from "@/server/settings";
 import { roleLabel } from "@/lib/domain";
+import { isoDayFromNow } from "@/lib/format";
 import { can, type Permission } from "@/lib/permissions";
 
 export const metadata = { title: { default: "Back-office", template: "%s · Back-office SENTRAJET" }, robots: { index: false } };
@@ -13,15 +14,16 @@ export const metadata = { title: { default: "Back-office", template: "%s · Back
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requirePermission("dashboard.view");
   const db = await getDb();
-  const [settings, unread, requests, messages, submissions, testimonials] = await Promise.all([
+  const [settings, unread, requests, messages, submissions, testimonials, overduePayables] = await Promise.all([
     getSettings(),
     unreadCount(user.id),
     db.$count(schema.requests, eq(schema.requests.status, "nouvelle")),
     db.$count(schema.messages, eq(schema.messages.status, "nouveau")),
     db.$count(schema.ownerSubmissions, eq(schema.ownerSubmissions.status, "soumis")),
     db.$count(schema.testimonials, eq(schema.testimonials.status, "en_attente")),
+    db.$count(schema.payables, and(eq(schema.payables.status, "a_payer"), lt(schema.payables.dueDate, isoDayFromNow(0)))),
   ]);
-  const c = { requests, messages, submissions, testimonials };
+  const c = { requests, messages, submissions, testimonials, overduePayables };
 
   type Item = NavSection["items"][number] & { perm: Permission };
   const sections: { title?: string; items: Item[] }[] = [
@@ -51,6 +53,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       title: "Gestion",
       items: [
         { href: "/admin/contrats", label: "Contrats", icon: "contracts", perm: "contracts.manage" },
+        { href: "/admin/fournisseurs", label: "Fournisseurs", icon: "suppliers", badge: c?.overduePayables, perm: "suppliers.manage" },
         { href: "/admin/factures", label: "Facturation", icon: "invoices", perm: "invoices.manage" },
         { href: "/admin/finances", label: "Finances", icon: "finance", perm: "finance.manage" },
         { href: "/admin/rapports", label: "Rapports & exports", icon: "reports", perm: "reports.view" },
@@ -60,6 +63,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       title: "Contenus",
       items: [
         { href: "/admin/contenu", label: "Contenus du site", icon: "content", perm: "content.manage" },
+        { href: "/admin/actualites", label: "Actualités & annonces", icon: "news", perm: "content.manage" },
+        { href: "/admin/destinations", label: "Destinations (SEO)", icon: "destinations", perm: "content.manage" },
         { href: "/admin/partenaires", label: "Partenaires", icon: "partners", perm: "content.manage" },
         { href: "/admin/temoignages", label: "Témoignages", icon: "testimonials", badge: c?.testimonials, perm: "content.manage" },
       ],

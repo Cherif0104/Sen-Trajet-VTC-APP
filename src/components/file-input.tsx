@@ -6,6 +6,8 @@ import { useFormState } from "@/components/forms";
 
 async function compressImage(file: File, maxSide = 1600, quality = 0.82): Promise<File> {
   if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  // La conversion en JPEG supprimerait la transparence (logos, cachet) : un PNG n'est converti que s'il dépasse la limite d'envoi.
+  if (file.type === "image/png" && file.size <= 3.4 * 1024 * 1024) return file;
   const bitmap = await createImageBitmap(file).catch(() => null);
   if (!bitmap) return file;
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));

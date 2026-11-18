@@ -40,6 +40,7 @@ export default async function ReservationPage({ searchParams }: PageProps<"/rese
             defaults={{
               kind: one(sp.type) === "devis" ? "devis" : "reservation",
               serviceType: service,
+              destination: one(sp.destination).slice(0, 120) || undefined,
               vehicleId: vehicle?.id,
               categoryId: category?.id ?? vehicle?.categoryId ?? undefined,
               contactName: isClient ? user.fullName : undefined,

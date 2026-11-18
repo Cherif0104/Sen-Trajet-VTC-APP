@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { FileCheck2, FileText, Handshake, LineChart, Search, Send, Wrench, CarFront } from "lucide-react";
+import { Check, FileCheck2, FileText, Handshake, KeyRound, LineChart, Search, Send, Wrench, CarFront } from "lucide-react";
 import { PageHero, SectionHeading } from "@/components/site/blocks";
 import { Reveal } from "@/components/site/reveal";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -21,6 +21,23 @@ const STEPS = [
   { icon: CarFront, title: "Intégration", text: "Le véhicule rejoint la flotte SENTRAJET PREMIUM." },
   { icon: LineChart, title: "Suivi", text: "Vous suivez contrats, documents et paiements depuis votre espace." },
 ];
+
+const FORMULAS = [
+  {
+    icon: Handshake,
+    title: "Contrat d'exploitation",
+    text: "Vous restez propriétaire. SENTRAJET PREMIUM exploite le véhicule avec ses chauffeurs, selon les conditions fixées au contrat.",
+    points: ["Loyer ou rémunération définis au contrat", "Suivi des missions, documents et paiements dans votre espace", "Répartition claire des charges d'entretien et d'assurance"],
+  },
+  {
+    icon: KeyRound,
+    title: "Vente avec paiement échelonné",
+    text: "Vous cédez le véhicule à SENTRAJET PREMIUM, qui le règle en plusieurs échéances, par exemple sur 12 mois.",
+    points: ["Prix, calendrier et garanties écrits dans l'acte de vente", "Échéances suivies et justifiées", "Transfert de propriété selon les termes convenus"],
+  },
+];
+
+const WANTED = ["Mercedes Vito / Classe V", "Hyundai Staria / H1", "Kia Carnival", "Toyota Hiace", "Peugeot Traveller", "Renault Trafic", "Autres véhicules de 7 à 12 places"];
 
 export default async function OwnerLandingPage() {
   const user = await getCurrentUser();
@@ -54,6 +71,46 @@ export default async function OwnerLandingPage() {
           )}
         </div>
       </PageHero>
+      <section className="bg-white py-16 md:py-24">
+        <div className="container-page space-y-12">
+          <SectionHeading
+            align="center"
+            eyebrow="Deux formules"
+            title="Choisissez le partenariat qui vous convient"
+            intro="Les montants, la durée et la répartition des charges sont fixés au cas par cas, après inspection du véhicule, dans un contrat écrit signé par les deux parties."
+          />
+          <div className="grid gap-6 lg:grid-cols-2">
+            {FORMULAS.map((f) => (
+              <Reveal key={f.title}>
+                <article className="flex h-full flex-col gap-4 rounded-2xl border border-border p-7">
+                  <f.icon className="size-7 text-gold" />
+                  <h3 className="font-display text-2xl font-semibold">{f.title}</h3>
+                  <p className="text-sm text-muted-foreground">{f.text}</p>
+                  <ul className="mt-auto space-y-2 text-sm">
+                    {f.points.map((p) => (
+                      <li key={p} className="flex items-start gap-2">
+                        <Check className="mt-0.5 size-4 shrink-0 text-gold" /> {p}
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              </Reveal>
+            ))}
+          </div>
+          <div className="rounded-2xl bg-ink p-7 text-white md:p-9">
+            <h3 className="font-display text-2xl font-semibold">Véhicules recherchés</h3>
+            <p className="mt-2 text-sm text-white/65">Monospaces et minibus de 7 à 12 places en bon état, pour nos transferts, navettes et missions.</p>
+            <ul className="mt-5 flex flex-wrap gap-2">
+              {WANTED.map((w) => (
+                <li key={w} className="rounded-full border border-white/20 px-4 py-2 text-sm">
+                  {w}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="text-center text-xs text-muted-foreground">Aucun revenu n&apos;est garanti en dehors des engagements écrits d&apos;un contrat signé.</p>
+        </div>
+      </section>
       <section className="bg-white py-16 md:py-24">
         <div className="container-page space-y-12">
           <SectionHeading align="center" eyebrow="Le parcours" title="Sept étapes, en toute transparence" />

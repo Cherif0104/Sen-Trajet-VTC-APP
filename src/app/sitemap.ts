@@ -2,19 +2,24 @@ import type { MetadataRoute } from "next";
 import { SERVICES } from "@/lib/domain";
 import { SITE_URL } from "@/lib/site";
 import { listPublishedVehicles } from "@/server/queries/catalog";
+import { listPublishedDestinations, listPublishedPosts } from "@/server/queries/publications";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const staticPaths = ["", "/prestations", "/vehicules", "/reservation", "/devenir-proprietaire", "/a-propos", "/partenaires", "/faq", "/contact", "/mentions-legales", "/confidentialite", "/cgv"];
+  const staticPaths = ["", "/prestations", "/vehicules", "/reservation", "/devenir-proprietaire", "/a-propos", "/destinations", "/actualites", "/partenaires", "/faq", "/contact", "/mentions-legales", "/confidentialite", "/cgv"];
   let vehicles: { slug: string }[] = [];
+  let destinations: { slug: string; updatedAt: Date }[] = [];
+  let posts: { slug: string; updatedAt: Date }[] = [];
   try {
-    vehicles = await listPublishedVehicles();
+    [vehicles, destinations, posts] = await Promise.all([listPublishedVehicles(), listPublishedDestinations(), listPublishedPosts({ limit: 500 })]);
   } catch {}
   return [
     ...staticPaths.map((p) => ({ url: `${SITE_URL}${p}`, lastModified: now, changeFrequency: "weekly" as const, priority: p === "" ? 1 : 0.7 })),
     ...SERVICES.map((s) => ({ url: `${SITE_URL}/prestations/${s.slug}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.8 })),
     ...vehicles.map((v) => ({ url: `${SITE_URL}/vehicules/${v.slug}`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.8 })),
+    ...destinations.map((d) => ({ url: `${SITE_URL}/destinations/${d.slug}`, lastModified: d.updatedAt, changeFrequency: "monthly" as const, priority: 0.9 })),
+    ...posts.map((p) => ({ url: `${SITE_URL}/actualites/${p.slug}`, lastModified: p.updatedAt, changeFrequency: "monthly" as const, priority: 0.6 })),
   ];
 }

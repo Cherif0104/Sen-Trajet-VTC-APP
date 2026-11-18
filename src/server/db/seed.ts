@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import * as schema from "./schema";
 import type { DB } from "./index";
 import { hashPassword } from "../password";
+import { DESTINATION_SEED } from "../../lib/destinations-seed";
 
 const CATEGORIES = [
   { slug: "berlines", name: "Berlines", description: "Confort et élégance pour vos déplacements urbains et professionnels.", image: "/images/ford-fusion.webp" },
@@ -102,6 +103,10 @@ export async function seedBase(db: DB) {
       await db.insert(schema.vehicleImages).values({ vehicleId: row.id, url: v.cover, alt: `${v.brand} ${v.model}`, sortOrder: 0 });
       if (driverFeature) await db.insert(schema.vehicleFeatures).values({ vehicleId: row.id, featureId: driverFeature.id });
     }
+  }
+  const [{ count: destCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.destinations);
+  if (destCount === 0) {
+    await db.insert(schema.destinations).values(DESTINATION_SEED.map((d, i) => ({ ...d, sortOrder: i })));
   }
 }
 

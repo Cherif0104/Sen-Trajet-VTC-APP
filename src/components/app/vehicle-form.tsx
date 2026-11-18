@@ -1,6 +1,6 @@
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { saveVehicle } from "@/server/actions/admin-fleet";
-import { COMMERCIAL_STATUSES, FUELS, PUBLICATION_STATUSES, TECHNICAL_STATUSES, TRANSMISSIONS, WITH_DRIVER } from "@/lib/domain";
+import { COMMERCIAL_STATUSES, FUELS, PUBLICATION_STATUSES, TECHNICAL_STATUSES, TRANSMISSIONS, VEHICLE_OWNERSHIP, WITH_DRIVER } from "@/lib/domain";
 import type { schema } from "@/server/db";
 
 type Vehicle = typeof schema.vehicles.$inferSelect;
@@ -22,12 +22,14 @@ export function VehicleForm({
   categories,
   features,
   owners,
+  suppliers,
 }: {
   vehicle?: Vehicle;
   featureIds?: string[];
   categories: Opt[];
   features: Opt[];
   owners: Opt[];
+  suppliers: Opt[];
 }) {
   const v = vehicle;
   return (
@@ -42,6 +44,18 @@ export function VehicleForm({
           <SelectField name="ownerId" label="Propriétaire partenaire" options={owners} placeholder="Véhicule de la société" defaultValue={v?.ownerId ?? ""} />
           <TextField name="plate" label="Immatriculation (interne)" defaultValue={v?.plate} hint="Jamais affichée sur le site." />
         </div>
+      </Section>
+
+      <Section title="Détention et documents" hint="Informations internes, jamais affichées sur le site. Les échéances proches sont signalées dans le tableau de bord.">
+        <div className="grid gap-4 md:grid-cols-3">
+          <SelectField name="ownership" label="Détention" options={VEHICLE_OWNERSHIP} defaultValue={v?.ownership ?? "propre"} />
+          <SelectField name="supplierId" label="Fournisseur (si loué)" options={suppliers} placeholder="—" defaultValue={v?.supplierId ?? ""} />
+          <TextField name="vin" label="N° de châssis (VIN)" defaultValue={v?.vin} />
+          <TextField name="firstRegistrationDate" type="date" label="1re mise en circulation" defaultValue={v?.firstRegistrationDate} />
+          <TextField name="inspectionExpiresAt" type="date" label="Visite technique valable jusqu'au" defaultValue={v?.inspectionExpiresAt} />
+          <TextField name="insuranceExpiresAt" type="date" label="Assurance valable jusqu'au" defaultValue={v?.insuranceExpiresAt} />
+        </div>
+        <CheckboxField name="hasGps" label="Traceur GPS installé" defaultChecked={v?.hasGps} />
       </Section>
 
       <Section title="Caractéristiques techniques" hint="Laissez vide toute information non vérifiée : elle ne sera pas affichée.">

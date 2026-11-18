@@ -13,7 +13,9 @@ import { telLink } from "@/lib/format";
 const NAV = [
   { href: "/prestations", label: "Prestations" },
   { href: "/vehicules", label: "Véhicules" },
-  { href: "/devenir-proprietaire", label: "Devenir propriétaire" },
+  { href: "/destinations", label: "Destinations" },
+  { href: "/actualites", label: "Actualités" },
+  { href: "/devenir-proprietaire", label: "Propriétaires" },
   { href: "/a-propos", label: "À propos" },
   { href: "/contact", label: "Contact" },
 ];
