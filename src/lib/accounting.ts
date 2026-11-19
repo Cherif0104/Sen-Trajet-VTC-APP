@@ -69,7 +69,7 @@ export function buildEntries(src: Sources): Entry[] {
   for (const e of src.expenses) {
     if (e.status !== "validee" && e.status !== "sans_justificatif") continue;
     const t = treasuryAccount(e.paymentMethod);
-    const href = e.missionId ? `/admin/missions/${e.missionId}` : `/admin/depenses/${e.id}`;
+    const href = e.missionId ? `/admin/missions/${e.missionId}` : "/admin/finances";
     const unjustified = e.status === "sans_justificatif";
     const linked = payableByExpense.get(e.id);
     const lines = linked

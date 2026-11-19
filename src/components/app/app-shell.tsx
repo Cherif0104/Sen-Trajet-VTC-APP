@@ -48,6 +48,8 @@ import {
   Stamp,
   TrendingUp,
   Package,
+  Eraser,
+  Zap,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -93,6 +95,8 @@ const ICONS = {
   approvals: Stamp,
   profit: TrendingUp,
   parcels: Package,
+  corrections: Eraser,
+  quick: Zap,
 } as const;
 export type IconName = keyof typeof ICONS;
 
@@ -107,6 +111,7 @@ export function AppShell({
   logoutAction,
   notificationsHref,
   unread,
+  mobileNav,
   children,
 }: {
   sections: NavSection[];
@@ -116,6 +121,8 @@ export function AppShell({
   logoutAction: () => Promise<void>;
   notificationsHref: string;
   unread: number;
+  /** Barre d'onglets en bas d'écran sur téléphone ; l'élément `primary` est mis en avant (saisie rapide). */
+  mobileNav?: (NavItem & { primary?: boolean })[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -213,8 +220,42 @@ export function AppShell({
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main className={cn("mx-auto w-full max-w-7xl px-4 py-6 md:px-8 md:py-8", mobileNav && "pb-28 lg:pb-8")}>{children}</main>
       </div>
+      {mobileNav && (
+        <nav
+          aria-label="Navigation rapide"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        >
+          <ul className="grid" style={{ gridTemplateColumns: `repeat(${mobileNav.length + 1}, minmax(0, 1fr))` }}>
+            {mobileNav.map((item) => {
+              const Icon = ICONS[item.icon];
+              const active = isActive(item);
+              return (
+                <li key={item.href}>
+                  <Link href={item.href} aria-current={active ? "page" : undefined} className="relative flex h-16 flex-col items-center justify-center gap-1 text-[0.68rem]">
+                    {item.primary ? (
+                      <span className="-mt-6 inline-flex size-12 items-center justify-center rounded-full bg-gold text-ink shadow-lg ring-4 ring-white">
+                        <Icon className="size-6" />
+                      </span>
+                    ) : (
+                      <Icon className={cn("size-5", active ? "text-gold" : "text-muted-foreground")} />
+                    )}
+                    <span className={cn("truncate", active ? "font-semibold text-ink" : "text-muted-foreground")}>{item.label}</span>
+                    {item.badge ? <span className="absolute top-2 right-[calc(50%-1.25rem)] size-2 rounded-full bg-gold" /> : null}
+                  </Link>
+                </li>
+              );
+            })}
+            <li>
+              <button type="button" onClick={() => setOpen(true)} className="flex h-16 w-full flex-col items-center justify-center gap-1 text-[0.68rem] text-muted-foreground">
+                <Menu className="size-5" />
+                Menu
+              </button>
+            </li>
+          </ul>
+        </nav>
+      )}
     </div>
   );
 }

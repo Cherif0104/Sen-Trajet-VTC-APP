@@ -32,6 +32,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     {
       items: [
         { href: "/admin", label: "Tableau de bord", icon: "dashboard", exact: true, perm: "dashboard.view" },
+        { href: "/admin/saisie", label: "Saisie rapide", icon: "quick", perm: "self.service" },
         { href: "/admin/validations", label: "Validations", icon: "approvals", badge: c.approvals, perm: "dashboard.view" },
         { href: "/admin/moi", label: "Mon dossier", icon: "user", perm: "self.service" },
       ],
@@ -95,6 +96,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         { href: "/admin/utilisateurs", label: "Utilisateurs & rôles", icon: "users", perm: "users.manage" },
         { href: "/admin/parametres", label: "Paramètres", icon: "settings", perm: "settings.manage" },
         { href: "/admin/journal", label: "Journal d'audit", icon: "audit", perm: "audit.view" },
+        { href: "/admin/corrections", label: "Corrections", icon: "corrections", perm: "data.correct" },
       ],
     },
   ];
@@ -103,8 +105,21 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     .map((s) => ({ title: s.title, items: s.items.filter((i) => can(user.role, i.perm)).map((i) => ({ href: i.href, label: i.label, icon: i.icon, badge: i.badge, exact: i.exact })) }))
     .filter((s) => s.items.length > 0);
 
+  const mobile = [
+    { href: "/admin", label: "Accueil", icon: "dashboard" as const, exact: true, perm: "dashboard.view" as Permission },
+    { href: "/admin/missions", label: "Trajets", icon: "missions" as const, perm: "missions.manage" as Permission },
+    { href: "/admin/saisie", label: "Saisir", icon: "quick" as const, primary: true, perm: "self.service" as Permission },
+    can(user.role, "missions.manage")
+      ? { href: "/admin/colis", label: "Colis", icon: "parcels" as const, perm: "missions.manage" as Permission }
+      : { href: "/admin/moi", label: "Mon dossier", icon: "user" as const, perm: "self.service" as Permission },
+    { href: "/admin/validations", label: "Valider", icon: "approvals" as const, badge: c.approvals, perm: "dashboard.view" as Permission },
+  ]
+    .filter((i) => can(user.role, i.perm))
+    .map((i) => ({ href: i.href, label: i.label, icon: i.icon, exact: i.exact, primary: i.primary, badge: i.badge }));
+
   return (
     <AppShell
+      mobileNav={mobile}
       spaceLabel="Back-office"
       logoUrl={settings.branding.logoUrl}
       logoutAction={logout}

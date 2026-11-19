@@ -17,10 +17,16 @@ export default async function DriverLayout({ children }: LayoutProps<"/chauffeur
       notificationsHref="/chauffeur/notifications"
       unread={unread}
       user={{ name: user.fullName, subtitle: "Chauffeur" }}
+      mobileNav={[
+        { href: "/chauffeur", label: "Missions", icon: "missions", exact: true },
+        { href: "/chauffeur/saisie", label: "Saisir", icon: "quick", primary: true },
+        { href: "/chauffeur/dossier", label: "Dossier", icon: "staff" },
+      ]}
       sections={[
         {
           items: [
             { href: "/chauffeur", label: "Mes missions", icon: "missions", exact: true },
+            { href: "/chauffeur/saisie", label: "Saisie rapide", icon: "quick" },
             { href: "/chauffeur/notifications", label: "Notifications", icon: "bell", badge: unread },
             { href: "/chauffeur/dossier", label: "Mon dossier RH", icon: "staff" },
             { href: "/chauffeur/profil", label: "Mon profil", icon: "user" },

@@ -7,6 +7,8 @@ import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { ActionForm, SelectField, SubmitButton, TextField } from "@/components/forms";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
+import { SuperAdminBar } from "@/components/app/super-admin-bar";
+import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
 import { customerOptions } from "@/server/queries/admin";
 import { cancelInvoice, issueInvoice, recordPayment } from "@/server/actions/admin-finance";
@@ -14,7 +16,7 @@ import { INVOICE_STATUSES, PAYMENT_METHODS, paymentMethodLabel } from "@/lib/dom
 import { fcfa, fdate } from "@/lib/format";
 
 export default async function InvoiceDetail({ params }: PageProps<"/admin/factures/[id]">) {
-  await requirePermission("invoices.manage");
+  const user = await requirePermission("invoices.manage");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const db = await getDb();
@@ -31,6 +33,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
   const draft = inv.status === "brouillon";
   return (
     <>
+      {can(user.role, "data.correct") && <SuperAdminBar type="invoice" id={inv.id} what={`la facture ${inv.number} et ses paiements`} backToDraft={inv.status !== "brouillon"} />}
       <PageHeader
         back={{ href: "/admin/factures", label: "Facturation" }}
         title={`Facture ${inv.number}`}

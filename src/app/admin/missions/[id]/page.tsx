@@ -8,6 +8,8 @@ import { ParcelList } from "@/components/app/parcel-list";
 import { CloseMissionForm } from "@/components/app/mission-ops-forms";
 import { Badge, Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requirePermission } from "@/server/auth";
+import { SuperAdminBar } from "@/components/app/super-admin-bar";
+import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
 import { closedMissionResults, kmOf, missionOperations, missionParcels } from "@/server/missions";
 import { customerOptions, driverOptions, serviceContractOptions, vehicleOptions } from "@/server/queries/admin";
@@ -16,7 +18,7 @@ import { missionResult, routeKey } from "@/lib/mission-result";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 
 export default async function MissionDetail({ params }: PageProps<"/admin/missions/[id]">) {
-  await requirePermission("missions.manage");
+  const user = await requirePermission("missions.manage");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const db = await getDb();
@@ -42,6 +44,7 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
 
   return (
     <>
+      {can(user.role, "data.correct") && <SuperAdminBar type="mission" id={m.id} what={`la mission ${m.reference} avec ses recettes, dépenses et colis`} reopen={m.status === "terminee"} />}
       <PageHeader
         back={{ href: "/admin/missions", label: "Missions" }}
         title={`${[m.pickup, m.destination].filter(Boolean).join(" → ") || "Mission"} · ${m.reference}`}

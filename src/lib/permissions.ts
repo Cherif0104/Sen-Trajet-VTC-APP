@@ -25,6 +25,7 @@ export const PERMISSIONS = [
   "users.manage",
   "settings.manage",
   "audit.view",
+  "data.correct",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -32,7 +33,7 @@ const ALL = [...PERMISSIONS];
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   super_admin: ALL,
-  admin: ALL,
+  admin: ALL.filter((p) => p !== "data.correct"),
   commercial: [
     "dashboard.view",
     "self.service",
@@ -116,4 +117,5 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "users.manage": "Utilisateurs et rôles",
   "settings.manage": "Paramètres",
   "audit.view": "Journal d'audit",
+  "data.correct": "Corrections : modifier, dupliquer ou supprimer toute saisie (super administrateur)",
 };

@@ -117,3 +117,10 @@ describe("échéancier fournisseur", () => {
     expect(items.map((i) => i.dueDate)).toEqual(["2026-11-15", "2026-12-10", "2027-01-10"]);
   });
 });
+
+describe("corrections", () => {
+  it("seul le super administrateur peut corriger ou supprimer une saisie", () => {
+    expect(can("super_admin", "data.correct")).toBe(true);
+    for (const role of Object.keys(ROLE_PERMISSIONS).filter((r) => r !== "super_admin")) expect(can(role, "data.correct"), role).toBe(false);
+  });
+});
