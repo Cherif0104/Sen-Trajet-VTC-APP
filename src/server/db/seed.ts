@@ -330,7 +330,28 @@ export async function seedDemo(db: DB) {
     destination: "Kédougou",
     status: "terminee",
   });
-  await db.insert(schema.counters).values({ key: "mission", year, value: 1 });
+  const flotteUser = byEmail("flotte@demo.sentrajet.sn");
+  const [sl1, sl2] = await db
+    .insert(schema.missions)
+    .values([
+      { reference: `MIS-${year}-00002`, kind: "voyage_commercial", vehicleId: hiace.id, driverId: driver.id, startAt: new Date(`${day(-8)}T07:00:00Z`), pickup: "Dakar", destination: "Saint-Louis", status: "terminee", mileageStart: 41200, mileageEnd: 41470, passengers: 14, closedAt: new Date(`${day(-8)}T18:00:00Z`), closedBy: flotteUser.id, closingReport: "Trajet sans incident (démo)." },
+      { reference: `MIS-${year}-00003`, kind: "voyage_commercial", vehicleId: hiace.id, driverId: driver.id, startAt: new Date(`${day(0)}T07:00:00Z`), pickup: "Dakar", destination: "Saint-Louis", status: "en_cours", mileageStart: 41470, passengers: 12 },
+    ])
+    .returning();
+  await db.insert(schema.missionRevenues).values([
+    { missionId: sl1.id, kind: "places", quantity: 14, unitPrice: 6000, amount: 84000, collectedBy: driverUser.fullName, receivedAt: new Date(`${day(-8)}T07:00:00Z`) },
+    { missionId: sl1.id, kind: "bagages", quantity: 4, unitPrice: 1000, amount: 4000, collectedBy: driverUser.fullName, receivedAt: new Date(`${day(-8)}T07:05:00Z`) },
+    { missionId: sl1.id, kind: "colis", quantity: 3, unitPrice: 2500, amount: 7500, paymentMethod: "wave", paymentReference: "DEMO-WAVE-COL", collectedBy: driverUser.fullName, receivedAt: new Date(`${day(-8)}T07:10:00Z`) },
+    { missionId: sl2.id, kind: "places", quantity: 12, unitPrice: 6000, amount: 72000, collectedBy: driverUser.fullName },
+  ]);
+  await db.insert(schema.expenses).values([
+    { missionId: sl1.id, vehicleId: hiace.id, category: "carburant", label: "Gasoil Dakar → Saint-Louis (démo)", amountHt: 30000, amountTtc: 30000, spentAt: day(-8), paidBy: driverUser.fullName, paymentMethod: "wave", paymentReference: "DEMO-WAVE-GO", status: "validee" },
+    { missionId: sl1.id, vehicleId: hiace.id, category: "commission_coxeur", label: "Commission coxeur gare des Baux maraîchers (démo)", amountHt: 7000, amountTtc: 7000, spentAt: day(-8), paidBy: driverUser.fullName, paymentMethod: "especes", status: "sans_justificatif", notes: "Déclarée sans justificatif : le coxeur ne délivre pas de reçu." },
+    { missionId: sl1.id, vehicleId: hiace.id, category: "bon_de_gare", label: "Bon de gare (démo)", amountHt: 1000, amountTtc: 1000, spentAt: day(-8), paidBy: driverUser.fullName, paymentMethod: "especes", status: "sans_justificatif", notes: "Déclarée sans justificatif : ticket non remis." },
+    { missionId: sl1.id, vehicleId: hiace.id, category: "peage", label: "Péage autoroute (démo)", amountHt: 2000, amountTtc: 2000, spentAt: day(-8), paidBy: driverUser.fullName, paymentMethod: "wave", paymentReference: "DEMO-WAVE-PEA", status: "validee" },
+  ]);
+  await db.update(schema.vehicles).set({ mileage: 41470 }).where(sql`${schema.vehicles.id} = ${hiace.id}`);
+  await db.insert(schema.counters).values({ key: "mission", year, value: 3 });
   await db.insert(schema.maintenance).values([
     { vehicleId: hilux.id, type: "vidange", status: "planifie", scheduledDate: day(6), notes: "Après la mission Kédougou (démo)" },
     { vehicleId: hiace.id, type: "visite_technique", status: "planifie", scheduledDate: day(-1) },

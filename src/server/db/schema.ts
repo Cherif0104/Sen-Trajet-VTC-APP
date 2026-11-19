@@ -346,7 +346,9 @@ export const missions = pgTable(
   {
     id: id(),
     reference: text("reference").notNull().unique(),
+    kind: text("kind").notNull().default("location"),
     requestId: uuid("request_id").references(() => requests.id, { onDelete: "set null" }),
+    contractId: uuid("contract_id").references((): AnyPgColumn => contracts.id, { onDelete: "set null" }),
     customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
     vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
     driverId: uuid("driver_id").references(() => drivers.id, { onDelete: "set null" }),
@@ -357,11 +359,41 @@ export const missions = pgTable(
     status: text("status").notNull().default("planifiee"),
     mileageStart: integer("mileage_start"),
     mileageEnd: integer("mileage_end"),
+    plannedKm: integer("planned_km"),
+    expectedRevenue: integer("expected_revenue"),
+    passengers: integer("passengers"),
     notes: text("notes"),
+    incidents: text("incidents"),
+    closingReport: text("closing_report"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: uuid("closed_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index("missions_start_idx").on(t.startAt)],
+);
+
+/** Recettes encaissées pendant une mission : places, bagages, colis, prestation. */
+export const missionRevenues = pgTable(
+  "mission_revenues",
+  {
+    id: id(),
+    missionId: uuid("mission_id")
+      .notNull()
+      .references(() => missions.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    label: text("label"),
+    quantity: integer("quantity").notNull().default(1),
+    unitPrice: integer("unit_price").notNull(),
+    amount: integer("amount").notNull(),
+    paymentMethod: text("payment_method").notNull().default("especes"),
+    paymentReference: text("payment_reference"),
+    collectedBy: text("collected_by"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mission_revenues_mission_idx").on(t.missionId)],
 );
 
 export const maintenance = pgTable("maintenance", {
@@ -536,6 +568,8 @@ export const expenses = pgTable("expenses", {
   supplier: text("supplier"),
   supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references((): AnyPgColumn => employees.id, { onDelete: "set null" }),
+  missionId: uuid("mission_id").references((): AnyPgColumn => missions.id, { onDelete: "set null" }),
+  paidBy: text("paid_by"),
   paymentMethod: text("payment_method"),
   paymentReference: text("payment_reference"),
   proofUrl: text("proof_url"),

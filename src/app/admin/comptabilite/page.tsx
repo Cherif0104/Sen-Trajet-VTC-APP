@@ -47,7 +47,7 @@ export default async function AccountingPage({ searchParams }: PageProps<"/admin
       />
       <PeriodFilter action="/admin/comptabilite" from={period.from} to={period.to} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Recettes" value={fcfa(j.totals.cashIn)} />
+        <StatCard label="Recettes" value={fcfa(j.totals.cashIn + j.totals.tripIn)} hint={j.totals.tripIn ? `dont ${fcfa(j.totals.tripIn)} encaissés pendant les trajets` : undefined} />
         <StatCard label="Dépenses et reversements" value={fcfa(j.totals.payouts + j.totals.expTtc)} />
         <StatCard label="Solde de la période" value={<span className={j.totals.net < 0 ? "text-red-600" : ""}>{fcfa(j.totals.net)}</span>} />
         <StatCard label="Pièces à régulariser" value={j.pending.length} hint={missingProof ? `${missingProof} écriture(s) sans pièce dans le journal` : "Toutes les écritures ont leur preuve"} />

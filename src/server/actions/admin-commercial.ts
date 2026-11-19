@@ -8,7 +8,8 @@ import { audit, computeTotals, nextReference, notifyUser, queueEmail } from "../
 import { emailLayout } from "../email";
 import { getSettings } from "../settings";
 import { adminAction, buttonAction, datetimeOrNull, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
-import { MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, requestStatusLabel } from "@/lib/domain";
+import { bumpVehicleMileage } from "../missions";
+import { MISSION_KINDS, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, requestStatusLabel } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
 import type { LineItem } from "../db/schema";
@@ -251,7 +252,18 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
   const mileageEnd = int(fd, "mileageEnd");
   if (mileageStart !== null && mileageEnd !== null && mileageEnd < mileageStart)
     throw new UserError("Kilométrage d'arrivée inférieur au départ.", { cause: "mileageEnd" });
+  if (id) {
+    const [cur] = await db.select({ closedAt: schema.missions.closedAt }).from(schema.missions).where(eq(schema.missions.id, id));
+    if (cur?.closedAt) throw new UserError("Mission clôturée : elle ne peut plus être modifiée.");
+  }
+  const kind = oneOf(fd, "kind", MISSION_KINDS, "location");
+  const contractId = kind === "mise_a_disposition" ? str(fd, "contractId") : null;
   const data = {
+    kind,
+    contractId,
+    plannedKm: int(fd, "plannedKm"),
+    expectedRevenue: int(fd, "expectedRevenue"),
+    passengers: int(fd, "passengers"),
     requestId: str(fd, "requestId"),
     customerId: str(fd, "customerId"),
     vehicleId: str(fd, "vehicleId"),
@@ -266,6 +278,10 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
     notes: str(fd, "notes"),
     updatedAt: new Date(),
   };
+  if (contractId && !data.customerId) {
+    const [c] = await db.select({ customerId: schema.contracts.customerId }).from(schema.contracts).where(eq(schema.contracts.id, contractId));
+    data.customerId = c?.customerId ?? null;
+  }
   if (data.requestId && !data.customerId) {
     const [r] = await db.select({ customerId: schema.requests.customerId }).from(schema.requests).where(eq(schema.requests.id, data.requestId));
     data.customerId = r?.customerId ?? null;
@@ -289,6 +305,7 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
   let missionId = id;
   if (id) {
     await db.update(schema.missions).set(data).where(eq(schema.missions.id, id));
+    await bumpVehicleMileage(db, data.vehicleId, data.mileageEnd ?? data.mileageStart);
     await audit(user.id, "mission.update", "mission", id);
   } else {
     const row = await db.transaction(async (tx) => {

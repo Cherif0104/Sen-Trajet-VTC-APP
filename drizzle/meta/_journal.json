@@ -22,6 +22,13 @@
       "when": 1795001662890,
       "tag": "0002_rh_compta_validations",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795095699760,
+      "tag": "0003_exploitation_missions",
+      "breakpoints": true
     }
   ]
 }

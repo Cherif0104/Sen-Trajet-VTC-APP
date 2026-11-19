@@ -46,6 +46,7 @@ import {
   HandCoins,
   BookOpenCheck,
   Stamp,
+  TrendingUp,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -89,6 +90,7 @@ const ICONS = {
   payroll: HandCoins,
   accounting: BookOpenCheck,
   approvals: Stamp,
+  profit: TrendingUp,
 } as const;
 export type IconName = keyof typeof ICONS;
 

@@ -3,6 +3,7 @@ import { countDays, netPay, periodLabel } from "@/lib/hr";
 import { contractAlerts } from "@/lib/contracts";
 import { can } from "@/lib/permissions";
 import { CONTRACT_FOR_OWNERSHIP } from "@/lib/domain";
+import { missionResult, routeKey } from "@/lib/mission-result";
 
 describe("RH", () => {
   it("compte les jours calendaires bornes incluses", () => {
@@ -56,5 +57,43 @@ describe("Contrats", () => {
   it("ne dit rien pour un contrat terminé ou lointain", () => {
     expect(contractAlerts({ status: "termine", endDate: "2026-01-01", noticeDays: 30, fileId: null }, today)).toEqual([]);
     expect(contractAlerts({ status: "actif", endDate: "2028-01-01", noticeDays: 30, fileId: "f" }, today)).toEqual([]);
+  });
+});
+
+describe("Bilan de mission", () => {
+  it("calcule recettes, dépenses, résultat et coût au km", () => {
+    const r = missionResult(
+      [
+        { kind: "places", amount: 84000 },
+        { kind: "bagages", amount: 4000 },
+        { kind: "colis", amount: 7500 },
+      ],
+      [
+        { category: "carburant", amountTtc: 30000, status: "validee" },
+        { category: "commission_coxeur", amountTtc: 7000, status: "sans_justificatif" },
+        { category: "peage", amountTtc: 2000, status: "a_valider" },
+        { category: "autre", amountTtc: 9999, status: "rejetee" },
+      ],
+      270,
+    );
+    expect(r.revenue).toBe(95500);
+    expect(r.cost).toBe(39000);
+    expect(r.unproven).toBe(7000);
+    expect(r.net).toBe(56500);
+    expect(r.margin).toBe(59.2);
+    expect(r.costPerKm).toBe(144);
+    expect(r.fuelPerKm).toBe(111);
+  });
+
+  it("ne divise pas par zéro sans recette ni kilométrage", () => {
+    const r = missionResult([], [{ category: "carburant", amountTtc: 1000, status: "validee" }], null);
+    expect(r.margin).toBeNull();
+    expect(r.costPerKm).toBeNull();
+    expect(r.net).toBe(-1000);
+  });
+
+  it("reconnaît le même trajet malgré accents et casse", () => {
+    expect(routeKey("Dakar", "Saint-Louis")).toBe(routeKey(" dakar ", "saint louis"));
+    expect(routeKey("Dakar", "Kédougou")).toBe(routeKey("DAKAR", "Kedougou"));
   });
 });

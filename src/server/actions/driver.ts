@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { assertRole } from "../auth";
 import { audit, notifyStaff } from "../core";
+import { bumpVehicleMileage } from "../missions";
 
 export async function driverUpdateMission(fd: FormData): Promise<{ ok: boolean; message?: string }> {
   const user = await assertRole("chauffeur");
@@ -21,10 +22,16 @@ export async function driverUpdateMission(fd: FormData): Promise<{ ok: boolean; 
     .limit(1);
   if (!m) return { ok: false, message: "Mission introuvable." };
   if (step === "start" && m.status === "planifiee") {
+    if (km && m.vehicleId) {
+      const [v] = await db.select({ mileage: schema.vehicles.mileage }).from(schema.vehicles).where(eq(schema.vehicles.id, m.vehicleId));
+      if (v?.mileage && km < v.mileage) return { ok: false, message: `Le compteur du véhicule indique déjà ${v.mileage} km.` };
+    }
     await db.update(schema.missions).set({ status: "en_cours", mileageStart: km ?? m.mileageStart, updatedAt: new Date() }).where(eq(schema.missions.id, m.id));
+    await bumpVehicleMileage(db, m.vehicleId, km);
   } else if (step === "finish" && m.status === "en_cours") {
     if (km && m.mileageStart && km < m.mileageStart) return { ok: false, message: "Le kilométrage d'arrivée est inférieur au départ." };
     await db.update(schema.missions).set({ status: "terminee", mileageEnd: km ?? m.mileageEnd, updatedAt: new Date() }).where(eq(schema.missions.id, m.id));
+    await bumpVehicleMileage(db, m.vehicleId, km);
   } else {
     return { ok: false, message: "Action impossible pour cette mission." };
   }

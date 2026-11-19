@@ -16,7 +16,7 @@ export function periodOf(sp: Record<string, string | string[] | undefined>): Per
 
 export async function financeReport({ from, to }: Period) {
   const db = await getDb();
-  const [invoices, payments, expenses] = await Promise.all([
+  const [invoices, payments, expenses, tripRevenues] = await Promise.all([
     db
       .select({ i: schema.invoices, name: schema.customers.fullName, company: schema.customers.companyName })
       .from(schema.invoices)
@@ -41,12 +41,19 @@ export async function financeReport({ from, to }: Period) {
       .leftJoin(schema.vehicles, eq(schema.vehicles.id, schema.expenses.vehicleId))
       .where(and(gte(schema.expenses.spentAt, from), lte(schema.expenses.spentAt, to)))
       .orderBy(asc(schema.expenses.spentAt)),
+    db
+      .select({ r: schema.missionRevenues, mission: schema.missions.reference, pickup: schema.missions.pickup, destination: schema.missions.destination })
+      .from(schema.missionRevenues)
+      .innerJoin(schema.missions, eq(schema.missions.id, schema.missionRevenues.missionId))
+      .where(and(sql`${schema.missionRevenues.receivedAt} >= ${from}::date`, sql`${schema.missionRevenues.receivedAt} < (${to}::date + 1)`))
+      .orderBy(asc(schema.missionRevenues.receivedAt)),
   ]);
   const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0);
   const billedHt = sum(invoices, (r) => r.i.subtotal);
   const billedTax = sum(invoices, (r) => r.i.taxAmount);
   const billedTtc = sum(invoices, (r) => r.i.total);
   const cashIn = sum(payments.filter((r) => r.p.direction === "encaissement"), (r) => r.p.amount);
+  const tripIn = sum(tripRevenues, (r) => r.r.amount);
   const payouts = sum(payments.filter((r) => r.p.direction === "decaissement"), (r) => r.p.amount);
   // Seules les dépenses validées (preuve + validation hiérarchique) entrent dans les comptes.
   const validated = expenses.filter((r) => r.e.status === "validee");
@@ -61,7 +68,8 @@ export async function financeReport({ from, to }: Period) {
     invoices,
     payments,
     expenses,
-    totals: { billedHt, billedTax, billedTtc, cashIn, payouts, expHt, expTax, expTtc, pendingTtc, unprovenCount, net: cashIn - payouts - expTtc, vatBalance: billedTax - expTax },
+    tripRevenues,
+    totals: { billedHt, billedTax, billedTtc, cashIn, tripIn, payouts, expHt, expTax, expTtc, pendingTtc, unprovenCount, net: cashIn + tripIn - payouts - expTtc, vatBalance: billedTax - expTax },
     byCategory: [...byCategory.entries()].sort((a, b) => b[1] - a[1]),
   };
 }
@@ -135,6 +143,21 @@ export async function journal({ from, to }: Period) {
       href: p.invoiceId ? `/admin/factures/${p.invoiceId}` : undefined,
     });
   }
+  for (const { r: t, mission, pickup, destination } of r.tripRevenues) {
+    entries.push({
+      id: t.id,
+      date: t.receivedAt.toISOString().slice(0, 10),
+      piece: mission,
+      label: `${t.kind === "places" ? "Places" : t.kind === "bagages" ? "Bagages" : t.kind === "colis" ? "Colis" : "Recette"} · ${[pickup, destination].filter(Boolean).join(" → ")}${t.quantity > 1 ? ` (${t.quantity})` : ""}`,
+      category: "Recette d'exploitation",
+      channel: channelOf(t.paymentMethod),
+      method: t.paymentMethod,
+      inflow: t.amount,
+      outflow: 0,
+      proof: { reference: t.paymentReference ?? (t.collectedBy ? `Encaissé par ${t.collectedBy}` : null) },
+      href: `/admin/missions/${t.missionId}`,
+    });
+  }
   for (const { e } of r.expenses) {
     if (e.status !== "validee") continue;
     entries.push({
@@ -148,6 +171,7 @@ export async function journal({ from, to }: Period) {
       inflow: 0,
       outflow: e.amountTtc,
       proof: { fileId: fileOf.get(e.id), url: e.proofUrl, reference: e.paymentReference },
+      href: e.missionId ? `/admin/missions/${e.missionId}` : undefined,
     });
   }
   entries.sort((a, b) => a.date.localeCompare(b.date));

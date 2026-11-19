@@ -1,11 +1,17 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { MissionForm } from "@/components/app/mission-form";
-import { Card, PageHeader, StatusBadge } from "@/components/app/ui";
+import { MissionBalance, MissionOperations } from "@/components/app/mission-operations";
+import { CloseMissionForm } from "@/components/app/mission-ops-forms";
+import { Badge, Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { customerOptions, driverOptions, vehicleOptions } from "@/server/queries/admin";
-import { MISSION_STATUSES } from "@/lib/domain";
+import { closedMissionResults, kmOf, missionOperations } from "@/server/missions";
+import { customerOptions, driverOptions, serviceContractOptions, vehicleOptions } from "@/server/queries/admin";
+import { MISSION_KINDS, MISSION_STATUSES } from "@/lib/domain";
+import { missionResult, routeKey } from "@/lib/mission-result";
+import { fcfa, fdate, fdatetime } from "@/lib/format";
 
 export default async function MissionDetail({ params }: PageProps<"/admin/missions/[id]">) {
   await requirePermission("missions.manage");
@@ -14,33 +20,106 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
   const db = await getDb();
   const [m] = await db.select().from(schema.missions).where(eq(schema.missions.id, id)).limit(1);
   if (!m) notFound();
-  const [customers, vehicles, drivers, r] = await Promise.all([
+  const [customers, vehicles, drivers, contracts, ops, r, closer, contract] = await Promise.all([
     customerOptions(),
     vehicleOptions(true),
     driverOptions(),
+    serviceContractOptions(),
+    missionOperations(m.id),
     m.requestId ? db.select({ id: schema.requests.id, reference: schema.requests.reference }).from(schema.requests).where(eq(schema.requests.id, m.requestId)).then((x) => x[0]) : undefined,
+    m.closedBy ? db.select({ fullName: schema.users.fullName }).from(schema.users).where(eq(schema.users.id, m.closedBy)).then((x) => x[0]) : undefined,
+    m.contractId ? db.select({ id: schema.contracts.id, number: schema.contracts.number }).from(schema.contracts).where(eq(schema.contracts.id, m.contractId)).then((x) => x[0]) : undefined,
   ]);
-  const km = m.mileageStart !== null && m.mileageEnd !== null ? m.mileageEnd - m.mileageStart : null;
+  const km = kmOf(m);
+  const open = !m.closedAt && m.status !== "annulee";
+  const route = routeKey(m.pickup, m.destination);
+  const similar = m.pickup && m.destination ? (await closedMissionResults({ kind: m.kind })).filter((x) => x.route === route && x.mission.id !== m.id).slice(0, 5) : [];
+  const current = missionResult(ops.revenues, ops.expenses.map((x) => x.e), km);
+  const avgNet = similar.length ? Math.round(similar.reduce((s, x) => s + x.result.net, 0) / similar.length) : null;
+
   return (
     <>
       <PageHeader
         back={{ href: "/admin/missions", label: "Missions" }}
-        title={`Mission ${m.reference}`}
+        title={`${[m.pickup, m.destination].filter(Boolean).join(" → ") || "Mission"} · ${m.reference}`}
         description={
           <span className="flex flex-wrap items-center gap-2">
+            <StatusBadge list={MISSION_KINDS} value={m.kind} />
             <StatusBadge list={MISSION_STATUSES} value={m.status} />
+            {m.closedAt ? <Badge tone="muted">Clôturée le {fdate(m.closedAt)}</Badge> : m.status === "terminee" && <Badge tone="warning">À clôturer</Badge>}
             {r && (
-              <a href={`/admin/demandes/${r.id}`} className="text-gold hover:underline">
+              <Link href={`/admin/demandes/${r.id}`} className="text-gold hover:underline">
                 Demande {r.reference}
-              </a>
+              </Link>
+            )}
+            {contract && (
+              <Link href={`/admin/contrats/${contract.id}`} className="text-gold hover:underline">
+                Contrat {contract.number}
+              </Link>
             )}
             {km !== null && <span>· {km} km parcourus</span>}
           </span>
         }
       />
-      <Card>
-        <MissionForm mission={m} options={{ customers, vehicles, drivers }} />
+
+      <Card title="Bilan du trajet" className="mb-6">
+        <MissionBalance ops={ops} km={km} expected={m.expectedRevenue} />
+        {similar.length > 0 && (
+          <div className="mt-5 rounded-xl border border-border p-4 text-sm">
+            <p className="font-medium">Comparaison avec les {similar.length} dernier(s) trajet(s) identique(s) clôturé(s)</p>
+            <p className="mt-1 text-muted-foreground">
+              Résultat moyen : {fcfa(avgNet ?? 0)}.{" "}
+              {m.closedAt || ops.revenues.length > 0
+                ? current.net >= (avgNet ?? 0)
+                  ? `Ce trajet fait mieux de ${fcfa(current.net - (avgNet ?? 0))}.`
+                  : `Ce trajet fait moins bien de ${fcfa((avgNet ?? 0) - current.net)}.`
+                : ""}
+            </p>
+            <ul className="mt-3 divide-y divide-border">
+              {similar.map((x) => (
+                <li key={x.mission.id} className="flex flex-wrap justify-between gap-2 py-1.5">
+                  <Link href={`/admin/missions/${x.mission.id}`} className="hover:text-gold">
+                    {x.mission.reference} · {fdatetime(x.mission.startAt)}
+                  </Link>
+                  <span>
+                    {fcfa(x.result.revenue)} − {fcfa(x.result.cost)} = <strong className={x.result.net < 0 ? "text-red-700" : ""}>{fcfa(x.result.net)}</strong>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Card>
+
+      <MissionOperations missionId={m.id} ops={ops} open={open} defaultRevenueKind={m.kind === "voyage_commercial" ? "places" : "prestation"} />
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        {open ? (
+          <Card title="Clôturer la mission">
+            <p className="mb-3 text-sm text-muted-foreground">La clôture fige les recettes et dépenses, met à jour le compteur du véhicule et signale les incidents à la flotte.</p>
+            <CloseMissionForm missionId={m.id} mileageStart={m.mileageStart} mileageEnd={m.mileageEnd} needsMileage={!!m.vehicleId} />
+          </Card>
+        ) : (
+          <Card title="Rapport de clôture">
+            <KeyValues
+              items={[
+                ["Clôturée par", closer?.fullName ?? "—"],
+                ["Date", m.closedAt ? fdatetime(m.closedAt) : "—"],
+                ["Kilométrage", m.mileageStart !== null && m.mileageEnd !== null ? `${m.mileageStart} → ${m.mileageEnd} km` : "—"],
+                ["Incidents", m.incidents ?? "Aucun"],
+                ["Rapport", m.closingReport ?? "—"],
+              ]}
+            />
+          </Card>
+        )}
+        <Card title="Fiche de mission">
+          {open ? (
+            <MissionForm mission={m} options={{ customers, vehicles, drivers, contracts }} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Mission clôturée : la fiche n&apos;est plus modifiable.</p>
+          )}
+        </Card>
+      </div>
     </>
   );
 }

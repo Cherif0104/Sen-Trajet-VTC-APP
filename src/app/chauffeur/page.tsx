@@ -1,5 +1,6 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { MapPin } from "lucide-react";
+import { ButtonLink } from "@/components/ui/button-link";
 import { MissionStepForm } from "@/components/app/mission-step-form";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requireRole } from "@/server/auth";
@@ -59,6 +60,9 @@ export default async function DriverHome() {
                 )}
                 {m.notes && <p className="rounded-lg bg-mist p-3 text-sm">{m.notes}</p>}
                 <MissionStepForm missionId={m.id} step={m.status === "planifiee" ? "start" : "finish"} />
+                <ButtonLink href={`/chauffeur/missions/${m.id}`} variant="outline" className="w-full">
+                  Saisir recettes et dépenses
+                </ButtonLink>
               </li>
             ))}
           </ul>
@@ -74,7 +78,12 @@ export default async function DriverHome() {
                   <span className="font-medium">{fdatetime(m.startAt)}</span> · {[m.pickup, m.destination].filter(Boolean).join(" → ")}
                   {vehicle && <span className="text-muted-foreground"> · {vehicle}</span>}
                 </span>
-                <StatusBadge list={MISSION_STATUSES} value={m.status} />
+                <span className="flex items-center gap-2">
+                  <StatusBadge list={MISSION_STATUSES} value={m.status} />
+                  <a href={`/chauffeur/missions/${m.id}`} className="text-xs text-gold hover:underline">
+                    Opérations
+                  </a>
+                </span>
               </li>
             ))}
           </ul>

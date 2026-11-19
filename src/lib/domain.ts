@@ -201,7 +201,13 @@ export const EXPENSE_CATEGORIES = [
   { value: "salaires", label: "Salaires et rémunérations" },
   { value: "avance_personnel", label: "Avance sur salaire (récupérable)" },
   { value: "note_de_frais", label: "Note de frais du personnel" },
-  { value: "peage", label: "Péages et stationnement" },
+  { value: "peage", label: "Péages" },
+  { value: "stationnement", label: "Stationnement" },
+  { value: "commission_coxeur", label: "Commission coxeur" },
+  { value: "bon_de_gare", label: "Bon et frais de gare" },
+  { value: "frais_bagages", label: "Frais de bagages" },
+  { value: "contravention", label: "Contravention" },
+  { value: "restauration", label: "Restauration et frais de mission" },
   { value: "reversement", label: "Reversement propriétaire" },
   { value: "location_vehicule", label: "Location de véhicule (fournisseur)" },
   { value: "administratif", label: "Frais administratifs" },
@@ -258,6 +264,25 @@ export const MISSION_STATUSES = [
   { value: "annulee", label: "Annulée", tone: "danger" },
 ] as const;
 export const missionStatusLabel = (v: string) => labelOf(MISSION_STATUSES, v);
+
+export const MISSION_KINDS = [
+  { value: "location", label: "Location avec chauffeur", tone: "info" },
+  { value: "mise_a_disposition", label: "Mise à disposition / contrat entreprise", tone: "gold" },
+  { value: "voyage_commercial", label: "Voyage commercial interurbain", tone: "success" },
+] as const;
+export const missionKindLabel = (v: string) => labelOf(MISSION_KINDS, v);
+
+export const REVENUE_KINDS = [
+  { value: "places", label: "Vente de places" },
+  { value: "bagages", label: "Bagages des passagers" },
+  { value: "colis", label: "Colis transportés" },
+  { value: "prestation", label: "Prestation client" },
+  { value: "autre", label: "Autre recette" },
+] as const;
+export const revenueKindLabel = (v: string) => labelOf(REVENUE_KINDS, v);
+
+/** Catégories proposées en saisie rapide pendant une mission. */
+export const MISSION_EXPENSE_CATEGORIES = ["carburant", "commission_coxeur", "bon_de_gare", "peage", "stationnement", "frais_bagages", "contravention", "restauration", "entretien", "autre"] as const;
 
 export const DRIVER_STATUSES = [
   { value: "actif", label: "Actif", tone: "success" },

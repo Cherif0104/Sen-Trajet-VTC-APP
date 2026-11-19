@@ -38,7 +38,7 @@ export default async function FinancesPage({ searchParams }: PageProps<"/admin/f
       />
       <PeriodFilter action="/admin/finances" from={period.from} to={period.to} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Encaissements" value={fcfa(t.cashIn)} />
+        <StatCard label="Encaissements" value={fcfa(t.cashIn + t.tripIn)} hint={t.tripIn ? `dont ${fcfa(t.tripIn)} encaissés pendant les trajets` : undefined} />
         <StatCard label="Reversements propriétaires" value={fcfa(t.payouts)} />
         <StatCard label="Dépenses validées TTC" value={fcfa(t.expTtc)} hint={t.pendingTtc ? `${fcfa(t.pendingTtc)} en attente de validation` : undefined} />
         <StatCard label="Solde de trésorerie" value={<span className={t.net < 0 ? "text-red-600" : ""}>{fcfa(t.net)}</span>} hint="Encaissements − reversements − dépenses validées" />

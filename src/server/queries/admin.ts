@@ -209,6 +209,17 @@ export async function vehicleOptions(includeArchived = false) {
     .map((r) => ({ value: r.id, label: `${r.brand} ${r.model}${r.plate ? ` · ${r.plate}` : ""}` }));
 }
 
+export async function serviceContractOptions() {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: schema.contracts.id, reference: schema.contracts.number, title: schema.contracts.title, customer: schema.customers.fullName, company: schema.customers.companyName })
+    .from(schema.contracts)
+    .leftJoin(schema.customers, eq(schema.customers.id, schema.contracts.customerId))
+    .where(and(eq(schema.contracts.type, "client"), inArray(schema.contracts.status, ["signe", "actif"])))
+    .orderBy(desc(schema.contracts.createdAt));
+  return rows.map((r) => ({ value: r.id, label: `${r.reference} · ${r.company ?? r.customer ?? r.title}` }));
+}
+
 export async function driverOptions() {
   const db = await getDb();
   const rows = await db.select({ value: schema.drivers.id, label: schema.drivers.fullName, status: schema.drivers.status }).from(schema.drivers).orderBy(asc(schema.drivers.fullName));

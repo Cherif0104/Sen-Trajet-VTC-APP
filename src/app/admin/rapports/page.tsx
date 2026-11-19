@@ -28,9 +28,14 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/ra
         title="Rapports & exports"
         description="Synthèse HT / TVA / TTC sur la période. Les exports CSV s'ouvrent dans Excel."
         actions={
-          <ButtonLink href={`/api/export/synthese?${qs}`} target="_blank">
-            <Download className="size-4" /> Synthèse PDF
-          </ButtonLink>
+          <>
+            <ButtonLink href={`/admin/rentabilite?${qs}`} variant="outline">
+              Rentabilité des trajets
+            </ButtonLink>
+            <ButtonLink href={`/api/export/synthese?${qs}`} target="_blank">
+              <Download className="size-4" /> Synthèse PDF
+            </ButtonLink>
+          </>
         }
       />
       <PeriodFilter action="/admin/rapports" from={period.from} to={period.to} />
@@ -54,7 +59,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/ra
         </Card>
       </div>
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Encaissé sur la période" value={fcfa(t.cashIn)} />
+        <StatCard label="Encaissé sur la période" value={fcfa(t.cashIn + t.tripIn)} hint={t.tripIn ? `dont ${fcfa(t.tripIn)} pendant les trajets` : undefined} />
         <StatCard label="Solde de TVA (collectée − déductible)" value={fcfa(t.vatBalance)} hint="Indicatif : à valider par votre comptable." />
         <StatCard label="Résultat de trésorerie" value={fcfa(t.net)} />
       </div>
