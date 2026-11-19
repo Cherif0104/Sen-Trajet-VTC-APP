@@ -1,5 +1,6 @@
 "use server";
 
+import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -216,6 +217,7 @@ export const recordPayment = adminAction("invoices.manage", async (user, fd) => 
   if (!amount || amount <= 0) throw new UserError("Montant invalide.", { cause: "amount" });
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
   if (paidAt > todayIso()) throw new UserError("La date de paiement ne peut pas être future.", { cause: "paidAt" });
+  await assertPeriodOpen(db, paidAt);
   const method = oneOf(fd, "method", PAYMENT_METHODS);
   await db.transaction(async (tx) => {
     const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
@@ -240,6 +242,7 @@ export const recordOwnerPayout = adminAction("finance.manage", async (user, fd) 
   if (!amount || amount <= 0) throw new UserError("Montant invalide.", { cause: "amount" });
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
   if (paidAt > todayIso()) throw new UserError("La date de paiement ne peut pas être future.", { cause: "paidAt" });
+  await assertPeriodOpen(db, paidAt);
   const method = oneOf(fd, "method", PAYMENT_METHODS);
   const proof = readProof(fd, method);
   const [o] = await db.select().from(schema.owners).where(eq(schema.owners.id, ownerId));
@@ -280,6 +283,7 @@ export const saveExpense = adminAction("self.service", async (user, fd) => {
   if (taxAmount < 0) throw new UserError("TVA invalide.", { cause: "taxAmount" });
   const spentAt = dateOrNull(fd, "spentAt") ?? todayIso();
   if (spentAt > todayIso()) throw new UserError("La date de la dépense ne peut pas être future.", { cause: "spentAt" });
+  await assertPeriodOpen(db, spentAt);
   const method = oneOf(fd, "method", PAYMENT_METHODS);
   const proof = readProof(fd, method);
   const isFinance = can(user.role, "finance.manage");

@@ -1,5 +1,6 @@
 "use server";
 
+import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
@@ -118,6 +119,7 @@ export const markPayablePaid = adminAction("suppliers.manage", async (user, fd) 
   if (p.status !== "a_payer") throw new UserError("Cette échéance n'est plus à payer.");
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
   if (paidAt > todayIso()) throw new UserError("La date de paiement ne peut pas être dans le futur.", { cause: "paidAt" });
+  await assertPeriodOpen(db, paidAt);
   const proof = readProof(fd, method);
   const [s] = await db.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, p.supplierId));
   const [c] = p.contractId ? await db.select({ vehicleId: schema.contracts.vehicleId }).from(schema.contracts).where(eq(schema.contracts.id, p.contractId)) : [];

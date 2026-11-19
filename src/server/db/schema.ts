@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  doublePrecision,
   jsonb,
   pgTable,
   primaryKey,
@@ -373,6 +374,56 @@ export const missions = pgTable(
   (t) => [index("missions_start_idx").on(t.startAt)],
 );
 
+/** Colis commerciaux confiés pendant un départ. Pas d'étiquette : photo + téléphones suffisent. */
+export const parcels = pgTable(
+  "parcels",
+  {
+    id: id(),
+    reference: text("reference").notNull().unique(),
+    missionId: uuid("mission_id")
+      .notNull()
+      .references(() => missions.id, { onDelete: "restrict" }),
+    senderName: text("sender_name"),
+    senderPhone: text("sender_phone").notNull(),
+    recipientName: text("recipient_name"),
+    recipientPhone: text("recipient_phone").notNull(),
+    pickupPoint: text("pickup_point"),
+    destinationCity: text("destination_city").notNull(),
+    destinationDetail: text("destination_detail"),
+    destLat: doublePrecision("dest_lat"),
+    destLng: doublePrecision("dest_lng"),
+    description: text("description"),
+    pieces: integer("pieces").notNull().default(1),
+    price: integer("price").notNull().default(0),
+    paymentStatus: text("payment_status").notNull().default("paye"),
+    paymentMethod: text("payment_method").notNull().default("especes"),
+    intermediaryName: text("intermediary_name"),
+    intermediaryPhone: text("intermediary_phone"),
+    intermediaryCommission: integer("intermediary_commission").notNull().default(0),
+    photoFileId: uuid("photo_file_id").references(() => files.id, { onDelete: "set null" }),
+    proofFileId: uuid("proof_file_id").references(() => files.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("enregistre"),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    deliveredTo: text("delivered_to"),
+    notes: text("notes"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("parcels_mission_idx").on(t.missionId), index("parcels_recipient_phone_idx").on(t.recipientPhone), index("parcels_sender_phone_idx").on(t.senderPhone)],
+);
+
+export const parcelEvents = pgTable("parcel_events", {
+  id: id(),
+  parcelId: uuid("parcel_id")
+    .notNull()
+    .references(() => parcels.id, { onDelete: "cascade" }),
+  status: text("status").notNull(),
+  note: text("note"),
+  byUserId: uuid("by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
 /** Recettes encaissées pendant une mission : places, bagages, colis, prestation. */
 export const missionRevenues = pgTable(
   "mission_revenues",
@@ -382,6 +433,7 @@ export const missionRevenues = pgTable(
       .notNull()
       .references(() => missions.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
+    parcelId: uuid("parcel_id").references((): AnyPgColumn => parcels.id, { onDelete: "set null" }),
     label: text("label"),
     quantity: integer("quantity").notNull().default(1),
     unitPrice: integer("unit_price").notNull(),
@@ -569,6 +621,7 @@ export const expenses = pgTable("expenses", {
   supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
   employeeId: uuid("employee_id").references((): AnyPgColumn => employees.id, { onDelete: "set null" }),
   missionId: uuid("mission_id").references((): AnyPgColumn => missions.id, { onDelete: "set null" }),
+  parcelId: uuid("parcel_id").references((): AnyPgColumn => parcels.id, { onDelete: "set null" }),
   paidBy: text("paid_by"),
   paymentMethod: text("payment_method"),
   paymentReference: text("payment_reference"),
@@ -864,3 +917,27 @@ export const auditLogs = pgTable(
   },
   (t) => [index("audit_created_idx").on(t.createdAt)],
 );
+
+/* ───────── Comptabilité ───────── */
+
+/** Soldes d'ouverture (à-nouveaux) saisis au démarrage : caisse, banque, capital… */
+export const accountingOpenings = pgTable("accounting_openings", {
+  id: id(),
+  accountCode: text("account_code").notNull(),
+  label: text("label").notNull(),
+  debit: integer("debit").notNull().default(0),
+  credit: integer("credit").notNull().default(0),
+  entryDate: date("entry_date").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+/** Mois clôturés : les écritures sont figées dans l'instantané et les opérations datées du mois sont verrouillées. */
+export const accountingClosures = pgTable("accounting_closures", {
+  id: id(),
+  period: text("period").notNull().unique(),
+  snapshot: jsonb("snapshot").notNull(),
+  closedBy: uuid("closed_by").references(() => users.id, { onDelete: "set null" }),
+  closedAt: createdAt(),
+});
+

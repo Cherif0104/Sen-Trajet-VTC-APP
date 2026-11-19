@@ -16,6 +16,7 @@ const PREFIX: Record<string, string> = {
   mission: "MIS",
   contract: "CTR",
   submission: "PRO",
+  parcel: "COL",
 };
 
 export async function nextReference(conn: Conn, key: keyof typeof PREFIX): Promise<string> {

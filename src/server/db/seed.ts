@@ -352,6 +352,11 @@ export async function seedDemo(db: DB) {
   ]);
   await db.update(schema.vehicles).set({ mileage: 41470 }).where(sql`${schema.vehicles.id} = ${hiace.id}`);
   await db.insert(schema.counters).values({ key: "mission", year, value: 3 });
+  await db.insert(schema.parcels).values([
+    { reference: `COL-${year}-00001`, missionId: sl2.id, senderPhone: "770000101", recipientName: "Fatou (démo)", recipientPhone: "770000102", pickupPoint: "Gare des Baux maraîchers", destinationCity: "Louga", destLat: 15.6144, destLng: -16.2286, description: "Carton de vêtements", pieces: 1, price: 2500, paymentStatus: "a_destination", status: "en_transit", createdBy: driverUser.id },
+    { reference: `COL-${year}-00002`, missionId: sl2.id, senderPhone: "770000103", recipientPhone: "770000104", pickupPoint: "Gare des Baux maraîchers", destinationCity: "Saint-Louis", destinationDetail: "Sor, près du marché", destLat: 16.0326, destLng: -16.4818, description: "Sac de riz 25 kg", pieces: 1, price: 3000, paymentStatus: "paye", paymentMethod: "especes", intermediaryName: "Modou (démo)", intermediaryPhone: "770000105", intermediaryCommission: 500, status: "en_transit", createdBy: driverUser.id },
+  ]);
+  await db.insert(schema.counters).values({ key: "parcel", year, value: 2 });
   await db.insert(schema.maintenance).values([
     { vehicleId: hilux.id, type: "vidange", status: "planifie", scheduledDate: day(6), notes: "Après la mission Kédougou (démo)" },
     { vehicleId: hiace.id, type: "visite_technique", status: "planifie", scheduledDate: day(-1) },

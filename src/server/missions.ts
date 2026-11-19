@@ -99,3 +99,8 @@ export async function closedMissionResults(filter: { from?: string; to?: string;
 }
 
 export { kmOf };
+
+export async function missionParcels(missionId: string) {
+  const db = await getDb();
+  return db.select().from(schema.parcels).where(eq(schema.parcels.missionId, missionId)).orderBy(asc(schema.parcels.createdAt));
+}

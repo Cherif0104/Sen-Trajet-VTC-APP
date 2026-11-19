@@ -1,4 +1,5 @@
-export function PeriodFilter({ action, from, to, extra }: { action: string; from: string; to: string; extra?: React.ReactNode }) {
+export function PeriodFilter({ action, from, to, extra, params = {} }: { action: string; from: string; to: string; extra?: React.ReactNode; params?: Record<string, string> }) {
+  const keep = Object.entries(params).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join("");
   const now = new Date();
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const presets = [
@@ -13,6 +14,9 @@ export function PeriodFilter({ action, from, to, extra }: { action: string; from
   return (
     <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-border bg-white p-4 md:flex-row md:items-end">
       <form action={action} className="flex flex-1 flex-wrap items-end gap-3">
+        {Object.entries(params).map(([k, v]) => (
+          <input key={k} type="hidden" name={k} value={v} />
+        ))}
         <label className="grid gap-1 text-sm">
           <span className="text-xs text-muted-foreground">Du</span>
           <input type="date" name="from" defaultValue={from} className="h-10 rounded-lg border border-input px-3" />
@@ -26,7 +30,7 @@ export function PeriodFilter({ action, from, to, extra }: { action: string; from
         </button>
         <span className="flex flex-wrap gap-1">
           {presets.map((p) => (
-            <a key={p.label} href={`${action}?from=${p.from}&to=${p.to}`} className="rounded-full border border-border px-3 py-1.5 text-xs hover:border-gold">
+            <a key={p.label} href={`${action}?from=${p.from}&to=${p.to}${keep}`} className="rounded-full border border-border px-3 py-1.5 text-xs hover:border-gold">
               {p.label}
             </a>
           ))}

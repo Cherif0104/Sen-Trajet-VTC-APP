@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { MissionForm } from "@/components/app/mission-form";
 import { MissionBalance, MissionOperations } from "@/components/app/mission-operations";
+import { ParcelForm } from "@/components/app/parcel-forms";
+import { ParcelList } from "@/components/app/parcel-list";
 import { CloseMissionForm } from "@/components/app/mission-ops-forms";
 import { Badge, Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { closedMissionResults, kmOf, missionOperations } from "@/server/missions";
+import { closedMissionResults, kmOf, missionOperations, missionParcels } from "@/server/missions";
 import { customerOptions, driverOptions, serviceContractOptions, vehicleOptions } from "@/server/queries/admin";
 import { MISSION_KINDS, MISSION_STATUSES } from "@/lib/domain";
 import { missionResult, routeKey } from "@/lib/mission-result";
@@ -20,7 +22,7 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
   const db = await getDb();
   const [m] = await db.select().from(schema.missions).where(eq(schema.missions.id, id)).limit(1);
   if (!m) notFound();
-  const [customers, vehicles, drivers, contracts, ops, r, closer, contract] = await Promise.all([
+  const [customers, vehicles, drivers, contracts, ops, r, closer, contract, parcels] = await Promise.all([
     customerOptions(),
     vehicleOptions(true),
     driverOptions(),
@@ -29,6 +31,7 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
     m.requestId ? db.select({ id: schema.requests.id, reference: schema.requests.reference }).from(schema.requests).where(eq(schema.requests.id, m.requestId)).then((x) => x[0]) : undefined,
     m.closedBy ? db.select({ fullName: schema.users.fullName }).from(schema.users).where(eq(schema.users.id, m.closedBy)).then((x) => x[0]) : undefined,
     m.contractId ? db.select({ id: schema.contracts.id, number: schema.contracts.number }).from(schema.contracts).where(eq(schema.contracts.id, m.contractId)).then((x) => x[0]) : undefined,
+    missionParcels(m.id),
   ]);
   const km = kmOf(m);
   const open = !m.closedAt && m.status !== "annulee";
@@ -92,6 +95,18 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
       </Card>
 
       <MissionOperations missionId={m.id} ops={ops} open={open} defaultRevenueKind={m.kind === "voyage_commercial" ? "places" : "prestation"} />
+
+      <Card title={`Colis de ce départ (${parcels.length})`} className="mt-6">
+        <ParcelList parcels={parcels} />
+        {open && (
+          <details className="mt-4 rounded-xl border border-border p-4" open={parcels.length === 0}>
+            <summary className="cursor-pointer text-sm font-semibold">Ajouter un colis</summary>
+            <div className="mt-3">
+              <ParcelForm missionId={m.id} pickup={m.pickup} destination={m.destination} />
+            </div>
+          </details>
+        )}
+      </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {open ? (

@@ -2,10 +2,13 @@ import { notFound } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { MapPin } from "lucide-react";
 import { MissionBalance, MissionOperations } from "@/components/app/mission-operations";
-import { PageHeader, StatusBadge } from "@/components/app/ui";
+import { ParcelForm } from "@/components/app/parcel-forms";
+import { ParcelList } from "@/components/app/parcel-list";
+import { Card, PageHeader, StatusBadge } from "@/components/app/ui";
+import { ButtonLink } from "@/components/ui/button-link";
 import { requireRole } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { kmOf, missionOperations } from "@/server/missions";
+import { kmOf, missionOperations, missionParcels } from "@/server/missions";
 import { MISSION_KINDS, MISSION_STATUSES } from "@/lib/domain";
 import { fdatetime } from "@/lib/format";
 
@@ -25,7 +28,7 @@ export default async function DriverMission({ params }: PageProps<"/chauffeur/mi
     .limit(1);
   if (!row) notFound();
   const { m, vehicle } = row;
-  const ops = await missionOperations(m.id);
+  const [ops, parcels] = await Promise.all([missionOperations(m.id), missionParcels(m.id)]);
   const open = !m.closedAt && m.status !== "annulee";
   return (
     <>
@@ -44,11 +47,28 @@ export default async function DriverMission({ params }: PageProps<"/chauffeur/mi
           </span>
         }
       />
-      <div className="mb-6">
+      <div className="mb-6 space-y-3">
         <MissionBalance ops={ops} km={kmOf(m)} compact />
+        {parcels.some((p) => !["livre", "incident"].includes(p.status)) && (
+          <ButtonLink href={`/chauffeur/route/${m.id}`} className="w-full">
+            Mode route : rappels des colis à l&apos;approche
+          </ButtonLink>
+        )}
       </div>
       {!open && <p className="mb-4 rounded-xl bg-mist p-3 text-sm">Mission clôturée par l&apos;exploitation : les opérations sont verrouillées.</p>}
       <MissionOperations missionId={m.id} ops={ops} open={open} defaultRevenueKind={m.kind === "voyage_commercial" ? "places" : "prestation"} />
+
+      <Card title={`Colis de ce départ (${parcels.length})`} className="mt-6">
+        <ParcelList parcels={parcels} />
+        {open && (
+          <details className="mt-4 rounded-xl border border-border p-4" open={parcels.length === 0}>
+            <summary className="cursor-pointer text-sm font-semibold">Ajouter un colis</summary>
+            <div className="mt-3">
+              <ParcelForm missionId={m.id} pickup={m.pickup} destination={m.destination} />
+            </div>
+          </details>
+        )}
+      </Card>
     </>
   );
 }

@@ -204,6 +204,7 @@ export const EXPENSE_CATEGORIES = [
   { value: "peage", label: "Péages" },
   { value: "stationnement", label: "Stationnement" },
   { value: "commission_coxeur", label: "Commission coxeur" },
+  { value: "commission_intermediaire", label: "Commission intermédiaire (colis)" },
   { value: "bon_de_gare", label: "Bon et frais de gare" },
   { value: "frais_bagages", label: "Frais de bagages" },
   { value: "contravention", label: "Contravention" },
@@ -281,8 +282,25 @@ export const REVENUE_KINDS = [
 ] as const;
 export const revenueKindLabel = (v: string) => labelOf(REVENUE_KINDS, v);
 
+export const PARCEL_STATUSES = [
+  { value: "enregistre", label: "Enregistré", tone: "info" },
+  { value: "en_transit", label: "En route", tone: "gold" },
+  { value: "arrive", label: "Arrivé, à remettre", tone: "warning" },
+  { value: "livre", label: "Remis", tone: "success" },
+  { value: "non_recupere", label: "Non récupéré", tone: "danger" },
+  { value: "incident", label: "Incident (perdu, abîmé)", tone: "danger" },
+] as const;
+export const parcelStatusLabel = (v: string) => labelOf(PARCEL_STATUSES, v);
+
+export const PARCEL_PAYMENT_STATUSES = [
+  { value: "paye", label: "Payé au départ", tone: "success" },
+  { value: "a_destination", label: "À payer par le destinataire", tone: "warning" },
+  { value: "offert", label: "Gratuit / geste commercial", tone: "muted" },
+] as const;
+export const parcelPaymentLabel = (v: string) => labelOf(PARCEL_PAYMENT_STATUSES, v);
+
 /** Catégories proposées en saisie rapide pendant une mission. */
-export const MISSION_EXPENSE_CATEGORIES = ["carburant", "commission_coxeur", "bon_de_gare", "peage", "stationnement", "frais_bagages", "contravention", "restauration", "entretien", "autre"] as const;
+export const MISSION_EXPENSE_CATEGORIES = ["carburant", "commission_coxeur", "commission_intermediaire", "bon_de_gare", "peage", "stationnement", "frais_bagages", "contravention", "restauration", "entretien", "autre"] as const;
 
 export const DRIVER_STATUSES = [
   { value: "actif", label: "Actif", tone: "success" },

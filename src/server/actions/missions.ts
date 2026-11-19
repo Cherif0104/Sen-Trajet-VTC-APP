@@ -1,5 +1,6 @@
 "use server";
 
+import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
 import { and, eq, ne } from "drizzle-orm";
 import { getDb, schema } from "../db";
@@ -78,6 +79,7 @@ export const addMissionExpense = adminAction("self.service", async (user, fd) =>
   if (amount === null || amount <= 0) throw new UserError("Indiquez le montant.", { cause: "amount" });
   const spentAt = dateOrNull(fd, "spentAt") ?? todayIso();
   if (spentAt > todayIso()) throw new UserError("La date ne peut pas être future.", { cause: "spentAt" });
+  await assertPeriodOpen(db, spentAt);
   const method = oneOf(fd, "method", PAYMENT_METHODS, "especes");
   const paidBy = str(fd, "paidBy") ?? user.fullName;
   const noReceipt = fd.get("noReceipt") === "on";

@@ -48,6 +48,7 @@ const ENTITY_PERMISSION: Record<string, Permission> = {
   contract: "contracts.manage",
   driver: "drivers.manage",
   expense: "finance.manage",
+  parcel: "missions.manage",
   content: "content.manage",
   supplier: "suppliers.manage",
   stamp: "settings.manage",
@@ -68,6 +69,17 @@ export async function canReadFile(user: CurrentUser | null, file: { isPublic: bo
   if (perm && can(user.role, perm)) return true;
   if (user.role === "super_admin" || user.role === "admin") return true;
 
+  if (file.entityType === "parcel" && file.entityId && user.role === "chauffeur") {
+    const db = await getDb();
+    const [p] = await db
+      .select({ id: schema.parcels.id })
+      .from(schema.parcels)
+      .innerJoin(schema.missions, eq(schema.missions.id, schema.parcels.missionId))
+      .innerJoin(schema.drivers, eq(schema.drivers.id, schema.missions.driverId))
+      .where(and(eq(schema.parcels.id, file.entityId), eq(schema.drivers.userId, user.id)))
+      .limit(1);
+    if (p) return true;
+  }
   if (file.entityType === "employee" && file.entityId) {
     const db = await getDb();
     const [e] = await db.select({ id: schema.employees.id }).from(schema.employees).where(and(eq(schema.employees.id, file.entityId), eq(schema.employees.userId, user.id))).limit(1);

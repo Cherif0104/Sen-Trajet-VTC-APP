@@ -8,6 +8,8 @@ import { getSettings } from "@/server/settings";
 import { EXPENSE_CATEGORIES, accountTypeLabel, expenseCategoryLabel, expenseStatusLabel, invoiceStatusLabel, paymentMethodLabel, requestStatusLabel, serviceLabel } from "@/lib/domain";
 import { can } from "@/lib/permissions";
 import { toCsv } from "@/lib/csv";
+import { accountLabel } from "@/lib/syscohada";
+import { allEntries } from "@/server/accounting";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/export/[kind]">) {
   const user = await getCurrentUser();
@@ -71,6 +73,18 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[kind]">)
           e.proofUrl,
           docs,
         ]),
+      ),
+    );
+  }
+
+  if (kind === "ecritures") {
+    if (!can(user.role, "accounting.manage")) return new Response("Accès refusé", { status: 403 });
+    const entries = (await allEntries()).filter((e) => e.date >= period.from && e.date <= period.to);
+    await audit(user.id, "export.ecritures", "report", null, period);
+    return csv(
+      toCsv(
+        ["Journal", "Numero", "Date", "Compte", "Intitule du compte", "Libelle", "Debit", "Credit", "Sans justificatif"],
+        entries.flatMap((e) => e.lines.map((l) => [e.journal, e.number, e.date, l.account, accountLabel(l.account), e.label, l.debit, l.credit, e.unjustified ? "oui" : ""])),
       ),
     );
   }

@@ -1,5 +1,6 @@
 "use server";
 
+import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, schema } from "../db";
@@ -398,6 +399,7 @@ export const payAdvance = adminAction("payroll.manage", async (user, fd) => {
   const method = oneOf(fd, "method", PAYMENT_METHODS);
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
   if (paidAt > todayIso()) throw new UserError("La date ne peut pas être future.", { cause: "paidAt" });
+  await assertPeriodOpen(db, paidAt);
   const proof = readProof(fd, method);
   const [e] = await db.select({ fullName: schema.employees.fullName }).from(schema.employees).where(eq(schema.employees.id, a.employeeId));
   await db.transaction(async (tx) => {
@@ -518,6 +520,7 @@ export const payPayslip = adminAction("payroll.manage", async (user, fd) => {
   const method = oneOf(fd, "method", PAYMENT_METHODS);
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
   if (paidAt > todayIso()) throw new UserError("La date ne peut pas être future.", { cause: "paidAt" });
+  await assertPeriodOpen(db, paidAt);
   const proof = readProof(fd, method);
   const [e] = await db.select({ fullName: schema.employees.fullName }).from(schema.employees).where(eq(schema.employees.id, p.employeeId));
   await db.transaction(async (tx) => {
