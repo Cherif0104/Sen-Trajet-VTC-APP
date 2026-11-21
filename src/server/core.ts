@@ -90,6 +90,12 @@ export async function adminEmails(): Promise<string[]> {
   return rows.map((r) => r.email);
 }
 
+/** Un devis accepté ou une facture émise fait passer le prospect au statut de client. */
+export async function markCustomerClient(conn: Conn, customerId: string | null | undefined) {
+  if (!customerId) return;
+  await conn.update(schema.customers).set({ status: "client", updatedAt: new Date() }).where(eq(schema.customers.id, customerId));
+}
+
 export async function linkCustomer(
   conn: Conn,
   input: {

@@ -5,7 +5,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db";
 import { assertRole, getCurrentUser, hashPassword, verifyPassword } from "../auth";
-import { audit, notifyStaff } from "../core";
+import { audit, markCustomerClient, notifyStaff } from "../core";
 import { myCustomerIds } from "../queries/client";
 import { fail, zodErrors, type ActionState } from "@/lib/action-state";
 
@@ -98,6 +98,7 @@ export async function respondToQuote(fd: FormData): Promise<{ ok: boolean; messa
 
   await db.transaction(async (tx) => {
     await tx.update(schema.quotes).set({ status: decision, respondedAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, q.id));
+    if (decision === "accepte") await markCustomerClient(tx, q.customerId);
     if (q.requestId) {
       const [r] = await tx.select({ status: schema.requests.status }).from(schema.requests).where(eq(schema.requests.id, q.requestId));
       const toStatus = decision === "accepte" ? "acceptee" : (r?.status ?? "attente_client");

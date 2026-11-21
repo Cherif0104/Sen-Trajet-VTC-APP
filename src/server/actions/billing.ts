@@ -6,10 +6,11 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { audit, computeTotals, nextReference } from "@/server/core";
 import { assertPeriodOpen } from "@/server/accounting";
-import { deliverInvoice, invoiceOfMission, invoicePaid, newShareToken, statusForPaid } from "@/server/billing";
-import { UserError, adminAction, buttonAction, bool, int, req, str } from "@/server/admin/util";
-import { missionKindLabel } from "@/lib/domain";
-import { fdate } from "@/lib/format";
+import { deliverInvoice, invoiceOfMission, invoicePaid, newShareToken, statusForPaid, syncInvoice } from "@/server/billing";
+import { UserError, adminAction, buttonAction, bool, int, oneOf, req, str } from "@/server/admin/util";
+import { splitSchedule } from "@/lib/installments";
+import { PAYMENT_METHODS, missionKindLabel } from "@/lib/domain";
+import { fcfa, fdate } from "@/lib/format";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -69,4 +70,56 @@ export const sendInvoice = buttonAction("invoices.manage", async (user, fd) => {
   await audit(user.id, "invoice.send", "invoice", id, { emailed: r.emailed });
   revalidatePath(`/admin/factures/${id}`);
   return { ok: true, message: r.emailed ? "Facture envoyée par e-mail et disponible dans l'espace client." : "Le client n'a pas d'e-mail : partagez le lien de téléchargement (WhatsApp ou SMS)." };
+});
+
+/** Échéancier accordé au client : tranches égales générées, ou saisies une à une. */
+export const saveInvoiceSchedule = adminAction("invoices.manage", async (user, fd) => {
+  const id = req(fd, "id", "La facture");
+  const db = await getDb();
+  const [inv] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id));
+  if (!inv || inv.status === "annulee") throw new UserError("Facture introuvable ou annulée.");
+  let schedule: { dueDate: string; amount: number }[] = [];
+  if (str(fd, "mode") === "clear") schedule = [];
+  else if (str(fd, "mode") === "split") {
+    const count = int(fd, "count") ?? 0;
+    const first = str(fd, "firstDate");
+    if (count < 2 || count > 36) throw new UserError("Choisissez entre 2 et 36 tranches.", { cause: "count" });
+    if (!first || !/^\d{4}-\d{2}-\d{2}$/.test(first)) throw new UserError("Indiquez la date de la première tranche.", { cause: "firstDate" });
+    const every = str(fd, "every") ?? "month";
+    schedule = splitSchedule(inv.total, count, first, every === "week" ? { days: 7 } : every === "2weeks" ? { days: 14 } : { months: 1 });
+  } else {
+    const dates = fd.getAll("due_date").map(String);
+    const amounts = fd.getAll("due_amount").map((v) => Number(String(v).replace(/\D/g, "")) || 0);
+    schedule = dates.map((d, i) => ({ dueDate: d, amount: amounts[i] ?? 0 })).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.dueDate) && x.amount > 0);
+    const sum = schedule.reduce((s, x) => s + x.amount, 0);
+    if (schedule.length && sum !== inv.total) throw new UserError(`La somme des tranches (${fcfa(sum)}) doit être égale au total TTC (${fcfa(inv.total)}).`, { cause: "due_amount" });
+  }
+  schedule.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const dueAt = schedule.length ? schedule[schedule.length - 1].dueDate : inv.dueAt;
+  await db.update(schema.invoices).set({ schedule, dueAt, updatedAt: new Date() }).where(eq(schema.invoices.id, id));
+  await audit(user.id, "invoice.schedule", "invoice", id, { schedule });
+  revalidatePath(`/admin/factures/${id}`);
+  return { ok: true, message: schedule.length ? `Échéancier en ${schedule.length} tranches enregistré : il figure sur le PDF.` : "Échéancier supprimé." };
+});
+
+/** Solde la facture en un geste : enregistre le paiement du reste dû. */
+export const markInvoicePaid = adminAction("invoices.manage", async (user, fd) => {
+  const id = req(fd, "id", "La facture");
+  const paidAt = str(fd, "paidAt") ?? today();
+  if (paidAt > today()) throw new UserError("La date de paiement ne peut pas être future.", { cause: "paidAt" });
+  const method = oneOf(fd, "method", PAYMENT_METHODS, "virement");
+  const db = await getDb();
+  await assertPeriodOpen(db, paidAt);
+  const amount = await db.transaction(async (tx) => {
+    const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, id));
+    if (!inv || !["emise", "partielle"].includes(inv.status)) throw new UserError("Seule une facture émise et non soldée peut être marquée payée.");
+    const rest = inv.total - inv.amountPaid;
+    await tx.insert(schema.payments).values({ direction: "encaissement", invoiceId: id, amount: rest, method, reference: str(fd, "reference"), paidAt, notes: "Solde de la facture", createdBy: user.id });
+    await syncInvoice(tx, id);
+    return rest;
+  });
+  await audit(user.id, "invoice.paid", "invoice", id, { amount, method });
+  revalidatePath(`/admin/factures/${id}`);
+  revalidatePath("/admin/factures");
+  return { ok: true, message: `Facture soldée : paiement de ${fcfa(amount)} enregistré.` };
 });

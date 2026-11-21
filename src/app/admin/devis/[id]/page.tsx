@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { Download } from "lucide-react";
 import { QuoteForm } from "@/components/app/quote-form";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
@@ -20,12 +20,18 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
   const db = await getDb();
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
   if (!q) notFound();
-  const [customer, request, invoice, customers] = await Promise.all([
+  const [customer, request, invoice, customers, mission] = await Promise.all([
     q.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, q.customerId)).then((r) => r[0]) : undefined,
     q.requestId ? db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)).then((r) => r[0]) : undefined,
     db.select({ id: schema.invoices.id, number: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.quoteId, q.id)).then((r) => r[0]),
     q.status === "brouillon" ? customerOptions() : Promise.resolve([]),
+    db
+      .select({ id: schema.missions.id, reference: schema.missions.reference })
+      .from(schema.missions)
+      .where(q.requestId ? eq(schema.missions.requestId, q.requestId) : and(eq(schema.missions.customerId, q.customerId ?? q.id), like(schema.missions.notes, `Selon devis ${q.number}%`)))
+      .then((r) => r[0]),
   ]);
+  const sim = q.pricing as { vehicle?: string; days?: number; km?: number; marginPct?: number; result?: { totalCost: number; margin: number; marginPct: number; includedKm: number; extraKm: number } } | null;
   const draft = q.status === "brouillon";
 
   return (
@@ -51,6 +57,16 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
               </ConfirmActionButton>
             )}
             {q.status === "accepte" && can(user.role, "invoices.manage") && !invoice && <ButtonLink href={`/admin/factures/nouvelle?devis=${q.id}`}>Générer la facture</ButtonLink>}
+            {q.status === "accepte" && can(user.role, "missions.manage") && !mission && (
+              <ButtonLink href={`/admin/missions/nouvelle?devis=${q.id}`} variant="outline">
+                Planifier la mission
+              </ButtonLink>
+            )}
+            {mission && (
+              <ButtonLink href={`/admin/missions/${mission.id}`} variant="outline">
+                Mission {mission.reference}
+              </ButtonLink>
+            )}
             {invoice && (
               <ButtonLink href={`/admin/factures/${invoice.id}`} variant="outline">
                 Facture {invoice.number}
@@ -62,6 +78,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
 
       {draft ? (
         <div className="space-y-4">
+          {sim?.result && <SimulationCard sim={sim} />}
           <Card title="Modifier le brouillon">
             <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
           </Card>
@@ -102,6 +119,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
             {q.notes && <p className="mt-4 rounded-lg bg-mist p-3 text-sm whitespace-pre-line">{q.notes}</p>}
           </Card>
           <div className="space-y-6">
+            {sim?.result && <SimulationCard sim={sim} />}
             <Card title="Client">
               <KeyValues
                 className="sm:grid-cols-1"
@@ -141,5 +159,23 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
         </div>
       )}
     </>
+  );
+}
+
+function SimulationCard({ sim }: { sim: { vehicle?: string; days?: number; km?: number; result?: { totalCost: number; margin: number; marginPct: number; includedKm: number; extraKm: number } } }) {
+  const r = sim.result!;
+  return (
+    <Card title="Simulation (usage interne)">
+      <KeyValues
+        className="sm:grid-cols-2"
+        items={[
+          ["Véhicule", sim.vehicle],
+          ["Durée et distance", `${sim.days} jour(s) · ${sim.km} km (${r.includedKm} inclus${r.extraKm ? `, ${r.extraKm} en supplément` : ""})`],
+          ["Coût estimé", fcfa(r.totalCost)],
+          ["Marge estimée", `${fcfa(r.margin)} (${String(r.marginPct).replace(".", ",")} %)`],
+        ]}
+      />
+      <p className="mt-3 text-xs text-muted-foreground">Estimation faite avant la prestation. Les dépenses réelles de la mission apparaissent dans Rentabilité pour comparer.</p>
+    </Card>
   );
 }

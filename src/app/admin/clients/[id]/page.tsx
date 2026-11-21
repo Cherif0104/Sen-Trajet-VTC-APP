@@ -8,7 +8,7 @@ import { Card, PageHeader, StatCard, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { DOC_TYPES, INVOICE_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
+import { CUSTOMER_STATUSES, DOC_TYPES, INVOICE_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { can } from "@/lib/permissions";
 
@@ -40,7 +40,13 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
       <PageHeader
         back={{ href: "/admin/clients", label: "Clients" }}
         title={c.companyName ?? c.fullName}
-        description={c.userId ? "Dispose d'un compte sur l'espace client" : "Pas de compte sur l'espace client"}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusBadge list={CUSTOMER_STATUSES} value={c.status} />
+            {c.status === "prospect" && "devient client dès qu'un devis est accepté · "}
+            {c.userId ? "Dispose d'un compte sur l'espace client" : "Pas de compte sur l'espace client"}
+          </span>
+        }
         actions={can(user.role, "quotes.manage") && <ButtonLink href={`/admin/devis/nouveau?client=${c.id}`}>Créer un devis</ButtonLink>}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">

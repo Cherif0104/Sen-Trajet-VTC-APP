@@ -32,7 +32,17 @@ export default async function AdminQuotes({ searchParams }: PageProps<"/admin/de
   ]);
   return (
     <>
-      <PageHeader title="Devis" description={`${all.length} devis`} actions={<ButtonLink href="/admin/devis/nouveau">Nouveau devis</ButtonLink>} />
+      <PageHeader title="Devis" description={`${all.length} devis`} actions={
+          <>
+            <ButtonLink href="/admin/devis/tarifs" variant="outline">
+              Paramètres tarifaires
+            </ButtonLink>
+            <ButtonLink href="/admin/devis/simulateur" variant="outline">
+              Simulateur
+            </ButtonLink>
+            <ButtonLink href="/admin/devis/nouveau">Nouveau devis</ButtonLink>
+          </>
+        } />
       <FilterBar action="/admin/devis" q={q} placeholder="Numéro, client…">
         <FilterSelect name="status" value={status} options={QUOTE_STATUSES} placeholder="Tous les statuts" />
       </FilterBar>

@@ -42,6 +42,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       items: [
         { href: "/admin/demandes", label: "Demandes & réservations", icon: "requests", badge: c?.requests, perm: "requests.manage" },
         { href: "/admin/devis", label: "Devis", icon: "quotes", perm: "quotes.manage" },
+        { href: "/admin/devis/simulateur", label: "Simulateur de devis", icon: "profit", perm: "quotes.manage" },
         { href: "/admin/missions", label: "Missions et trajets", icon: "missions", perm: "missions.manage" },
         { href: "/admin/colis", label: "Colis", icon: "parcels", perm: "missions.manage" },
         { href: "/admin/rentabilite", label: "Rentabilité", icon: "profit", perm: "missions.manage" },

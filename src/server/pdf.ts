@@ -53,6 +53,8 @@ export type PdfDocInput = {
   total: number;
   amountPaid?: number;
   notes?: string | null;
+  /** Échéancier de paiement accordé, déjà mis en forme (une tranche par ligne). */
+  scheduleText?: string | null;
   settings: SiteSettings;
   /** Document émis (devis envoyé, facture émise) : seul cas où le cachet est apposé. */
   isFinal?: boolean;
@@ -251,6 +253,7 @@ export async function renderCommercialPdf(input: PdfDocInput): Promise<Uint8Arra
   };
   const conditions = [input.notes, input.settings.finance.paymentTerms ? `Conditions de paiement : ${input.settings.finance.paymentTerms}` : ""].filter(Boolean).join("\n");
   if (conditions) block(isQuote ? "CONDITIONS ET REMARQUES" : "REMARQUES ET CONDITIONS", conditions);
+  if (input.scheduleText) block("ÉCHÉANCIER DE PAIEMENT", input.scheduleText);
   if (docs.bankDetails) block("COORDONNÉES DE PAIEMENT", docs.bankDetails);
   if (docs.directorMessage)
     block("LE MOT DU DIRECTEUR", docs.directorMessage, {

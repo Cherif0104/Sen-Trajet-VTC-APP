@@ -156,3 +156,35 @@ describe("lignes de devis et de facture", () => {
     expect(parseLines([""], ["1"], [""]).error).toMatch(/au moins une ligne/);
   });
 });
+
+describe("simulateur tarifaire", () => {
+  const profile = { vehicleCostPerDay: 20_000, driverCostPerDay: 10_000, fuelCostPerKm: 100, maintenanceCostPerKm: 20, includedKmPerDayDakar: 150, includedKmPerDayOutside: 210, extraKmPrice: null, minMarginPct: 20, targetMarginPct: 30 };
+  it("marge sur le prix de vente, km inclus selon le nombre de jours", async () => {
+    const { simulate, priceForMargin } = await import("@/lib/pricing");
+    expect(priceForMargin(80_000, 20)).toBe(100_000);
+    const s = simulate(profile, { days: 2, km: 500, zone: "hors_dakar", withDriver: true, extras: [{ label: "Péage", amount: 5_000 }], marginPct: 20, roundTo: 0 });
+    expect(s.includedKm).toBe(420);
+    expect(s.extraKm).toBe(80);
+    expect(s.floor).toBe(2 * 20_000 + 2 * 10_000 + 420 * 120);
+    expect(s.dayPrice).toBe(Math.round(priceForMargin(s.floor, 20) / 2));
+    expect(s.extraKmUnit).toBe(150);
+    expect(s.subtotal).toBe(s.dayPrice * 2 + 80 * 150 + 5_000);
+  });
+  it("arrondit le prix journalier au palier supérieur", async () => {
+    const { simulate } = await import("@/lib/pricing");
+    const s = simulate(profile, { days: 1, km: 100, zone: "dakar", withDriver: false, extras: [], marginPct: 30, roundTo: 1_000 });
+    expect(s.dayPrice % 1_000).toBe(0);
+    expect(s.dayPrice).toBeGreaterThanOrEqual((20_000 + 100 * 120) / 0.7);
+  });
+});
+
+describe("échéancier de facture", () => {
+  it("découpe en tranches mensuelles et solde dans l'ordre", async () => {
+    const { splitSchedule, scheduleStatus } = await import("@/lib/installments");
+    const s = splitSchedule(100_000, 3, "2026-01-31");
+    expect(s.map((x) => x.dueDate)).toEqual(["2026-01-31", "2026-02-28", "2026-03-31"]);
+    expect(s.reduce((a, x) => a + x.amount, 0)).toBe(100_000);
+    const st = scheduleStatus(s, 40_000, "2026-03-01");
+    expect(st.map((x) => x.status)).toEqual(["payee", "en_retard", "a_venir"]);
+  });
+});

@@ -2,7 +2,8 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import { getDb, schema, type DB } from "./db";
-import { notifyUser, queueEmail } from "./core";
+import { computeTotals, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
+import { getSettings } from "./settings";
 import { emailLayout } from "./email";
 import { fcfa, fdate } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
@@ -84,6 +85,7 @@ export async function deliverInvoice(invoiceId: string, opts: { email: boolean }
     await conn.update(schema.invoices).set({ shareToken: token }).where(eq(schema.invoices.id, inv.id));
   }
   const [c] = inv.customerId ? await conn.select().from(schema.customers).where(eq(schema.customers.id, inv.customerId)) : [];
+  await markCustomerClient(conn, inv.customerId);
   await notifyUser(conn, c?.userId, `Facture ${inv.number}`, `${fcfa(inv.total)} TTC${inv.dueAt ? `, échéance ${fdate(inv.dueAt)}` : ""}`, "/espace/factures");
   const url = shareUrl(token);
   let emailed = false;
@@ -105,7 +107,7 @@ export async function deliverInvoice(invoiceId: string, opts: { email: boolean }
     );
     emailed = true;
   }
-  await conn.update(schema.invoices).set({ sentAt: new Date() }).where(eq(schema.invoices.id, inv.id));
+  if (emailed) await conn.update(schema.invoices).set({ sentAt: new Date() }).where(eq(schema.invoices.id, inv.id));
   return { emailed, url };
 }
 
@@ -120,4 +122,70 @@ export async function syncInvoice(conn: Conn, invoiceId: string) {
 export async function syncMissionInvoices(conn: Conn, missionId: string) {
   const rows = await conn.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.missionId, missionId));
   for (const r of rows) await syncInvoice(conn, r.id);
+}
+
+/** Devis accepté qui couvre une mission : celui de sa demande, sinon le dernier devis accepté et non facturé du client pour ce véhicule. */
+export async function acceptedQuoteForMission(conn: Conn, m: { customerId: string | null; requestId: string | null; vehicleId: string | null; notes?: string | null }) {
+  if (!m.customerId) return null;
+  const notInvoiced = sql`not exists (select 1 from ${schema.invoices} i where i.quote_id = ${schema.quotes.id} and i.status <> 'annulee')`;
+  const base = and(eq(schema.quotes.status, "accepte"), notInvoiced);
+  const cited = m.notes?.match(/Selon devis (\S+?)[ .:]/)?.[1];
+  if (cited) {
+    const [q] = await conn.select().from(schema.quotes).where(and(base, eq(schema.quotes.number, cited), eq(schema.quotes.customerId, m.customerId))).limit(1);
+    if (q) return q;
+  }
+  if (m.requestId) {
+    const [q] = await conn.select().from(schema.quotes).where(and(base, eq(schema.quotes.requestId, m.requestId))).orderBy(desc(schema.quotes.respondedAt)).limit(1);
+    if (q) return q;
+  }
+  const rows = await conn.select().from(schema.quotes).where(and(base, eq(schema.quotes.customerId, m.customerId))).orderBy(desc(schema.quotes.respondedAt)).limit(10);
+  return rows.find((q) => !q.requestId && (!q.pricing?.vehicleId || q.pricing.vehicleId === m.vehicleId)) ?? null;
+}
+
+/**
+ * Facture générée à la clôture d'une mission pour un client : définitive (émise) quand un devis
+ * accepté fixe le prix, brouillon à vérifier quand seule une recette prévue est connue.
+ */
+export async function autoInvoiceMission(missionId: string, userId: string) {
+  const db = await getDb();
+  const [m] = await db.select().from(schema.missions).where(eq(schema.missions.id, missionId));
+  if (!m || m.status !== "terminee" || !m.customerId) return null;
+  if (await invoiceOfMission(db, m)) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const [closed] = await db.select({ id: schema.accountingClosures.id }).from(schema.accountingClosures).where(eq(schema.accountingClosures.period, today.slice(0, 7)));
+  if (closed) return null;
+  const quote = await acceptedQuoteForMission(db, m);
+  if (!quote && !m.expectedRevenue) return null;
+  const { taxRate: defaultTax } = (await getSettings()).finance;
+  const dueAt = new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10);
+  const items = quote ? quote.items : [{ label: `Prestation ${m.reference}${[m.pickup, m.destination].filter(Boolean).length ? ` — ${[m.pickup, m.destination].filter(Boolean).join(" → ")}` : ""}`, quantity: 1, unitPrice: m.expectedRevenue! }];
+  const taxRate = quote ? quote.taxRate : defaultTax;
+  const totals = quote ? { subtotal: quote.subtotal, taxAmount: quote.taxAmount, total: quote.total } : computeTotals(items, taxRate);
+  const issued = !!quote;
+  const inv = await db.transaction(async (tx) => {
+    const number = await nextReference(tx, "invoice");
+    const [row] = await tx
+      .insert(schema.invoices)
+      .values({
+        number,
+        customerId: m.customerId,
+        requestId: m.requestId ?? quote?.requestId ?? null,
+        quoteId: quote?.id ?? null,
+        missionId: m.id,
+        items,
+        taxRate,
+        ...totals,
+        status: issued ? "emise" : "brouillon",
+        issuedAt: issued ? today : null,
+        dueAt,
+        shareToken: issued ? newShareToken() : null,
+        notes: issued ? `Selon devis ${quote!.number} accepté.` : "Générée à la clôture à partir de la recette prévue : vérifiez le montant avant d'émettre.",
+        createdBy: userId,
+      })
+      .returning({ id: schema.invoices.id, number: schema.invoices.number });
+    if (issued) await syncInvoice(tx, row.id);
+    return row;
+  });
+  if (issued) await deliverInvoice(inv.id, { email: false });
+  return { ...inv, issued };
 }

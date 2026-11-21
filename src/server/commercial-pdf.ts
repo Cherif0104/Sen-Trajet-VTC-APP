@@ -4,7 +4,7 @@ import { getDb, schema } from "@/server/db";
 import { renderCommercialPdf } from "@/server/pdf";
 import { loadFileBytes, loadImageBytes } from "@/server/brand-assets";
 import { getSettings } from "@/server/settings";
-import { fdate } from "@/lib/format";
+import { fcfa, fdate } from "@/lib/format";
 
 type Quote = typeof schema.quotes.$inferSelect;
 type Invoice = typeof schema.invoices.$inferSelect;
@@ -52,6 +52,7 @@ export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quot
     total: doc.total,
     amountPaid: isQuote ? undefined : invoice.amountPaid,
     notes: doc.notes,
+    scheduleText: !isQuote && invoice.schedule.length ? invoice.schedule.map((s, i) => `${i + 1}. Avant le ${fdate(s.dueDate)} : ${fcfa(s.amount)}`).join("\n") : null,
     settings,
     isFinal,
     logo,

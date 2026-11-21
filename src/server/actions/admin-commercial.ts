@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { parseLines } from "@/lib/line-items";
+import { autoInvoiceMission } from "@/server/billing";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "../db";
-import { audit, computeTotals, nextReference, notifyUser, queueEmail } from "../core";
+import { audit, computeTotals, markCustomerClient, nextReference, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
 import { getSettings } from "../settings";
 import { adminAction, buttonAction, datetimeOrNull, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
@@ -185,6 +186,7 @@ export const setQuoteStatus = buttonAction("quotes.manage", async (user, fd) => 
   if (!q || q.status === "brouillon") throw new UserError("Envoyez le devis avant de changer son statut.");
   await db.transaction(async (tx) => {
     await tx.update(schema.quotes).set({ status, respondedAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, id));
+    if (status === "accepte") await markCustomerClient(tx, q.customerId);
     if (status === "accepte" && q.requestId) {
       const [r] = await tx.select().from(schema.requests).where(eq(schema.requests.id, q.requestId));
       if (r && !["acceptee", "confirmee", "en_cours", "terminee"].includes(r.status)) {
@@ -318,9 +320,15 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
     if (d?.userId) await notifyUser(db, d.userId, id ? "Mission mise à jour" : "Nouvelle mission assignée", data.pickup ?? undefined, "/chauffeur");
   }
   revalidatePath("/admin/missions");
-  const message = conflictsWarn.length
+  const inv = data.status === "terminee" && missionId ? await autoInvoiceMission(missionId, user.id).catch(() => null) : null;
+  if (inv) {
+    await audit(user.id, "invoice.auto", "invoice", inv.id, { missionId, issued: inv.issued });
+    revalidatePath("/admin/factures");
+  }
+  const invMsg = inv ? (inv.issued ? ` Facture ${inv.number} émise selon le devis accepté.` : ` Facture ${inv.number} préparée en brouillon à vérifier.`) : "";
+  const message = (conflictsWarn.length
     ? `Mission enregistrée. Attention : chevauchement avec ${conflictsWarn.join(", ")}.`
-    : "Mission enregistrée.";
+    : "Mission enregistrée.") + invMsg;
   return { ok: true, message, redirectTo: id ? undefined : `/admin/missions/${missionId}` };
 });
 

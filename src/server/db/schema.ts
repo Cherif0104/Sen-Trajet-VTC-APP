@@ -224,6 +224,28 @@ export const vehicleImages = pgTable("vehicle_images", {
   createdAt: createdAt(),
 });
 
+/** Paramètres de coût d'un véhicule pour le simulateur de devis (saisis par la direction). */
+export const pricingProfiles = pgTable("pricing_profiles", {
+  id: id(),
+  vehicleId: uuid("vehicle_id")
+    .notNull()
+    .unique()
+    .references(() => vehicles.id, { onDelete: "cascade" }),
+  vehicleCostPerDay: integer("vehicle_cost_per_day").notNull(),
+  driverCostPerDay: integer("driver_cost_per_day").notNull().default(0),
+  fuelCostPerKm: doublePrecision("fuel_cost_per_km").notNull(),
+  maintenanceCostPerKm: doublePrecision("maintenance_cost_per_km").notNull().default(0),
+  includedKmPerDayDakar: integer("included_km_per_day_dakar"),
+  includedKmPerDayOutside: integer("included_km_per_day_outside"),
+  extraKmPrice: integer("extra_km_price"),
+  minMarginPct: integer("min_margin_pct").notNull().default(20),
+  targetMarginPct: integer("target_margin_pct").notNull().default(30),
+  notes: text("notes"),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 /* ───────── CRM & demandes ───────── */
 
 export const customers = pgTable(
@@ -239,6 +261,8 @@ export const customers = pgTable(
     city: text("city"),
     address: text("address"),
     source: text("source").notNull().default("site"),
+    /** « prospect » tant qu'aucun devis n'est accepté ni aucune facture émise, puis « client ». */
+    status: text("status").notNull().default("prospect"),
     photoFileId: uuid("photo_file_id"),
     notes: text("notes"),
     createdAt: createdAt(),
@@ -317,6 +341,8 @@ export const quotes = pgTable("quotes", {
   total: integer("total").notNull().default(0),
   validUntil: date("valid_until"),
   notes: text("notes"),
+  /** Paramètres et résultat du simulateur tarifaire, pour comparer plus tard le devis au réel. */
+  pricing: jsonb("pricing").$type<Record<string, unknown>>(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   respondedAt: timestamp("responded_at", { withTimezone: true }),
@@ -555,6 +581,8 @@ export const invoices = pgTable("invoices", {
   /** Jeton aléatoire du lien de téléchargement envoyé au client. */
   shareToken: text("share_token").unique(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
+  /** Échéancier de paiement accordé au client : tranches successives, soldées dans l'ordre. */
+  schedule: jsonb("schedule").$type<{ dueDate: string; amount: number }[]>().notNull().default([]),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

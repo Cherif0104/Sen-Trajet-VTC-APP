@@ -1,10 +1,10 @@
 import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
-import { Badge, DataTable, EmptyState, FilterBar, FilterSelect, PageHeader, Pagination } from "@/components/app/ui";
+import { Badge, DataTable, EmptyState, FilterBar, FilterSelect, PageHeader, Pagination, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { PAGE_SIZE, pageOf, qOf } from "@/server/queries/admin";
-import { ACCOUNT_TYPES, accountTypeLabel } from "@/lib/domain";
+import { ACCOUNT_TYPES, CUSTOMER_STATUSES, accountTypeLabel } from "@/lib/domain";
 import { fdate } from "@/lib/format";
 
 export const metadata = { title: "Clients" };
@@ -14,10 +14,12 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
   const sp = await searchParams;
   const q = qOf(sp);
   const type = qOf(sp, "type");
+  const status = qOf(sp, "status");
   const page = pageOf(sp);
   const db = await getDb();
   const conds: SQL[] = [];
   if (type) conds.push(eq(schema.customers.type, type));
+  if (status) conds.push(eq(schema.customers.status, status));
   if (q)
     conds.push(
       or(ilike(schema.customers.fullName, `%${q}%`), ilike(schema.customers.companyName, `%${q}%`), ilike(schema.customers.email, `%${q}%`), ilike(schema.customers.phone, `%${q}%`))!,
@@ -41,6 +43,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
       <PageHeader title="Clients (CRM)" description={`${total} client(s)`} actions={<ButtonLink href="/admin/clients/nouveau">Nouveau client</ButtonLink>} />
       <FilterBar action="/admin/clients" q={q} placeholder="Nom, structure, e-mail, téléphone…">
         <FilterSelect name="type" value={type} options={ACCOUNT_TYPES} placeholder="Tous les types" />
+        <FilterSelect name="status" value={status} options={CUSTOMER_STATUSES} placeholder="Prospects et clients" />
       </FilterBar>
       <DataTable
         columns={[
@@ -56,7 +59,9 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
           cells: {
             n: (
               <span>
-                <span className="block font-medium">{c.companyName ?? c.fullName}</span>
+                <span className="flex items-center gap-2 font-medium">
+                  {c.companyName ?? c.fullName} <StatusBadge list={CUSTOMER_STATUSES} value={c.status} />
+                </span>
                 {c.companyName && <span className="text-xs text-muted-foreground">{c.fullName}</span>}
               </span>
             ),

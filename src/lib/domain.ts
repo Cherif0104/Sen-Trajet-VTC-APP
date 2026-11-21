@@ -36,6 +36,11 @@ export const ACCOUNT_TYPES = [
   { value: "organisation", label: "Organisation / ONG" },
   { value: "institution", label: "Institution" },
 ] as const;
+export const CUSTOMER_STATUSES = [
+  { value: "prospect", label: "Prospect", tone: "gold" },
+  { value: "client", label: "Client", tone: "success" },
+] as const;
+
 export const accountTypeLabel = (v: string) => labelOf(ACCOUNT_TYPES, v);
 
 export const SERVICES = [

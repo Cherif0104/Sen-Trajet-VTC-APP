@@ -31,7 +31,7 @@ export function MissionForm({
     notes: string | null;
   };
   options: { customers: Opt[]; vehicles: Opt[]; drivers: Opt[]; contracts?: Opt[] };
-  defaults?: Partial<{ kind: string; requestId: string; customerId: string; vehicleId: string; startAt: string; endAt: string; pickup: string; destination: string; notes: string }>;
+  defaults?: Partial<{ kind: string; requestId: string; customerId: string; vehicleId: string; startAt: string; endAt: string; pickup: string; destination: string; notes: string; expectedRevenue: number }>;
 }) {
   return (
     <ActionForm action={saveMission} className="space-y-5">
@@ -49,7 +49,7 @@ export function MissionForm({
         <TextField name="pickup" label="Prise en charge" defaultValue={mission?.pickup ?? defaults.pickup} />
         <TextField name="destination" label="Destination" defaultValue={mission?.destination ?? defaults.destination} />
         <TextField name="plannedKm" type="number" inputMode="numeric" min={0} label="Kilométrage prévu" defaultValue={mission?.plannedKm} />
-        <TextField name="expectedRevenue" type="number" inputMode="numeric" min={0} label="Recette prévue (devis ou estimation)" defaultValue={mission?.expectedRevenue} hint="Sert à comparer le prévu et le réellement encaissé." />
+        <TextField name="expectedRevenue" type="number" inputMode="numeric" min={0} label="Recette prévue (devis ou estimation)" defaultValue={mission?.expectedRevenue ?? defaults.expectedRevenue} hint="Sert à comparer le prévu et le réellement encaissé." />
         <TextField name="passengers" type="number" inputMode="numeric" min={0} label="Passagers" defaultValue={mission?.passengers} />
         {mission && (
           <>

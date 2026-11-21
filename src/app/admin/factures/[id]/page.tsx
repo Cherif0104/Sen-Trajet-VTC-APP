@@ -4,17 +4,17 @@ import { Download } from "lucide-react";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { InvoiceForm } from "@/components/app/invoice-form";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
-import { ActionForm, SelectField, SubmitButton, TextField } from "@/components/forms";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
 import { customerOptions } from "@/server/queries/admin";
-import { cancelInvoice, issueInvoice, recordPayment } from "@/server/actions/admin-finance";
-import { InvoiceShare } from "@/components/app/billing-forms";
+import { cancelInvoice, issueInvoice } from "@/server/actions/admin-finance";
+import { InvoicePayment, InvoiceSchedule, InvoiceShare } from "@/components/app/billing-forms";
+import { scheduleStatus } from "@/lib/installments";
 import { shareUrl } from "@/server/billing";
-import { INVOICE_STATUSES, PAYMENT_METHODS, paymentMethodLabel } from "@/lib/domain";
+import { INVOICE_STATUSES, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 
 export default async function InvoiceDetail({ params }: PageProps<"/admin/factures/[id]">) {
@@ -34,6 +34,8 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
   ]);
   const remaining = inv.total - inv.amountPaid;
   const draft = inv.status === "brouillon";
+  const next = scheduleStatus(inv.schedule, inv.amountPaid, new Date().toISOString().slice(0, 10)).find((x) => x.status !== "payee");
+  const nextDue = next ? Math.min(next.amount - next.covered, remaining) : null;
   return (
     <>
       {can(user.role, "data.correct") && <SuperAdminBar type="invoice" id={inv.id} what={`la facture ${inv.number} et ses paiements`} backToDraft={inv.status !== "brouillon"} />}
@@ -135,17 +137,13 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
               </Card>
             )}
             {["emise", "partielle"].includes(inv.status) && (
-              <Card title="Enregistrer un paiement">
-                <ActionForm action={recordPayment} className="space-y-4" resetOnSuccess>
-                  <input type="hidden" name="invoiceId" value={inv.id} />
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <TextField name="amount" type="number" label="Montant (FCFA)" required defaultValue={remaining} />
-                    <TextField name="paidAt" type="date" label="Date" defaultValue={new Date().toISOString().slice(0, 10)} />
-                    <SelectField name="method" label="Moyen" options={PAYMENT_METHODS} defaultValue="virement" />
-                    <TextField name="reference" label="Référence de transaction" />
-                  </div>
-                  <SubmitButton className="w-full">Enregistrer le paiement</SubmitButton>
-                </ActionForm>
+              <Card title="Statut du paiement">
+                <InvoicePayment id={inv.id} total={inv.total} paid={inv.amountPaid} nextDue={nextDue} />
+              </Card>
+            )}
+            {inv.status !== "annulee" && (inv.status !== "payee" || inv.schedule.length > 0) && (
+              <Card title="Échéancier de paiement">
+                <InvoiceSchedule id={inv.id} total={inv.total} paid={inv.amountPaid} schedule={inv.schedule} editable={inv.status !== "payee"} />
               </Card>
             )}
             <Card title="Paiements reçus">

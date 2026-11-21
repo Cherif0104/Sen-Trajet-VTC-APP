@@ -43,6 +43,13 @@
       "when": 1795268242597,
       "tag": "0005_facturation_prestations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795299057286,
+      "tag": "0006_simulateur_prospects",
+      "breakpoints": true
     }
   ]
 }
