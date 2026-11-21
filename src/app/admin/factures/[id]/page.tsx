@@ -12,6 +12,8 @@ import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
 import { customerOptions } from "@/server/queries/admin";
 import { cancelInvoice, issueInvoice, recordPayment } from "@/server/actions/admin-finance";
+import { InvoiceShare } from "@/components/app/billing-forms";
+import { shareUrl } from "@/server/billing";
 import { INVOICE_STATUSES, PAYMENT_METHODS, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 
@@ -22,12 +24,13 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
   const db = await getDb();
   const [inv] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id)).limit(1);
   if (!inv) notFound();
-  const [customer, payments, customers, quote, request] = await Promise.all([
+  const [customer, payments, customers, quote, request, mission] = await Promise.all([
     inv.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, inv.customerId)).then((r) => r[0]) : undefined,
     db.select().from(schema.payments).where(eq(schema.payments.invoiceId, id)).orderBy(desc(schema.payments.paidAt)),
     inv.status === "brouillon" ? customerOptions() : Promise.resolve([]),
     inv.quoteId ? db.select({ id: schema.quotes.id, number: schema.quotes.number }).from(schema.quotes).where(eq(schema.quotes.id, inv.quoteId)).then((r) => r[0]) : undefined,
     inv.requestId ? db.select({ id: schema.requests.id, reference: schema.requests.reference }).from(schema.requests).where(eq(schema.requests.id, inv.requestId)).then((r) => r[0]) : undefined,
+    inv.missionId ? db.select({ id: schema.missions.id, reference: schema.missions.reference }).from(schema.missions).where(eq(schema.missions.id, inv.missionId)).then((r) => r[0]) : undefined,
   ]);
   const remaining = inv.total - inv.amountPaid;
   const draft = inv.status === "brouillon";
@@ -44,6 +47,11 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
             {quote && (
               <a href={`/admin/devis/${quote.id}`} className="text-gold hover:underline">
                 · Devis {quote.number}
+              </a>
+            )}
+            {mission && (
+              <a href={`/admin/missions/${mission.id}`} className="text-gold hover:underline">
+                · Prestation {mission.reference}
               </a>
             )}
             {request && (
@@ -117,6 +125,15 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
                 ]}
               />
             </Card>
+            {inv.shareToken && inv.status !== "annulee" && (
+              <Card title="Mettre à disposition du client">
+                <p className="mb-3 text-sm text-muted-foreground">
+                  {inv.sentAt ? `Dernier envoi le ${fdate(inv.sentAt)}.` : "Pas encore envoyée."}{" "}
+                  {customer?.userId ? "Le client la retrouve aussi dans son espace." : "Le client n'a pas de compte : le lien ci-dessous lui permet de télécharger le PDF."}
+                </p>
+                <InvoiceShare id={inv.id} url={shareUrl(inv.shareToken)} phone={customer?.phone ?? null} number={inv.number} emailed={!!inv.sentAt} />
+              </Card>
+            )}
             {["emise", "partielle"].includes(inv.status) && (
               <Card title="Enregistrer un paiement">
                 <ActionForm action={recordPayment} className="space-y-4" resetOnSuccess>

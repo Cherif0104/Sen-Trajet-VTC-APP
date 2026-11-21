@@ -1,0 +1,67 @@
+import "server-only";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/server/db";
+import { renderCommercialPdf } from "@/server/pdf";
+import { loadFileBytes, loadImageBytes } from "@/server/brand-assets";
+import { getSettings } from "@/server/settings";
+import { fdate } from "@/lib/format";
+
+type Quote = typeof schema.quotes.$inferSelect;
+type Invoice = typeof schema.invoices.$inferSelect;
+
+/** PDF d'un devis ou d'une facture, avec logo et cachet pour les documents définitifs. */
+export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quote | Invoice) {
+  const db = await getDb();
+  const [customer] = doc.customerId ? await db.select().from(schema.customers).where(eq(schema.customers.id, doc.customerId)).limit(1) : [];
+  const [request] = doc.requestId
+    ? await db.select({ reference: schema.requests.reference }).from(schema.requests).where(eq(schema.requests.id, doc.requestId)).limit(1)
+    : [];
+  const settings = await getSettings();
+  const isQuote = kind === "devis";
+  const quote = doc as typeof schema.quotes.$inferSelect;
+  const invoice = doc as typeof schema.invoices.$inferSelect;
+  const isFinal = doc.status !== "brouillon" && doc.status !== "annulee";
+  const [logo, stamp] = await Promise.all([
+    loadImageBytes(settings.branding.documentLogoUrl),
+    isFinal && settings.documents.applyStamp ? loadFileBytes(settings.branding.stampFileId) : null,
+  ]);
+
+  const bytes = await renderCommercialPdf({
+    kind: isQuote ? "DEVIS" : "FACTURE",
+    number: doc.number,
+    date: fdate(isQuote ? quote.createdAt : (invoice.issuedAt ?? invoice.createdAt)),
+    secondaryDate: isQuote
+      ? quote.validUntil
+        ? { label: "Valable jusqu'au", value: fdate(quote.validUntil) }
+        : undefined
+      : invoice.dueAt
+        ? { label: "Échéance", value: fdate(invoice.dueAt) }
+        : undefined,
+    reference: request?.reference,
+    client: {
+      name: customer?.fullName ?? "Client",
+      company: customer?.companyName,
+      email: customer?.email,
+      phone: customer?.phone,
+      address: [customer?.address, customer?.city].filter(Boolean).join(", ") || null,
+    },
+    items: doc.items,
+    subtotal: doc.subtotal,
+    taxRate: doc.taxRate,
+    taxAmount: doc.taxAmount,
+    total: doc.total,
+    amountPaid: isQuote ? undefined : invoice.amountPaid,
+    notes: doc.notes,
+    settings,
+    isFinal,
+    logo,
+    stamp,
+  });
+  return new Response(Buffer.from(bytes), {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename="${doc.number}.pdf"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+}

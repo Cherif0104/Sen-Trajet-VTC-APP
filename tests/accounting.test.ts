@@ -90,3 +90,19 @@ describe("comptabilité automatique", () => {
     expect(sheet.liabilities.equity.find((r) => r.account === "12")).toBeTruthy();
   });
 });
+
+describe("facturation d'une prestation", () => {
+  it("les recettes déjà encaissées sont imputées sur la facture sans doubler le chiffre d'affaires", () => {
+    const src: Sources = {
+      ...empty,
+      revenues: [{ id: "r1", missionId: "m9", missionRef: "MIS-9", kind: "location", label: "Acompte", amount: 50_000, paymentMethod: "wave", receivedAt: "2026-03-01" }],
+      invoices: [{ id: "i9", number: "FAC-9", status: "partielle", subtotal: 100_000, taxAmount: 18_000, total: 118_000, issuedAt: "2026-03-05", missionId: "m9" }],
+    };
+    const entries = buildEntries(src);
+    expect(isBalanced(entries).gap).toBe(0);
+    const income = incomeStatement(entries);
+    expect(income.totalProducts).toBe(100_000);
+    const client = ledger(entries, "411").reduce((s, l) => s + l.debit - l.credit, 0);
+    expect(client).toBe(68_000);
+  });
+});

@@ -14,6 +14,8 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { customerOptions, ownerOptions, supplierOptions, vehicleOptions } from "@/server/queries/admin";
+import { payablesSituation } from "@/lib/schedule";
+import { scheduleAlerts } from "@/lib/contracts";
 import { CONTRACT_STATUSES, contractEventKindLabel } from "@/lib/domain";
 
 export default async function ContractDetail({ params }: PageProps<"/admin/contrats/[id]">) {
@@ -38,7 +40,7 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
       .where(eq(schema.contractEvents.contractId, c.id))
       .orderBy(desc(schema.contractEvents.eventDate), desc(schema.contractEvents.createdAt)),
   ]);
-  const alerts = contractAlerts(c, isoDayFromNow(0));
+  const alerts = [...contractAlerts(c, isoDayFromNow(0)), ...scheduleAlerts(payablesSituation(payables, isoDayFromNow(0)))];
   return (
     <>
       <PageHeader

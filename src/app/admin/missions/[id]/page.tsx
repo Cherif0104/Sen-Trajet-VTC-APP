@@ -8,6 +8,7 @@ import { ParcelList } from "@/components/app/parcel-list";
 import { CloseMissionForm } from "@/components/app/mission-ops-forms";
 import { Badge, Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requirePermission } from "@/server/auth";
+import { invoiceOfMission } from "@/server/billing";
 import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
@@ -24,7 +25,7 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
   const db = await getDb();
   const [m] = await db.select().from(schema.missions).where(eq(schema.missions.id, id)).limit(1);
   if (!m) notFound();
-  const [customers, vehicles, drivers, contracts, ops, r, closer, contract, parcels] = await Promise.all([
+  const [customers, vehicles, drivers, contracts, ops, r, closer, contract, parcels, invoice] = await Promise.all([
     customerOptions(),
     vehicleOptions(true),
     driverOptions(),
@@ -34,6 +35,7 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
     m.closedBy ? db.select({ fullName: schema.users.fullName }).from(schema.users).where(eq(schema.users.id, m.closedBy)).then((x) => x[0]) : undefined,
     m.contractId ? db.select({ id: schema.contracts.id, number: schema.contracts.number }).from(schema.contracts).where(eq(schema.contracts.id, m.contractId)).then((x) => x[0]) : undefined,
     missionParcels(m.id),
+    invoiceOfMission(db, m),
   ]);
   const km = kmOf(m);
   const open = !m.closedAt && m.status !== "annulee";
@@ -62,6 +64,18 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
               <Link href={`/admin/contrats/${contract.id}`} className="text-gold hover:underline">
                 Contrat {contract.number}
               </Link>
+            )}
+            {invoice ? (
+              <Link href={`/admin/factures/${invoice.id}`} className="text-gold hover:underline">
+                Facture {invoice.number}
+              </Link>
+            ) : (
+              m.status === "terminee" &&
+              can(user.role, "invoices.manage") && (
+                <Link href={`/admin/factures?facturer=${m.id}`} className="rounded-md bg-gold px-2 py-0.5 text-xs font-semibold text-graphite">
+                  Facturer cette prestation
+                </Link>
+              )
             )}
             {km !== null && <span>· {km} km parcourus</span>}
           </span>

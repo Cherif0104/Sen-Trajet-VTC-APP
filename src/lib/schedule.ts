@@ -52,3 +52,39 @@ export function daysLate(dueDate: string, today: string): number {
   if (today <= dueDate) return 0;
   return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86_400_000);
 }
+
+type PayableRow = { kind: string; label: string; amount: number; dueDate: string; status: string; notes?: string | null };
+
+/**
+ * Situation réelle d'un échéancier, calculée uniquement à partir des échéances enregistrées
+ * et de leur statut. Partagée par la fiche contrat, la fiche fournisseur, le tableau de bord
+ * et la comptabilité pour que les montants concordent partout.
+ */
+export function payablesSituation(rows: PayableRow[], today: string, horizonDays = 30) {
+  const horizon = new Date(Date.parse(`${today}T00:00:00Z`) + horizonDays * 86_400_000).toISOString().slice(0, 10);
+  const sumOf = (list: PayableRow[]) => list.reduce((s, r) => s + r.amount, 0);
+  const live = rows.filter((r) => r.status !== "annule");
+  const paid = rows.filter((r) => r.status === "paye");
+  const open = rows.filter((r) => r.status === "a_payer");
+  const overdue = open.filter((r) => r.dueDate < today);
+  const soon = open.filter((r) => r.dueDate >= today && r.dueDate <= horizon);
+  const cancelled = rows.filter((r) => r.status === "annule");
+  const unproven = paid.filter((r) => r.notes?.startsWith("Sans pièce"));
+  const next = open.filter((r) => r.dueDate >= today).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
+  return {
+    planned: sumOf(live),
+    paid: sumOf(paid),
+    paidCount: paid.length,
+    unproven: sumOf(unproven),
+    unprovenCount: unproven.length,
+    remaining: sumOf(open),
+    overdue: sumOf(overdue),
+    overdueCount: overdue.length,
+    soon: sumOf(soon),
+    soonCount: soon.length,
+    cancelled: sumOf(cancelled),
+    cancelledCount: cancelled.length,
+    depositPaid: sumOf(paid.filter((r) => r.kind === "caution")),
+    next,
+  };
+}

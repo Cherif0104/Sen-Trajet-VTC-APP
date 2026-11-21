@@ -36,6 +36,13 @@
       "when": 1795097780840,
       "tag": "0004_colis_comptabilite",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795268242597,
+      "tag": "0005_facturation_prestations",
+      "breakpoints": true
     }
   ]
 }

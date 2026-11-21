@@ -127,7 +127,7 @@ export const updateSubmission = adminAction("owners.manage", async (user, fd) =>
       `Votre véhicule ${s.brand} ${s.model} — ${submissionStatusLabel(status)}`,
       emailLayout(`Suivi de votre proposition ${s.reference}`, [
         `Bonjour ${owner.fullName},`,
-        `Votre proposition de partenariat pour le véhicule ${s.brand} ${s.model} est désormais : <strong>${submissionStatusLabel(status)}</strong>.`,
+        `Votre proposition de partenariat pour le véhicule ${s.brand} ${s.model} est désormais : ${submissionStatusLabel(status)}.`,
         ...(status === "inspection" && inspectionDate ? [`Inspection prévue le ${inspectionDate}. Nous vous confirmerons le lieu et l'heure.`] : []),
         ...(status === "proposition" ? ["Notre proposition est disponible dans votre espace propriétaire."] : []),
         ...(note ? [note] : []),

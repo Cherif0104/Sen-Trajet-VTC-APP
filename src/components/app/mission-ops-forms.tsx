@@ -4,22 +4,36 @@ import { useState } from "react";
 import { FileInput } from "@/components/file-input";
 import { ActionForm, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { addMissionExpense, addMissionRevenue, closeMission } from "@/server/actions/missions";
+import { fcfa } from "@/lib/format";
 import { EXPENSE_CATEGORIES, MISSION_EXPENSE_CATEGORIES, PAYMENT_METHODS, REVENUE_KINDS } from "@/lib/domain";
 
 const EXPENSE_OPTIONS = EXPENSE_CATEGORIES.filter((c) => (MISSION_EXPENSE_CATEGORIES as readonly string[]).includes(c.value));
 
 export function RevenueForm({ missionId, defaultKind = "places" }: { missionId: string; defaultKind?: string }) {
   const [method, setMethod] = useState("especes");
+  const [total, setTotal] = useState(0);
+  const readTotal = (e: React.FormEvent<HTMLDivElement>) => {
+    const form = (e.target as HTMLInputElement).form;
+    if (!form) return;
+    const fd = new FormData(form);
+    setTotal((Number(fd.get("quantity")) || 0) * (Number(fd.get("unitPrice")) || 0));
+  };
   return (
     <ActionForm action={addMissionRevenue} className="space-y-3" resetOnSuccess>
       <input type="hidden" name="missionId" value={missionId} />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3" onChange={readTotal}>
         <SelectField name="kind" label="Recette" options={REVENUE_KINDS} defaultValue={defaultKind} className="col-span-2" />
         <TextField name="quantity" type="number" inputMode="numeric" min={1} label="Nombre" defaultValue={1} required />
         <TextField name="unitPrice" type="number" inputMode="numeric" min={1} label="Prix unitaire (FCFA)" required />
         <SelectField name="method" label="Encaissé par" options={PAYMENT_METHODS} defaultValue="especes" onChange={(e) => setMethod(e.currentTarget.value)} />
         {method !== "especes" ? <TextField name="paymentReference" label="Référence" required /> : <TextField name="collectedBy" label="Encaissé par (nom)" placeholder="Vous par défaut" />}
       </div>
+      {total > 0 && (
+        <p className="rounded-lg bg-mist px-3 py-2 text-sm">
+          Total enregistré : <strong>{fcfa(total)}</strong>
+          <span className="block text-xs text-muted-foreground">Pour un forfait, laissez « Nombre » à 1 et saisissez le montant total.</span>
+        </p>
+      )}
       <TextField name="label" label="Précision (facultatif)" placeholder="Ex. 12 places Dakar → Saint-Louis" />
       <SubmitButton className="w-full">Ajouter la recette</SubmitButton>
     </ActionForm>

@@ -1,10 +1,14 @@
 import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { DataTable, EmptyState, FilterBar, FilterSelect, PageHeader, Pagination, StatCard, StatusBadge } from "@/components/app/ui";
+import Link from "next/link";
+import { Badge, Card, DataTable, EmptyState, FilterBar, FilterSelect, PageHeader, Pagination, StatCard, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { PAGE_SIZE, pageOf, qOf } from "@/server/queries/admin";
-import { INVOICE_STATUSES } from "@/lib/domain";
+import { billableMissions } from "@/server/billing";
+import { getSettings } from "@/server/settings";
+import { InvoiceMissionForm } from "@/components/app/billing-forms";
+import { INVOICE_STATUSES, missionKindLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 
 export const metadata = { title: "Facturation" };
@@ -14,6 +18,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/admin/f
   const sp = await searchParams;
   const q = qOf(sp);
   const status = qOf(sp, "status");
+  const toBill = qOf(sp, "facturer");
   const page = pageOf(sp);
   const db = await getDb();
   const conds: SQL[] = [];
@@ -21,7 +26,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/admin/f
   if (q) conds.push(or(ilike(schema.invoices.number, `%${q}%`), ilike(schema.customers.fullName, `%${q}%`), ilike(schema.customers.companyName, `%${q}%`))!);
   const where = conds.length ? and(...conds) : undefined;
   const today = new Date().toISOString().slice(0, 10);
-  const [rows, count, sums] = await Promise.all([
+  const [rows, count, sums, billable, settings] = await Promise.all([
     db
       .select({ i: schema.invoices, name: schema.customers.fullName, company: schema.customers.companyName })
       .from(schema.invoices)
@@ -38,6 +43,8 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/admin/f
       })
       .from(schema.invoices)
       .where(inArray(schema.invoices.status, ["emise", "partielle"])),
+    billableMissions(),
+    getSettings(),
   ]);
   const total = count[0]?.n ?? 0;
   return (
@@ -47,6 +54,48 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/admin/f
         <StatCard label="Reste à encaisser" value={fcfa(sums[0]?.due ?? 0)} />
         <StatCard label="Dont échu" value={fcfa(sums[0]?.late ?? 0)} />
       </div>
+      <Card
+        title={`Prestations à facturer${billable.length ? ` (${billable.length})` : ""}`}
+        className="mb-6"
+      >
+        {billable.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Toutes les prestations terminées sont facturées. Une location, une mise à disposition ou une course clôturée apparaîtra ici.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {billable.map(({ m, customer, company, customerEmail, vehicle, collected }) => (
+              <li key={m.id} className="py-3 first:pt-0 last:pb-0">
+                <details className="group" open={m.id === toBill}>
+                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-mono text-xs text-muted-foreground">{m.reference}</span>
+                    <span className="font-medium">{company ?? customer ?? "Client à renseigner"}</span>
+                    <Badge>{missionKindLabel(m.kind)}</Badge>
+                    <span className="text-sm text-muted-foreground">
+                      {[vehicle, [m.pickup, m.destination].filter(Boolean).join(" → "), m.startAt ? fdate(m.startAt) : null].filter(Boolean).join(" · ")}
+                    </span>
+                    <span className="ml-auto text-sm">
+                      {collected > 0 ? <>Encaissé {fcfa(collected)}</> : m.expectedRevenue ? <>Prévu {fcfa(m.expectedRevenue)}</> : null}
+                    </span>
+                    <span className="rounded-md bg-gold px-2.5 py-1 text-xs font-semibold text-graphite group-open:hidden">Facturer</span>
+                  </summary>
+                  <div className="mt-3 max-w-xl rounded-xl border border-border bg-white p-4">
+                    {m.customerId ? (
+                      <InvoiceMissionForm missionId={m.id} suggested={m.expectedRevenue} collected={collected} taxRate={settings.finance.taxRate} hasEmail={!!customerEmail} />
+                    ) : (
+                      <p className="text-sm">
+                        Aucun client n&apos;est associé à cette mission.{" "}
+                        <Link href={`/admin/missions/${m.id}`} className="font-medium underline">
+                          Ouvrir la mission
+                        </Link>{" "}
+                        pour choisir le client, puis revenez ici.
+                      </p>
+                    )}
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
       <FilterBar action="/admin/factures" q={q} placeholder="Numéro, client…">
         <FilterSelect name="status" value={status} options={INVOICE_STATUSES} placeholder="Tous les statuts" />
       </FilterBar>

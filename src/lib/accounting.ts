@@ -14,7 +14,7 @@ export type Entry = {
 
 export type Sources = {
   openings: { id: string; accountCode: string; label: string; debit: number; credit: number; entryDate: string }[];
-  invoices: { id: string; number: string; status: string; subtotal: number; taxAmount: number; total: number; issuedAt: string | null }[];
+  invoices: { id: string; number: string; status: string; subtotal: number; taxAmount: number; total: number; issuedAt: string | null; missionId?: string | null }[];
   payments: { id: string; direction: string; invoiceId: string | null; invoiceNumber: string | null; ownerName: string | null; amount: number; method: string; paidAt: string }[];
   expenses: { id: string; category: string; label: string; amountHt: number; taxAmount: number; amountTtc: number; spentAt: string; paymentMethod: string | null; status: string; missionId: string | null }[];
   payables: { id: string; kind: string; label: string; amount: number; dueDate: string; status: string; paidAt: string | null; method: string | null; expenseId: string | null; supplierName: string | null }[];
@@ -31,10 +31,16 @@ export function buildEntries(src: Sources): Entry[] {
   for (const o of src.openings) {
     out.push({ key: `an:${o.id}`, journal: "AN", date: o.entryDate, label: o.label, lines: [line(o.accountCode, o.debit, o.credit)] });
   }
+  const collectedByMission = new Map<string, number>();
+  for (const r of src.revenues) collectedByMission.set(r.missionId, (collectedByMission.get(r.missionId) ?? 0) + r.amount);
   for (const i of src.invoices) {
     if (!i.issuedAt || !["emise", "partielle", "payee"].includes(i.status)) continue;
     const lines = [line("411", i.total), credit("706", i.subtotal)];
     if (i.taxAmount) lines.push(credit("4431", i.taxAmount));
+    // Les recettes de la prestation, déjà passées en 706 à l'encaissement, sont imputées sur la
+    // facture sans réécrire les écritures passées (y compris celles d'un mois clôturé).
+    const collected = i.missionId ? Math.min(collectedByMission.get(i.missionId) ?? 0, i.total) : 0;
+    if (collected > 0) lines.push(line("706", collected), credit("411", collected));
     out.push({ key: `inv:${i.id}`, journal: "VE", date: i.issuedAt, label: `Facture ${i.number}`, lines, href: `/admin/factures/${i.id}` });
   }
   for (const p of src.payments) {

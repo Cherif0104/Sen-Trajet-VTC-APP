@@ -1,10 +1,11 @@
 import "server-only";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { eq, lte } from "drizzle-orm";
 import { getDb, schema, type DB } from "./db";
 import { UserError } from "./admin/util";
 import { balanceSheet, buildEntries, cashFlow, incomeStatement, isBalanced, sortEntries, trialBalance, type Entry, type Sources } from "@/lib/accounting";
 import { accountLabel } from "@/lib/syscohada";
 import { fcfa } from "@/lib/format";
+import { payablesSituation } from "@/lib/schedule";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 type Conn = DB | Tx;
@@ -79,9 +80,9 @@ export async function accountingOverview(from: string, to: string) {
   const [pending, upcoming, closures] = await Promise.all([
     db.select({ amount: schema.expenses.amountTtc }).from(schema.expenses).where(eq(schema.expenses.status, "a_valider")),
     db
-      .select({ amount: schema.payables.amount, kind: schema.payables.kind })
+      .select({ amount: schema.payables.amount, kind: schema.payables.kind, label: schema.payables.label, dueDate: schema.payables.dueDate, status: schema.payables.status, notes: schema.payables.notes })
       .from(schema.payables)
-      .where(and(eq(schema.payables.status, "a_payer"), gte(schema.payables.dueDate, today), lte(schema.payables.dueDate, in30))),
+      .where(lte(schema.payables.dueDate, in30)),
     db.select({ period: schema.accountingClosures.period }).from(schema.accountingClosures),
   ]);
 
@@ -124,14 +125,16 @@ export async function accountingOverview(from: string, to: string) {
         : "Aucune sortie de trésorerie sur la période.",
     });
   }
-  const upcomingTotal = upcoming.reduce((s, p) => s + p.amount, 0);
-  if (upcomingTotal) {
+  const st = payablesSituation(upcoming, today);
+  const toCover = st.overdue + st.soon;
+  if (toCover) {
     insights.push({
-      tone: upcomingTotal > sheet.cash ? "danger" : "info",
-      title: `${fcfa(upcomingTotal)} d'échéances fournisseurs sous 30 jours`,
-      text: upcomingTotal > sheet.cash ? "Prévision : la trésorerie actuelle ne suffit pas à couvrir ces échéances." : "Prévision : la trésorerie actuelle couvre ces échéances.",
+      tone: st.overdue || toCover > sheet.cash ? "danger" : "info",
+      title: `${fcfa(toCover)} d'échéances fournisseurs à régler`,
+      text: `${st.overdue ? `${fcfa(st.overdue)} en retard (${st.overdueCount} ligne${st.overdueCount > 1 ? "s" : ""}) et ` : ""}${fcfa(st.soon)} sous 30 jours, d'après les échéanciers des contrats. ${toCover > sheet.cash ? "La trésorerie actuelle ne suffit pas à les couvrir." : "La trésorerie actuelle les couvre."}`,
     });
   }
+  if (st.cancelledCount) insights.push({ tone: "warning", title: `${st.cancelledCount} échéance${st.cancelledCount > 1 ? "s" : ""} de contrat annulée${st.cancelledCount > 1 ? "s" : ""}`, text: `${fcfa(st.cancelled)} sortis des comptes. Si ces montants ont été versés (loyer, caution), rétablissez-les depuis la fiche du contrat et marquez-les réglés pour que le bilan soit juste.` });
   const bal = trialBalance(all.filter((e) => e.date <= to));
   const soldeOf = (code: string) => bal.find((r) => r.account === code)?.solde ?? 0;
   if (soldeOf("411") > 0) insights.push({ tone: "warning", title: `${fcfa(soldeOf("411"))} à encaisser auprès des clients`, text: "Factures émises non encore réglées (compte 411). Relancez depuis la page Factures." });

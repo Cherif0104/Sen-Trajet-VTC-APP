@@ -37,7 +37,7 @@ export const changeRequestStatus = adminAction("requests.manage", async (user, f
       `Votre demande ${r.reference} — ${requestStatusLabel(status)}`,
       emailLayout(`Mise à jour de votre demande ${r.reference}`, [
         `Bonjour ${r.contactName},`,
-        `Le statut de votre demande est désormais : <strong>${requestStatusLabel(status)}</strong>.`,
+        `Le statut de votre demande est désormais : ${requestStatusLabel(status)}.`,
         ...(note ? [note] : []),
       ], r.userId ? { label: "Suivre ma demande", url: `${SITE_URL}/espace/demandes/${r.id}` } : undefined),
     );
@@ -177,7 +177,7 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
     `Votre devis ${q.number} — SENTRAJET PREMIUM`,
     emailLayout(`Votre devis ${q.number}`, [
       `Bonjour ${c?.fullName ?? r?.contactName ?? ""},`,
-      `Nous avons le plaisir de vous adresser notre proposition pour un montant de <strong>${fcfa(q.total)} TTC</strong>${q.validUntil ? `, valable jusqu'au ${q.validUntil}` : ""}.`,
+      `Nous avons le plaisir de vous adresser notre proposition pour un montant de ${fcfa(q.total)} TTC${q.validUntil ? `, valable jusqu'au ${q.validUntil}` : ""}.`,
       hasAccount
         ? "Vous pouvez le consulter, le télécharger en PDF et l'accepter depuis votre espace client."
         : "Répondez à ce message ou contactez-nous par téléphone pour le valider.",

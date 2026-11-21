@@ -124,3 +124,25 @@ describe("corrections", () => {
     for (const role of Object.keys(ROLE_PERMISSIONS).filter((r) => r !== "super_admin")) expect(can(role, "data.correct"), role).toBe(false);
   });
 });
+
+describe("situation réelle d'un échéancier", () => {
+  it("sépare réglé, en retard, à venir et annulé", async () => {
+    const { payablesSituation } = await import("@/lib/schedule");
+    const st = payablesSituation(
+      [
+        { kind: "caution", label: "Caution 1/5", amount: 200_000, dueDate: "2026-11-01", status: "annule" },
+        { kind: "loyer", label: "Loyer novembre", amount: 1_100_000, dueDate: "2026-11-05", status: "paye", notes: "Sans pièce : payé avant la mise en service" },
+        { kind: "loyer", label: "Loyer décembre", amount: 1_100_000, dueDate: "2026-12-05", status: "a_payer" },
+        { kind: "loyer", label: "Loyer octobre", amount: 1_100_000, dueDate: "2026-10-05", status: "a_payer" },
+      ],
+      "2026-11-19",
+    );
+    expect(st.paid).toBe(1_100_000);
+    expect(st.unprovenCount).toBe(1);
+    expect(st.overdue).toBe(1_100_000);
+    expect(st.soon).toBe(1_100_000);
+    expect(st.cancelled).toBe(200_000);
+    expect(st.planned).toBe(3_300_000);
+    expect(st.next?.label).toBe("Loyer décembre");
+  });
+});

@@ -186,6 +186,8 @@ export function SelectField({
     <FormField label={label} name={name} htmlFor={fid} error={error} hint={hint} required={required} className={className}>
       <div className="relative">
         <select
+          // Remonté après une erreur : la réinitialisation du formulaire par React ne restaure pas un select non contrôlé.
+          key={props.value !== undefined ? undefined : String(state?.values?.[name] ?? "")}
           id={fid}
           name={name}
           required={required}

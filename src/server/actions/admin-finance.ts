@@ -1,5 +1,6 @@
 "use server";
 
+import { deliverInvoice, newShareToken, syncInvoice } from "@/server/billing";
 import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -178,24 +179,17 @@ export const issueInvoice = buttonAction("invoices.manage", async (user, fd) => 
   const [inv] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id));
   if (!inv || inv.status !== "brouillon") throw new UserError("Seul un brouillon peut être émis.");
   if (inv.total <= 0) throw new UserError("Le montant de la facture doit être supérieur à zéro.");
-  const [c] = inv.customerId ? await db.select().from(schema.customers).where(eq(schema.customers.id, inv.customerId)) : [];
   const issuedAt = todayIso();
   const dueAt = inv.dueAt ?? new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10);
-  await db.update(schema.invoices).set({ status: "emise", issuedAt, dueAt, updatedAt: new Date() }).where(eq(schema.invoices.id, id));
-  await notifyUser(db, c?.userId, `Nouvelle facture ${inv.number}`, `${fcfa(inv.total)} TTC, échéance ${dueAt}`, "/espace/factures");
-  if (c?.email && fd.get("send") !== "0")
-    await queueEmail(
-      c.email,
-      `Facture ${inv.number} — SENTRAJET PREMIUM`,
-      emailLayout(`Votre facture ${inv.number}`, [
-        `Bonjour ${c.fullName},`,
-        `Veuillez trouver notre facture d'un montant de <strong>${fcfa(inv.total)} TTC</strong>, à régler avant le ${dueAt}.`,
-        c.userId ? "Elle est téléchargeable en PDF depuis votre espace client." : "Contactez-nous pour en recevoir une copie PDF ou pour toute question.",
-      ], c.userId ? { label: "Voir ma facture", url: `${SITE_URL}/espace/factures` } : undefined),
-    );
+  await assertPeriodOpen(db, issuedAt);
+  await db.transaction(async (tx) => {
+    await tx.update(schema.invoices).set({ status: "emise", issuedAt, dueAt, shareToken: inv.shareToken ?? newShareToken(), updatedAt: new Date() }).where(eq(schema.invoices.id, id));
+    await syncInvoice(tx, id);
+  });
+  const sent = await deliverInvoice(id, { email: fd.get("send") !== "0" });
   await audit(user.id, "invoice.issue", "invoice", id);
   revalidatePath(`/admin/factures/${id}`);
-  return { ok: true, message: "Facture émise." };
+  return { ok: true, message: sent.emailed ? "Facture émise et envoyée au client." : "Facture émise. Le client n'a pas d'e-mail : partagez le lien depuis la fiche." };
 });
 
 export const cancelInvoice = buttonAction("invoices.manage", async (user, fd) => {

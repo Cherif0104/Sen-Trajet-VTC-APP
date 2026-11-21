@@ -550,6 +550,11 @@ export const invoices = pgTable("invoices", {
   issuedAt: date("issued_at"),
   dueAt: date("due_at"),
   notes: text("notes"),
+  /** Prestation (mission) facturée : une seule facture active par mission. */
+  missionId: uuid("mission_id").references((): AnyPgColumn => missions.id, { onDelete: "set null" }),
+  /** Jeton aléatoire du lien de téléchargement envoyé au client. */
+  shareToken: text("share_token").unique(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -603,6 +608,8 @@ export const payables = pgTable(
     paidAt: date("paid_at"),
     method: text("method"),
     expenseId: uuid("expense_id"),
+    /** Motif d'un règlement sans pièce, d'une annulation ou d'un rétablissement. */
+    notes: text("notes"),
     createdAt: createdAt(),
   },
   (t) => [index("payables_due_idx").on(t.status, t.dueDate)],

@@ -264,7 +264,7 @@ export const createUser = adminAction("users.manage", async (user, fd) => {
       emailLayout("Votre compte a été créé", [
         `Bonjour ${fullName},`,
         "Un compte vient d'être créé pour vous sur la plateforme SENTRAJET PREMIUM.",
-        `Identifiant : <strong>${email}</strong>. Votre mot de passe provisoire vous est communiqué séparément ; modifiez-le dès votre première connexion.`,
+        `Identifiant : ${email}. Votre mot de passe provisoire vous est communiqué séparément ; modifiez-le dès votre première connexion.`,
       ], { label: "Se connecter", url: `${SITE_URL}/connexion` }),
     );
   await audit(user.id, "user.create", "user", created.id, { role });

@@ -120,7 +120,13 @@ export const markPayablePaid = adminAction("suppliers.manage", async (user, fd) 
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
   if (paidAt > todayIso()) throw new UserError("La date de paiement ne peut pas être dans le futur.", { cause: "paidAt" });
   await assertPeriodOpen(db, paidAt);
-  const proof = readProof(fd, method);
+  // Paiement réel déjà fait sans pièce (avant la mise en service de l'outil, reçu perdu…) :
+  // il est enregistré avec son motif et signalé « sans justificatif » à régulariser.
+  const noProof = bool(fd, "noProof");
+  const justification = str(fd, "justification");
+  if (noProof && (!justification || justification.length < 5)) throw new UserError("Expliquez pourquoi il n'y a pas de pièce (ex. payé en main propre avant la mise en service).", { cause: "justification" });
+  const proof = readProof(fd, method, { required: !noProof });
+  const unproven = noProof && !proof.file && !proof.reference && !proof.proofUrl;
   const [s] = await db.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, p.supplierId));
   const [c] = p.contractId ? await db.select({ vehicleId: schema.contracts.vehicleId }).from(schema.contracts).where(eq(schema.contracts.id, p.contractId)) : [];
   await db.transaction(async (tx) => {
@@ -142,10 +148,10 @@ export const markPayablePaid = adminAction("suppliers.manage", async (user, fd) 
           paymentMethod: method,
           paymentReference: proof.reference,
           proofUrl: proof.proofUrl,
-          status: "validee",
+          status: unproven ? "sans_justificatif" : "validee",
           approvedBy: user.id,
           approvedAt: new Date(),
-          notes: "Échéance d'un contrat fournisseur signé.",
+          notes: unproven ? `Échéance du contrat réglée sans pièce : ${justification}` : "Échéance d'un contrat fournisseur signé.",
           createdBy: user.id,
         })
         .returning({ id: schema.expenses.id });
@@ -155,12 +161,13 @@ export const markPayablePaid = adminAction("suppliers.manage", async (user, fd) 
       const fileId = await storeFile(tx, proof.file, { entityType: "supplier", entityId: p.supplierId, uploadedBy: user.id });
       await tx.insert(schema.documents).values({ fileId, entityType: "supplier", entityId: p.supplierId, docType: "facture", label: `Preuve de paiement — ${p.label}`, status: "valide", uploadedBy: user.id });
     }
-    await tx.update(schema.payables).set({ status: "paye", paidAt, method, expenseId }).where(eq(schema.payables.id, id));
+    await tx.update(schema.payables).set({ status: "paye", paidAt, method, expenseId, notes: unproven ? `Sans pièce : ${justification}` : null }).where(eq(schema.payables.id, id));
   });
-  await audit(user.id, "payable.paid", "supplier", p.supplierId, { payable: id, amount: p.amount });
+  await audit(user.id, "payable.paid", "supplier", p.supplierId, { payable: id, amount: p.amount, unproven, justification });
   refresh(p.supplierId, p.contractId);
   revalidatePath("/admin/finances");
-  return { ok: true, message: p.kind === "caution" ? "Versement de caution enregistré." : "Paiement enregistré et ajouté aux dépenses." };
+  const msg = p.kind === "caution" ? "Versement de caution enregistré." : "Paiement enregistré et ajouté aux dépenses.";
+  return { ok: true, message: unproven ? `${msg} Signalé sans justificatif : ajoutez la pièce dès que possible.` : msg };
 });
 
 export const cancelPayable = buttonAction("suppliers.manage", async (user, fd) => {
@@ -168,10 +175,25 @@ export const cancelPayable = buttonAction("suppliers.manage", async (user, fd) =
   const id = String(fd.get("id"));
   const [p] = await db.select().from(schema.payables).where(and(eq(schema.payables.id, id), eq(schema.payables.status, "a_payer")));
   if (!p) return { ok: false, message: "Seule une échéance à payer peut être annulée." };
-  await db.update(schema.payables).set({ status: "annule" }).where(eq(schema.payables.id, id));
-  await audit(user.id, "payable.cancel", "supplier", p.supplierId, { payable: id });
+  const reason = str(fd, "reason");
+  await assertPeriodOpen(db, p.dueDate);
+  await db.update(schema.payables).set({ status: "annule", notes: reason ? `Annulée : ${reason}` : "Annulée" }).where(eq(schema.payables.id, id));
+  await audit(user.id, "payable.cancel", "supplier", p.supplierId, { payable: id, reason });
   refresh(p.supplierId, p.contractId);
-  return { ok: true, message: "Échéance annulée." };
+  return { ok: true, message: "Échéance annulée : elle ne compte plus dans les montants dus." };
+});
+
+/** Une échéance annulée par erreur redevient due (puis peut être réglée, avec ou sans pièce). */
+export const restorePayable = buttonAction("suppliers.manage", async (user, fd) => {
+  const db = await getDb();
+  const id = String(fd.get("id"));
+  const [p] = await db.select().from(schema.payables).where(and(eq(schema.payables.id, id), eq(schema.payables.status, "annule")));
+  if (!p) return { ok: false, message: "Seule une échéance annulée peut être rétablie." };
+  await assertPeriodOpen(db, p.dueDate);
+  await db.update(schema.payables).set({ status: "a_payer", notes: null }).where(eq(schema.payables.id, id));
+  await audit(user.id, "payable.restore", "supplier", p.supplierId, { payable: id });
+  refresh(p.supplierId, p.contractId);
+  return { ok: true, message: "Échéance rétablie : elle est de nouveau à payer." };
 });
 
 export const deleteSupplier = buttonAction("suppliers.manage", async (user, fd) => {

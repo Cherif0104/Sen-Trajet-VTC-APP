@@ -5,6 +5,7 @@ import { Card, EmptyState, PageHeader, StatCard, StatusBadge } from "@/component
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { dashboardData } from "@/server/queries/admin";
+import { billableMissions } from "@/server/billing";
 import { docTypeLabel, maintenanceTypeLabel, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 import { can } from "@/lib/permissions";
@@ -13,8 +14,8 @@ export const metadata = { title: "Tableau de bord" };
 
 export default async function AdminDashboard() {
   const user = await requirePermission("dashboard.view");
-  const d = await dashboardData();
   const show = (p: Parameters<typeof can>[1]) => can(user.role, p);
+  const [d, billable] = await Promise.all([dashboardData(), show("invoices.manage") ? billableMissions() : Promise.resolve([])]);
 
   return (
     <>
@@ -44,6 +45,15 @@ export default async function AdminDashboard() {
         {show("finance.manage") && <StatCard label="Encaissé ce mois-ci" value={fcfa(d.kpi.monthIn)} href="/admin/finances" icon={<Wallet className="size-4 text-gold" />} />}
         {show("invoices.manage") && (
           <StatCard label="Reste à encaisser" value={fcfa(d.kpi.unpaidAmount)} hint={`${d.kpi.unpaidCount} facture(s) ouverte(s)`} href="/admin/factures?status=emise" icon={<Receipt className="size-4 text-gold" />} />
+        )}
+        {show("invoices.manage") && (
+          <StatCard
+            label="Prestations à facturer"
+            value={billable.length}
+            hint={billable.length ? "Terminées, sans facture : facturez-les en un clic" : "Tout est facturé"}
+            href="/admin/factures"
+            icon={<Receipt className="size-4 text-gold" />}
+          />
         )}
         {show("owners.manage") && <StatCard label="Soumissions propriétaires à traiter" value={d.kpi.pendingSubs} href="/admin/proprietaires/soumissions" icon={<CarFront className="size-4 text-gold" />} />}
         {show("messages.manage") && <StatCard label="Messages non lus" value={d.kpi.unreadMsgs} href="/admin/messages" icon={<Inbox className="size-4 text-gold" />} />}

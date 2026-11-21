@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray, sum } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema, type DB } from "@/server/db";
 import { audit, nextReference } from "@/server/core";
+import { invoiceOfMission, syncInvoice, syncMissionInvoices } from "@/server/billing";
 import { assertPeriodOpen } from "@/server/accounting";
 import { UserError, adminAction, buttonAction, dateOrNull, int, oneOf, req, str } from "@/server/admin/util";
 import { EXPENSE_CATEGORIES, EXPENSE_STATUSES, PAYMENT_METHODS } from "@/lib/domain";
@@ -27,15 +28,6 @@ async function dropAttachments(conn: Conn, entityType: string, ids: string[]) {
 }
 
 /** Recalcule le montant payé et le statut d'une facture après correction d'un paiement. */
-async function syncInvoice(conn: Conn, invoiceId: string) {
-  const [inv] = await conn.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
-  if (!inv || inv.status === "brouillon" || inv.status === "annulee") return;
-  const [{ paid }] = await conn.select({ paid: sum(schema.payments.amount) }).from(schema.payments).where(and(eq(schema.payments.invoiceId, invoiceId), eq(schema.payments.direction, "encaissement")));
-  const amountPaid = Number(paid ?? 0);
-  const status = amountPaid <= 0 ? "emise" : amountPaid < inv.total ? "partielle" : "payee";
-  await conn.update(schema.invoices).set({ amountPaid, status, updatedAt: new Date() }).where(eq(schema.invoices.id, invoiceId));
-}
-
 async function deleteExpenses(tx: Tx, ids: string[]) {
   if (!ids.length) return;
   const rows = await tx.select().from(schema.expenses).where(inArray(schema.expenses.id, ids));
@@ -53,6 +45,7 @@ async function deleteRevenues(tx: Tx, where: ReturnType<typeof eq>) {
   const rows = await tx.select().from(schema.missionRevenues).where(where);
   for (const r of rows) await assertPeriodOpen(tx, day(r.receivedAt));
   if (rows.length) await tx.delete(schema.missionRevenues).where(inArray(schema.missionRevenues.id, rows.map((r) => r.id)));
+  for (const m of new Set(rows.map((r) => r.missionId))) await syncMissionInvoices(tx, m);
   return rows;
 }
 
@@ -164,6 +157,7 @@ export const updateRevenue = adminAction("data.correct", async (user, fd) => {
     ...(date && date !== day(r.receivedAt) ? { receivedAt: new Date(`${date}T12:00:00Z`) } : {}),
   };
   await db.update(schema.missionRevenues).set(values).where(eq(schema.missionRevenues.id, id));
+  await syncMissionInvoices(db, r.missionId);
   await audit(user.id, "correction.update", "revenue", id, { before: r, after: values });
   refreshAll();
   revalidatePath(`/admin/missions/${r.missionId}`);
@@ -240,6 +234,8 @@ export const reopenMission = buttonAction("data.correct", async (user, fd) => {
   const db = await getDb();
   const [m] = await db.select().from(schema.missions).where(eq(schema.missions.id, id));
   if (!m) throw new UserError("Mission introuvable.");
+  const inv = await invoiceOfMission(db, m);
+  if (inv) throw new UserError(`Cette prestation est facturée (${inv.number}) : annulez ou repassez la facture en brouillon avant de rouvrir la mission.`);
   await db.update(schema.missions).set({ status: "en_cours", closedAt: null, closedBy: null, updatedAt: new Date() }).where(eq(schema.missions.id, id));
   await audit(user.id, "correction.mission_reopen", "mission", id, { before: { status: m.status, closedAt: m.closedAt } });
   refreshAll();
