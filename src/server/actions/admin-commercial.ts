@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { parseLines } from "@/lib/line-items";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "../db";
@@ -82,20 +83,8 @@ export const attachRequestToCustomer = adminAction("requests.manage", async (use
 /* ───────── Devis ───────── */
 
 function parseItems(fd: FormData): LineItem[] {
-  const labels = fd.getAll("item_label").map(String);
-  const qty = fd.getAll("item_qty").map(String);
-  const prices = fd.getAll("item_price").map(String);
-  const items: LineItem[] = [];
-  labels.forEach((label, i) => {
-    const l = label.trim();
-    if (!l) return;
-    const quantity = Number(String(qty[i] ?? "1").replace(",", "."));
-    const unitPrice = Math.round(Number(String(prices[i] ?? "0").replace(/\s/g, "")));
-    if (!Number.isFinite(quantity) || quantity <= 0) throw new UserError(`Quantité invalide pour « ${l} ».`, { cause: "items" });
-    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new UserError(`Prix invalide pour « ${l} ».`, { cause: "items" });
-    items.push({ label: l.slice(0, 300), quantity, unitPrice });
-  });
-  if (items.length === 0) throw new UserError("Ajoutez au moins une ligne.", { cause: "items" });
+  const { items, error } = parseLines(fd.getAll("item_label").map(String), fd.getAll("item_qty").map(String), fd.getAll("item_price").map(String));
+  if (error) throw new UserError(error, { cause: "items" });
   return items;
 }
 

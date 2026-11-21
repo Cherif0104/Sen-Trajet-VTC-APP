@@ -5,9 +5,11 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useFormState } from "@/components/forms";
+import { parseAmount } from "@/lib/line-items";
 
 type Item = { key: number; label: string; quantity: string; unitPrice: string };
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(Math.round(n));
+const lineTotal = (i: Item) => (Number(i.quantity.replace(",", ".")) || 0) * (parseAmount(i.unitPrice) || 0);
 
 export function LineItemsEditor({
   initial,
@@ -31,7 +33,7 @@ export function LineItemsEditor({
   const [tax, setTax] = useState(String(initialTax));
   const formState = useFormState();
   error = error ?? formState?.errors?.items ?? formState?.errors?.taxRate;
-  const subtotal = items.reduce((s, i) => s + (Number(i.quantity.replace(",", ".")) || 0) * (Number(i.unitPrice.replace(/\s/g, "")) || 0), 0);
+  const subtotal = items.reduce((s, i) => s + lineTotal(i), 0);
   const taxAmount = Math.round((Math.round(subtotal) * (Number(tax) || 0)) / 100);
   const update = (key: number, patch: Partial<Item>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
 
@@ -50,14 +52,15 @@ export function LineItemsEditor({
             name="item_label"
             value={i.label}
             onChange={(e) => update(i.key, { label: e.target.value })}
-            placeholder="Ex. Toyota Hiace avec chauffeur — 1 journée"
+            placeholder="Désignation (obligatoire), ex. location Hiace 1 jour"
             aria-label="Désignation"
+            aria-invalid={!i.label.trim() && !!i.unitPrice.trim() ? true : undefined}
             className="col-span-2 h-10 bg-white md:col-span-1"
             readOnly={readOnly}
           />
           <Input name="item_qty" value={i.quantity} onChange={(e) => update(i.key, { quantity: e.target.value })} inputMode="decimal" aria-label="Quantité" className="h-10 bg-white" readOnly={readOnly} />
           <Input name="item_price" value={i.unitPrice} onChange={(e) => update(i.key, { unitPrice: e.target.value })} inputMode="numeric" placeholder="FCFA" aria-label="Prix unitaire HT" className="h-10 bg-white" readOnly={readOnly} />
-          <p className="flex h-10 items-center justify-end text-sm font-medium">{fmt((Number(i.quantity.replace(",", ".")) || 0) * (Number(i.unitPrice.replace(/\s/g, "")) || 0))}</p>
+          <p className="flex h-10 items-center justify-end text-sm font-medium">{fmt(lineTotal(i))}</p>
           {!readOnly && (
             <Button type="button" variant="ghost" size="icon" className="h-10" aria-label="Supprimer la ligne" onClick={() => setItems((l) => (l.length > 1 ? l.filter((x) => x.key !== i.key) : l))}>
               <Trash2 className="size-4" />
@@ -65,6 +68,7 @@ export function LineItemsEditor({
           )}
         </div>
       ))}
+      {items.some((i) => !i.label.trim() && i.unitPrice.trim()) && <p className="text-xs font-medium text-amber-700">Indiquez la désignation de chaque ligne qui a un prix.</p>}
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
       {!readOnly && (
         <Button type="button" variant="outline" size="sm" onClick={() => setItems((l) => [...l, { key: Date.now(), label: "", quantity: "1", unitPrice: "" }])}>

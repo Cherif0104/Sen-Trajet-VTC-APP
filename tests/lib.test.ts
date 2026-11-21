@@ -146,3 +146,13 @@ describe("situation réelle d'un échéancier", () => {
     expect(st.next?.label).toBe("Loyer décembre");
   });
 });
+
+describe("lignes de devis et de facture", () => {
+  it("lit les montants saisis avec espaces ou points et signale la désignation manquante", async () => {
+    const { parseLines } = await import("@/lib/line-items");
+    expect(parseLines(["Location", ""], ["1", "1"], ["150.000", ""]).items).toEqual([{ label: "Location", quantity: 1, unitPrice: 150_000 }]);
+    expect(parseLines(["Location"], ["2"], ["150 000"]).items[0].unitPrice).toBe(150_000);
+    expect(parseLines([""], ["1"], ["150000"]).error).toMatch(/Ligne 1 : indiquez la désignation/);
+    expect(parseLines([""], ["1"], [""]).error).toMatch(/au moins une ligne/);
+  });
+});
