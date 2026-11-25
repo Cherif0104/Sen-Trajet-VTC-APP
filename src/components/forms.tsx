@@ -35,16 +35,20 @@ export function ActionForm({
   resetOnSuccess?: boolean;
   toastOnSuccess?: boolean;
 }) {
-  const [state, formAction] = useActionState(action, initialState);
+  // Le message part dès la réponse : le formulaire peut disparaître de la page juste après (clôture, émission…).
+  const [state, formAction] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const res = await action(prev, fd);
+    if (res.ok && toastOnSuccess && res.message) toast.success(res.message, { duration: res.message.length > 90 ? 9000 : 4000 });
+    return res;
+  }, initialState);
   const ref = useRef<HTMLFormElement>(null);
   const router = useRouter();
   useEffect(() => {
     if (state.ok) {
-      if (toastOnSuccess && state.message) toast.success(state.message);
       if (resetOnSuccess) ref.current?.reset();
       if (state.redirectTo) router.push(state.redirectTo);
     }
-  }, [state, resetOnSuccess, toastOnSuccess, router]);
+  }, [state, resetOnSuccess, router]);
   return (
     <FormStateContext value={state}>
       <form ref={ref} action={formAction} className={className} noValidate>

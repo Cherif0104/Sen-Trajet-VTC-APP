@@ -33,6 +33,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
   ]);
   const sim = q.pricing as { vehicle?: string; days?: number; km?: number; marginPct?: number; result?: { totalCost: number; margin: number; marginPct: number; includedKm: number; extraKm: number } } | null;
   const draft = q.status === "brouillon";
+  const expired = !!q.validUntil && q.validUntil < new Date().toISOString().slice(0, 10);
 
   return (
     <>
@@ -52,8 +53,16 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
               <Download className="size-4" /> PDF
             </ButtonLink>
             {draft && (
-              <ConfirmActionButton action={sendQuote} fields={{ id: q.id }} confirm={`Envoyer le devis ${q.number} (${fcfa(q.total)} TTC) au client par e-mail ?`} success="Devis envoyé au client.">
-                Envoyer au client
+              <ConfirmActionButton
+                action={sendQuote}
+                fields={{ id: q.id }}
+                confirm={
+                  customer?.email || request?.email
+                    ? `Envoyer le devis ${q.number} (${fcfa(q.total)} TTC) au client par e-mail ?`
+                    : `Le client n'a pas d'e-mail. Marquer le devis ${q.number} comme envoyé ? Transmettez-lui ensuite le PDF par WhatsApp ou en main propre.`
+                }
+              >
+                {customer?.email || request?.email ? "Envoyer au client" : "Marquer comme envoyé"}
               </ConfirmActionButton>
             )}
             {q.status === "accepte" && can(user.role, "invoices.manage") && !invoice && <ButtonLink href={`/admin/factures/nouvelle?devis=${q.id}`}>Générer la facture</ButtonLink>}
@@ -131,24 +140,30 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
               />
             </Card>
             <Card title="Réponse du client">
-              <p className="mb-3 text-sm text-muted-foreground">Le client peut répondre depuis son espace. Si la réponse arrive par téléphone ou e-mail, enregistrez-la ici.</p>
-              <div className="flex flex-wrap gap-2">
-                {q.status !== "accepte" && (
-                  <ConfirmActionButton action={setQuoteStatus} fields={{ id: q.id, status: "accepte" }} confirm="Marquer ce devis comme accepté par le client ?" success="Devis marqué comme accepté.">
-                    Accepté
-                  </ConfirmActionButton>
-                )}
-                {q.status !== "refuse" && (
-                  <ConfirmActionButton action={setQuoteStatus} fields={{ id: q.id, status: "refuse" }} confirm="Marquer ce devis comme refusé ?" variant="outline" success="Devis marqué comme refusé.">
-                    Refusé
-                  </ConfirmActionButton>
-                )}
-                {q.status === "envoye" && (
-                  <ConfirmActionButton action={setQuoteStatus} fields={{ id: q.id, status: "expire" }} confirm="Marquer ce devis comme expiré ?" variant="outline" success="Devis marqué comme expiré.">
-                    Expiré
-                  </ConfirmActionButton>
-                )}
-              </div>
+              {q.status === "envoye" ? (
+                <>
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    {expired ? "La date de validité est dépassée : le devis ne peut plus être accepté. Dupliquez-le pour envoyer une offre à jour." : "Le client peut répondre depuis son espace. Si la réponse arrive par téléphone ou e-mail, enregistrez-la ici."}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {!expired && (
+                      <ConfirmActionButton action={setQuoteStatus} fields={{ id: q.id, status: "accepte" }} confirm="Marquer ce devis comme accepté par le client ?" success="Devis marqué comme accepté.">
+                        Accepté
+                      </ConfirmActionButton>
+                    )}
+                    <ConfirmActionButton action={setQuoteStatus} fields={{ id: q.id, status: "refuse" }} confirm="Marquer ce devis comme refusé ?" variant="outline" success="Devis marqué comme refusé.">
+                      Refusé
+                    </ConfirmActionButton>
+                    <ConfirmActionButton action={setQuoteStatus} fields={{ id: q.id, status: "expire" }} confirm="Marquer ce devis comme expiré ?" variant="outline" success="Devis marqué comme expiré.">
+                      Expiré
+                    </ConfirmActionButton>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Réponse enregistrée{q.respondedAt ? ` le ${fdatetime(q.respondedAt)}` : ""}. Pour reprendre l&apos;offre, dupliquez le devis en nouveau brouillon.
+                </p>
+              )}
               <div className="mt-4 border-t border-border pt-4">
                 <ConfirmActionButton action={duplicateQuote} fields={{ id: q.id }} confirm="Créer un nouveau brouillon à partir de ce devis ?" variant="ghost">
                   Dupliquer en nouveau brouillon

@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, ne } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { can, type Permission } from "@/lib/permissions";
 import type { Role } from "@/lib/domain";
@@ -29,6 +29,13 @@ export async function createSession(userId: string) {
     path: "/",
     expires: expiresAt,
   });
+}
+
+/** Déconnecte toutes les autres sessions de l'utilisateur (après un changement de mot de passe). */
+export async function revokeOtherSessions(userId: string) {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const db = await getDb();
+  await db.delete(schema.sessions).where(token ? and(eq(schema.sessions.userId, userId), ne(schema.sessions.id, hashToken(token))) : eq(schema.sessions.userId, userId));
 }
 
 export async function destroySession() {

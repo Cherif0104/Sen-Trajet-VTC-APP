@@ -188,3 +188,12 @@ describe("échéancier de facture", () => {
     expect(st.map((x) => x.status)).toEqual(["payee", "en_retard", "a_venir"]);
   });
 });
+
+describe("données structurées", () => {
+  it("empêche de fermer la balise script", async () => {
+    const { jsonLdHtml } = await import("@/lib/json-ld");
+    const out = jsonLdHtml({ a: "</script><script>alert(1)</script>" });
+    expect(out).not.toContain("</script>");
+    expect(JSON.parse(out).a).toBe("</script><script>alert(1)</script>");
+  });
+});

@@ -222,7 +222,7 @@ export const invoiceBackToDraft = buttonAction("data.correct", async (user, fd) 
   const [paid] = await db.select({ id: schema.payments.id }).from(schema.payments).where(eq(schema.payments.invoiceId, id)).limit(1);
   if (paid) throw new UserError("Supprimez d'abord les paiements de cette facture.");
   if (inv.issuedAt) await assertPeriodOpen(db, day(inv.issuedAt));
-  await db.update(schema.invoices).set({ status: "brouillon", issuedAt: null, amountPaid: 0, updatedAt: new Date() }).where(eq(schema.invoices.id, id));
+  await db.update(schema.invoices).set({ status: "brouillon", issuedAt: null, amountPaid: 0, schedule: [], updatedAt: new Date() }).where(eq(schema.invoices.id, id));
   await audit(user.id, "correction.invoice_draft", "invoice", id, { before: inv });
   refreshAll();
   revalidatePath(`/admin/factures/${id}`);

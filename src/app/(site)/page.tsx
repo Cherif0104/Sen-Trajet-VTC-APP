@@ -1,3 +1,4 @@
+import { jsonLdHtml } from "@/lib/json-ld";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, CalendarCheck2, ClipboardList, Handshake, MapPinned, PhoneCall, Quote, Route, ShieldCheck } from "lucide-react";
@@ -42,7 +43,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }} />
 
       <section className="relative isolate flex min-h-[100svh] items-end overflow-hidden bg-ink text-white">
         <HeroCarousel

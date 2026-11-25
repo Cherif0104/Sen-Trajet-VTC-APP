@@ -1,3 +1,4 @@
+import { jsonLdHtml } from "@/lib/json-ld";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CtaBand, PageHero } from "@/components/site/blocks";
@@ -38,7 +39,7 @@ export default async function PostPage({ params }: PageProps<"/actualites/[slug]
   };
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }} />
       <PageHero
         eyebrow={p.kind === "annonce" ? `Annonce · ${p.sponsor}` : postKindLabel(p.kind)}
         title={p.title}

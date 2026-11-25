@@ -1,3 +1,4 @@
+import { jsonLdHtml } from "@/lib/json-ld";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -55,7 +56,7 @@ export default async function DestinationPage({ params }: PageProps<"/destinatio
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }} />
       <PageHero eyebrow={d.region ?? "Destination"} title={d.headline} intro={d.intro} image={HERO[d.kind] ?? HERO.ville}>
         <div className="flex flex-col gap-3 pt-3 sm:flex-row">
           <ButtonLink href={reserveHref} className="h-12 px-6 text-base font-semibold">

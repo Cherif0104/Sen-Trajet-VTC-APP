@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
   dataType: () => "bytea",
@@ -586,7 +587,10 @@ export const invoices = pgTable("invoices", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [
+  uniqueIndex("invoices_active_mission_idx").on(t.missionId).where(sql`${t.status} <> 'annulee' and ${t.missionId} is not null`),
+  uniqueIndex("invoices_active_quote_idx").on(t.quoteId).where(sql`${t.status} <> 'annulee' and ${t.quoteId} is not null`),
+]);
 
 export const payments = pgTable("payments", {
   id: id(),

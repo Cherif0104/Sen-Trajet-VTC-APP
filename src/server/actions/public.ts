@@ -335,30 +335,36 @@ export async function register(_prev: ActionState, fd: FormData): Promise<Action
   redirect(d.profile === "proprietaire" ? "/proprietaire/vehicules/nouveau" : "/espace");
 }
 
-const attempts = new Map<string, { n: number; at: number }>();
+/** Échecs récents pour cet e-mail, lus dans le journal d'audit : la limite tient sur toutes les instances. */
+async function recentLoginFailures(email: string) {
+  const db = await getDb();
+  const since = new Date(Date.now() - 15 * 60_000);
+  const [r] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.auditLogs)
+    .where(and(eq(schema.auditLogs.action, "auth.login_failed"), sql`${schema.auditLogs.details}->>'email' = ${email}`, gt(schema.auditLogs.createdAt, since)));
+  return r?.n ?? 0;
+}
 
 export async function login(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const email = String(fd.get("email") ?? "").trim().toLowerCase();
   const password = String(fd.get("password") ?? "");
   const next = String(fd.get("next") ?? "");
   if (!email || !password) return fail(fd, "Saisissez votre e-mail et votre mot de passe.");
-  const a = attempts.get(email);
-  if (a && a.n >= 8 && Date.now() - a.at < 15 * 60_000) return fail(fd, "Trop de tentatives. Réessayez dans quelques minutes.");
+  if ((await recentLoginFailures(email)) >= 8) return fail(fd, "Trop de tentatives. Réessayez dans 15 minutes.");
 
   const db = await getDb();
   const [u] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
   const valid = u ? await verifyPassword(password, u.passwordHash) : false;
   if (!u || !valid) {
-    attempts.set(email, { n: (a?.n ?? 0) + 1, at: Date.now() });
     await audit(u?.id ?? null, "auth.login_failed", "user", u?.id ?? null, { email });
     return fail(fd, "E-mail ou mot de passe incorrect.");
   }
   if (u.status !== "actif") return fail(fd, "Ce compte est suspendu. Contactez SENTRAJET PREMIUM.");
-  attempts.delete(email);
   await createSession(u.id);
   await audit(u.id, "auth.login", "user", u.id);
   const home = homeFor(u.role);
-  const safeNext = next.startsWith("/") && !next.startsWith("//") && next.startsWith(home) ? next : home;
+  const safeNext = next.startsWith(`${home}/`) || next === home ? (/(\.\.|\\|\/\/|%2e|%2f|%5c)/i.test(next) ? home : next) : home;
   redirect(safeNext);
 }
 

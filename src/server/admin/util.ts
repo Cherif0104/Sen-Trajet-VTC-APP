@@ -67,6 +67,7 @@ export function adminAction(permission: Permission, fn: (user: CurrentUser, fd: 
         return fail(fd, e.message, field ? { [field]: e.message } : undefined);
       }
       if (e && typeof e === "object" && "digest" in e && String((e as { digest: unknown }).digest).startsWith("NEXT_REDIRECT")) throw e;
+      if (isDuplicate(e)) return fail(fd, DUPLICATE_MESSAGE);
       console.error(e);
       return fail(fd, "Une erreur est survenue. Réessayez ou contactez l'administrateur.");
     }
@@ -84,8 +85,19 @@ export function buttonAction(permission: Permission, fn: (user: CurrentUser, fd:
     } catch (e) {
       if (e instanceof UserError) return { ok: false, message: e.message };
       if (e && typeof e === "object" && "digest" in e && String((e as { digest: unknown }).digest).startsWith("NEXT_REDIRECT")) throw e;
+      if (isDuplicate(e)) return { ok: false, message: DUPLICATE_MESSAGE };
       console.error(e);
       return { ok: false, message: "Une erreur est survenue." };
     }
   };
+}
+
+const DUPLICATE_MESSAGE = "Cet enregistrement existe déjà (doublon) : rechargez la page pour voir l'état actuel.";
+
+/** Violation d'unicité Postgres (23505), éventuellement enveloppée par l'ORM. */
+function isDuplicate(e: unknown): boolean {
+  for (let cur = e, i = 0; cur && typeof cur === "object" && i < 4; cur = (cur as { cause?: unknown }).cause, i++) {
+    if ((cur as { code?: unknown }).code === "23505") return true;
+  }
+  return false;
 }

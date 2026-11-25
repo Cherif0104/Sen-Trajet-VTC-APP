@@ -12,6 +12,7 @@ export const metadata = { title: "Mes devis" };
 export default async function MyQuotesPage() {
   const user = await requireRole("client");
   const rows = await myQuotes(user);
+  const today = new Date().toISOString().slice(0, 10);
   return (
     <>
       <PageHeader title="Mes devis" description="Consultez, téléchargez et validez les devis qui vous sont adressés." />
@@ -43,7 +44,7 @@ export default async function MyQuotesPage() {
                 <a href={`/api/pdf/devis/${q.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:border-ink">
                   <Download className="size-4" /> PDF
                 </a>
-                {q.status === "envoye" && <QuoteActions quoteId={q.id} />}
+                {q.status === "envoye" && (q.validUntil && q.validUntil < today ? <span className="self-center text-xs text-muted-foreground">Validité dépassée : contactez-nous pour une offre à jour.</span> : <QuoteActions quoteId={q.id} />)}
               </div>
             ),
           },

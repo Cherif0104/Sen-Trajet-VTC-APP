@@ -6,7 +6,8 @@ import { Check, Copy, Mail, MessageCircle, Plus, Trash2 } from "lucide-react";
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { invoiceMission, markInvoicePaid, saveInvoiceSchedule, sendInvoice } from "@/server/actions/billing";
+import { invoiceMission, markInvoicePaid, rotateShareLink, saveInvoiceSchedule, sendInvoice } from "@/server/actions/billing";
+import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { recordPayment } from "@/server/actions/admin-finance";
 import { PAYMENT_METHODS } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
@@ -119,9 +120,19 @@ export function InvoiceShare({ id, url, phone, number, emailed }: { id: string; 
           rel="noopener noreferrer"
           className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:border-gold"
         >
-          <MessageCircle className="size-4" /> Partager par WhatsApp
+          <MessageCircle className="size-4" /> {wa ? "Partager par WhatsApp" : "WhatsApp (choisir le contact)"}
         </a>
       </div>
+      <ConfirmActionButton
+        action={rotateShareLink}
+        fields={{ id }}
+        confirm="Créer un nouveau lien ? L'ancien lien cessera de fonctionner, y compris pour le client."
+        variant="ghost"
+        size="sm"
+        className="text-muted-foreground"
+      >
+        Désactiver ce lien et en créer un nouveau
+      </ConfirmActionButton>
     </div>
   );
 }

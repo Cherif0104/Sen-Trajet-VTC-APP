@@ -1,3 +1,4 @@
+import { jsonLdHtml } from "@/lib/json-ld";
 import type { Metadata } from "next";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { CtaBand, PageHero } from "@/components/site/blocks";
@@ -18,7 +19,7 @@ export default async function FaqPage() {
   };
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }} />
       <PageHero eyebrow="FAQ" title="Questions fréquentes" intro="Tout ce qu'il faut savoir avant de réserver ou de nous confier votre véhicule." />
       <section className="bg-white py-14 md:py-20">
         <div className="container-page max-w-3xl">

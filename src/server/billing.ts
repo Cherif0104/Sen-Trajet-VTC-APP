@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql, sum } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { getDb, schema, type DB } from "./db";
 import { computeTotals, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
 import { getSettings } from "./settings";
@@ -119,13 +120,25 @@ export async function syncInvoice(conn: Conn, invoiceId: string) {
   await conn.update(schema.invoices).set({ amountPaid, status: statusForPaid(amountPaid, inv.total), updatedAt: new Date() }).where(eq(schema.invoices.id, invoiceId));
 }
 
+/** Pages qui affichent une facture, ses paiements ou leurs effets comptables. */
+export function revalidateInvoice(id?: string) {
+  if (id) revalidatePath(`/admin/factures/${id}`);
+  revalidatePath("/admin/factures");
+  revalidatePath("/admin/comptabilite");
+  revalidatePath("/admin");
+  revalidatePath("/espace", "layout");
+}
+
 export async function syncMissionInvoices(conn: Conn, missionId: string) {
   const rows = await conn.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.missionId, missionId));
   for (const r of rows) await syncInvoice(conn, r.id);
 }
 
-/** Devis accepté qui couvre une mission : celui de sa demande, sinon le dernier devis accepté et non facturé du client pour ce véhicule. */
-export async function acceptedQuoteForMission(conn: Conn, m: { customerId: string | null; requestId: string | null; vehicleId: string | null; notes?: string | null }) {
+/**
+ * Devis accepté qui couvre une mission : celui cité dans ses consignes (« Selon devis … »), sinon celui
+ * de sa demande. Aucun rapprochement approximatif : en cas de doute, la facture se fait à la main.
+ */
+export async function acceptedQuoteForMission(conn: Conn, m: { customerId: string | null; requestId: string | null; notes?: string | null }) {
   if (!m.customerId) return null;
   const notInvoiced = sql`not exists (select 1 from ${schema.invoices} i where i.quote_id = ${schema.quotes.id} and i.status <> 'annulee')`;
   const base = and(eq(schema.quotes.status, "accepte"), notInvoiced);
@@ -138,24 +151,43 @@ export async function acceptedQuoteForMission(conn: Conn, m: { customerId: strin
     const [q] = await conn.select().from(schema.quotes).where(and(base, eq(schema.quotes.requestId, m.requestId))).orderBy(desc(schema.quotes.respondedAt)).limit(1);
     if (q) return q;
   }
-  const rows = await conn.select().from(schema.quotes).where(and(base, eq(schema.quotes.customerId, m.customerId))).orderBy(desc(schema.quotes.respondedAt)).limit(10);
-  return rows.find((q) => !q.requestId && (!q.pricing?.vehicleId || q.pricing.vehicleId === m.vehicleId)) ?? null;
+  return null;
+}
+
+export type AutoInvoiceResult =
+  | { ok: true; id: string; number: string; issued: boolean }
+  | { ok: false; reason: "no_customer" | "already_invoiced" | "period_closed" | "no_price" | "not_finished" };
+
+/** Phrase à ajouter au message de clôture. */
+export function autoInvoiceMessage(r: AutoInvoiceResult) {
+  if (r.ok) return r.issued ? ` Facture ${r.number} émise selon le devis accepté.` : ` Facture ${r.number} préparée en brouillon : vérifiez le montant puis émettez-la.`;
+  switch (r.reason) {
+    case "period_closed":
+      return " Facture non générée : le mois comptable en cours est clôturé. Rouvrez-le ou facturez le mois prochain.";
+    case "no_price":
+      return " Facture non générée : ni devis accepté ni recette prévue. Facturez-la depuis « Prestations à facturer ».";
+    case "no_customer":
+      return " Aucune facture : la mission n'a pas de client.";
+    default:
+      return "";
+  }
 }
 
 /**
  * Facture générée à la clôture d'une mission pour un client : définitive (émise) quand un devis
  * accepté fixe le prix, brouillon à vérifier quand seule une recette prévue est connue.
  */
-export async function autoInvoiceMission(missionId: string, userId: string) {
+export async function autoInvoiceMission(missionId: string, userId: string): Promise<AutoInvoiceResult> {
   const db = await getDb();
   const [m] = await db.select().from(schema.missions).where(eq(schema.missions.id, missionId));
-  if (!m || m.status !== "terminee" || !m.customerId) return null;
-  if (await invoiceOfMission(db, m)) return null;
+  if (!m || m.status !== "terminee") return { ok: false, reason: "not_finished" };
+  if (!m.customerId) return { ok: false, reason: "no_customer" };
+  if (await invoiceOfMission(db, m)) return { ok: false, reason: "already_invoiced" };
   const today = new Date().toISOString().slice(0, 10);
   const [closed] = await db.select({ id: schema.accountingClosures.id }).from(schema.accountingClosures).where(eq(schema.accountingClosures.period, today.slice(0, 7)));
-  if (closed) return null;
+  if (closed) return { ok: false, reason: "period_closed" };
   const quote = await acceptedQuoteForMission(db, m);
-  if (!quote && !m.expectedRevenue) return null;
+  if (!quote && !m.expectedRevenue) return { ok: false, reason: "no_price" };
   const { taxRate: defaultTax } = (await getSettings()).finance;
   const dueAt = new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10);
   const items = quote ? quote.items : [{ label: `Prestation ${m.reference}${[m.pickup, m.destination].filter(Boolean).length ? ` — ${[m.pickup, m.destination].filter(Boolean).join(" → ")}` : ""}`, quantity: 1, unitPrice: m.expectedRevenue! }];
@@ -187,5 +219,5 @@ export async function autoInvoiceMission(missionId: string, userId: string) {
     return row;
   });
   if (issued) await deliverInvoice(inv.id, { email: false });
-  return { ...inv, issued };
+  return { ok: true, ...inv, issued };
 }

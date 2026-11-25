@@ -24,13 +24,19 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
   const db = await getDb();
   const [inv] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id)).limit(1);
   if (!inv) notFound();
-  const [customer, payments, customers, quote, request, mission] = await Promise.all([
+  const [customer, payments, customers, quote, request, mission, collected] = await Promise.all([
     inv.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, inv.customerId)).then((r) => r[0]) : undefined,
     db.select().from(schema.payments).where(eq(schema.payments.invoiceId, id)).orderBy(desc(schema.payments.paidAt)),
     inv.status === "brouillon" ? customerOptions() : Promise.resolve([]),
     inv.quoteId ? db.select({ id: schema.quotes.id, number: schema.quotes.number }).from(schema.quotes).where(eq(schema.quotes.id, inv.quoteId)).then((r) => r[0]) : undefined,
     inv.requestId ? db.select({ id: schema.requests.id, reference: schema.requests.reference }).from(schema.requests).where(eq(schema.requests.id, inv.requestId)).then((r) => r[0]) : undefined,
     inv.missionId ? db.select({ id: schema.missions.id, reference: schema.missions.reference }).from(schema.missions).where(eq(schema.missions.id, inv.missionId)).then((r) => r[0]) : undefined,
+    inv.missionId
+      ? db
+          .select({ id: schema.missionRevenues.id, amount: schema.missionRevenues.amount, method: schema.missionRevenues.paymentMethod, at: schema.missionRevenues.receivedAt, label: schema.missionRevenues.label })
+          .from(schema.missionRevenues)
+          .where(eq(schema.missionRevenues.missionId, inv.missionId))
+      : Promise.resolve([]),
   ]);
   const remaining = inv.total - inv.amountPaid;
   const draft = inv.status === "brouillon";
@@ -147,10 +153,19 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
               </Card>
             )}
             <Card title="Paiements reçus">
-              {payments.length === 0 ? (
+              {payments.length === 0 && collected.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Aucun paiement.</p>
               ) : (
                 <ul className="-my-2 divide-y divide-border text-sm">
+                  {collected.map((r) => (
+                    <li key={r.id} className="flex items-center justify-between py-2.5">
+                      <span>
+                        {fdate(r.at)} · {paymentMethodLabel(r.method)}
+                        <span className="block text-xs text-muted-foreground">Encaissé pendant la prestation {mission?.reference}{r.label ? ` · ${r.label}` : ""}</span>
+                      </span>
+                      <span className="font-medium">{fcfa(r.amount)}</span>
+                    </li>
+                  ))}
                   {payments.map((p) => (
                     <li key={p.id} className="flex items-center justify-between py-2.5">
                       <span>

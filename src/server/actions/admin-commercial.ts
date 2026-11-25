@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { parseLines } from "@/lib/line-items";
-import { autoInvoiceMission } from "@/server/billing";
+import { invoiceOfMission } from "@/server/billing";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "../db";
@@ -146,7 +146,6 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   const [c] = q.customerId ? await db.select().from(schema.customers).where(eq(schema.customers.id, q.customerId)) : [];
   const r = q.requestId ? (await db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)))[0] : undefined;
   const email = c?.email ?? r?.email;
-  if (!email) throw new UserError("Le client n'a pas d'adresse e-mail.");
   await db.transaction(async (tx) => {
     await tx.update(schema.quotes).set({ status: "envoye", sentAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, id));
     if (r && ["nouvelle", "en_attente", "verification", "devis_envoye"].includes(r.status)) {
@@ -162,6 +161,11 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
     await notifyUser(tx, c?.userId ?? r?.userId, `Nouveau devis ${q.number}`, `Montant : ${fcfa(q.total)} TTC`, "/espace/devis");
   });
   const hasAccount = Boolean(c?.userId ?? r?.userId);
+  if (!email) {
+    await audit(user.id, "quote.send", "quote", id, { channel: "hors_email" });
+    revalidatePath(`/admin/devis/${id}`);
+    return { ok: true, message: "Devis marqué comme envoyé. Le client n'a pas d'e-mail : transmettez-lui le PDF par WhatsApp ou en main propre." };
+  }
   await queueEmail(
     email,
     `Votre devis ${q.number} — SENTRAJET PREMIUM`,
@@ -175,6 +179,7 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   );
   await audit(user.id, "quote.send", "quote", id);
   revalidatePath(`/admin/devis/${id}`);
+  return { ok: true, message: "Devis envoyé au client par e-mail." };
 });
 
 export const setQuoteStatus = buttonAction("quotes.manage", async (user, fd) => {
@@ -184,8 +189,12 @@ export const setQuoteStatus = buttonAction("quotes.manage", async (user, fd) => 
   if (!QUOTE_STATUSES.some((s) => s.value === status) || status === "brouillon") throw new UserError("Statut invalide.");
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
   if (!q || q.status === "brouillon") throw new UserError("Envoyez le devis avant de changer son statut.");
+  if (q.status !== "envoye") throw new UserError("La réponse du client est déjà enregistrée. Pour reprendre l'offre, dupliquez le devis en nouveau brouillon.");
+  if (status === "accepte" && q.validUntil && q.validUntil < new Date().toISOString().slice(0, 10))
+    throw new UserError("Ce devis a dépassé sa date de validité : dupliquez-le pour envoyer une offre à jour.");
   await db.transaction(async (tx) => {
-    await tx.update(schema.quotes).set({ status, respondedAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, id));
+    const done = await tx.update(schema.quotes).set({ status, respondedAt: new Date(), updatedAt: new Date() }).where(and(eq(schema.quotes.id, id), eq(schema.quotes.status, "envoye"))).returning({ id: schema.quotes.id });
+    if (!done.length) throw new UserError("Le devis vient de recevoir une réponse : rechargez la page.");
     if (status === "accepte") await markCustomerClient(tx, q.customerId);
     if (status === "accepte" && q.requestId) {
       const [r] = await tx.select().from(schema.requests).where(eq(schema.requests.id, q.requestId));
@@ -243,9 +252,14 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
   const mileageEnd = int(fd, "mileageEnd");
   if (mileageStart !== null && mileageEnd !== null && mileageEnd < mileageStart)
     throw new UserError("Kilométrage d'arrivée inférieur au départ.", { cause: "mileageEnd" });
-  if (id) {
-    const [cur] = await db.select({ closedAt: schema.missions.closedAt }).from(schema.missions).where(eq(schema.missions.id, id));
-    if (cur?.closedAt) throw new UserError("Mission clôturée : elle ne peut plus être modifiée.");
+  const status = oneOf(fd, "status", MISSION_STATUSES, "planifiee");
+  const [cur] = id ? await db.select().from(schema.missions).where(eq(schema.missions.id, id)) : [];
+  if (cur?.closedAt) throw new UserError("Mission clôturée : elle ne peut plus être modifiée.");
+  if (status === "terminee" && cur?.status !== "terminee")
+    throw new UserError("Pour terminer une mission, utilisez « Clôturer la mission » : le kilométrage et le bilan sont figés et la facture est générée.", { cause: "status" });
+  if (cur?.status === "terminee" && status !== "terminee") {
+    const inv = await invoiceOfMission(db, cur);
+    if (inv) throw new UserError(`La facture ${inv.number} couvre cette mission : annulez-la avant de changer le statut.`, { cause: "status" });
   }
   const kind = oneOf(fd, "kind", MISSION_KINDS, "location");
   const contractId = kind === "mise_a_disposition" ? str(fd, "contractId") : null;
@@ -263,7 +277,7 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
     endAt,
     pickup: str(fd, "pickup"),
     destination: str(fd, "destination"),
-    status: oneOf(fd, "status", MISSION_STATUSES, "planifiee"),
+    status,
     mileageStart,
     mileageEnd,
     notes: str(fd, "notes"),
@@ -320,15 +334,7 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
     if (d?.userId) await notifyUser(db, d.userId, id ? "Mission mise à jour" : "Nouvelle mission assignée", data.pickup ?? undefined, "/chauffeur");
   }
   revalidatePath("/admin/missions");
-  const inv = data.status === "terminee" && missionId ? await autoInvoiceMission(missionId, user.id).catch(() => null) : null;
-  if (inv) {
-    await audit(user.id, "invoice.auto", "invoice", inv.id, { missionId, issued: inv.issued });
-    revalidatePath("/admin/factures");
-  }
-  const invMsg = inv ? (inv.issued ? ` Facture ${inv.number} émise selon le devis accepté.` : ` Facture ${inv.number} préparée en brouillon à vérifier.`) : "";
-  const message = (conflictsWarn.length
-    ? `Mission enregistrée. Attention : chevauchement avec ${conflictsWarn.join(", ")}.`
-    : "Mission enregistrée.") + invMsg;
+  const message = conflictsWarn.length ? `Mission enregistrée. Attention : chevauchement avec ${conflictsWarn.join(", ")}.` : "Mission enregistrée.";
   return { ok: true, message, redirectTo: id ? undefined : `/admin/missions/${missionId}` };
 });
 

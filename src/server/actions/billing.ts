@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { audit, computeTotals, nextReference } from "@/server/core";
 import { assertPeriodOpen } from "@/server/accounting";
-import { deliverInvoice, invoiceOfMission, invoicePaid, newShareToken, statusForPaid, syncInvoice } from "@/server/billing";
+import { deliverInvoice, invoiceOfMission, invoicePaid, newShareToken, revalidateInvoice, statusForPaid, syncInvoice } from "@/server/billing";
 import { UserError, adminAction, buttonAction, bool, int, oneOf, req, str } from "@/server/admin/util";
 import { splitSchedule } from "@/lib/installments";
 import { PAYMENT_METHODS, missionKindLabel } from "@/lib/domain";
@@ -113,13 +113,29 @@ export const markInvoicePaid = adminAction("invoices.manage", async (user, fd) =
   const amount = await db.transaction(async (tx) => {
     const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, id));
     if (!inv || !["emise", "partielle"].includes(inv.status)) throw new UserError("Seule une facture émise et non soldée peut être marquée payée.");
-    const rest = inv.total - inv.amountPaid;
+    const rest = inv.total - (await invoicePaid(tx, inv));
+    if (rest <= 0) {
+      await syncInvoice(tx, id);
+      return 0;
+    }
     await tx.insert(schema.payments).values({ direction: "encaissement", invoiceId: id, amount: rest, method, reference: str(fd, "reference"), paidAt, notes: "Solde de la facture", createdBy: user.id });
     await syncInvoice(tx, id);
     return rest;
   });
+  revalidateInvoice(id);
+  if (!amount) return { ok: true, message: "Cette facture était déjà entièrement réglée : son statut est mis à jour." };
   await audit(user.id, "invoice.paid", "invoice", id, { amount, method });
-  revalidatePath(`/admin/factures/${id}`);
-  revalidatePath("/admin/factures");
   return { ok: true, message: `Facture soldée : paiement de ${fcfa(amount)} enregistré.` };
+});
+
+/** Remplace le lien de téléchargement : l'ancien lien cesse de fonctionner (lien transféré par erreur, fuite). */
+export const rotateShareLink = buttonAction("invoices.manage", async (user, fd) => {
+  const id = String(fd.get("id") ?? "");
+  const db = await getDb();
+  const [inv] = await db.select({ status: schema.invoices.status }).from(schema.invoices).where(eq(schema.invoices.id, id));
+  if (!inv || inv.status === "brouillon" || inv.status === "annulee") throw new UserError("Seule une facture émise a un lien de téléchargement.");
+  await db.update(schema.invoices).set({ shareToken: newShareToken(), updatedAt: new Date() }).where(eq(schema.invoices.id, id));
+  await audit(user.id, "invoice.share_rotate", "invoice", id);
+  revalidatePath(`/admin/factures/${id}`);
+  return { ok: true, message: "Nouveau lien créé : l'ancien ne fonctionne plus. Renvoyez le nouveau au client si besoin." };
 });

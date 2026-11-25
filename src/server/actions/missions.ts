@@ -1,6 +1,6 @@
 "use server";
 
-import { autoInvoiceMission } from "@/server/billing";
+import { autoInvoiceMessage, autoInvoiceMission, revalidateInvoice, syncMissionInvoices, type AutoInvoiceResult } from "@/server/billing";
 import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
 import { and, eq, ne } from "drizzle-orm";
@@ -36,6 +36,7 @@ export const addMissionRevenue = adminAction("self.service", async (user, fd) =>
   const reference = str(fd, "paymentReference");
   if (method !== "especes" && !reference) throw new UserError("Paiement électronique : indiquez la référence de la transaction.", { cause: "paymentReference" });
   const amount = quantity * unitPrice;
+  await assertPeriodOpen(db, new Date().toISOString().slice(0, 10));
   await db.insert(schema.missionRevenues).values({
     missionId: mission.id,
     kind,
@@ -48,6 +49,7 @@ export const addMissionRevenue = adminAction("self.service", async (user, fd) =>
     collectedBy: str(fd, "collectedBy") ?? user.fullName,
     createdBy: user.id,
   });
+  await syncMissionInvoices(db, mission.id);
   await audit(user.id, "mission.revenue_add", "mission", mission.id, { kind, amount });
   refresh(mission.id);
   return { ok: true, message: `Recette de ${fcfa(amount)} enregistrée.` };
@@ -166,13 +168,13 @@ export const closeMission = adminAction("missions.manage", async (user, fd) => {
   });
   if (str(fd, "incidents")) await notifyStaff(db, "vehicles.manage", `Incident signalé · mission ${mission.reference}`, str(fd, "incidents") ?? undefined, `/admin/missions/${mission.id}`);
   await audit(user.id, "mission.close", "mission", mission.id, { mileageEnd });
-  const inv = await autoInvoiceMission(mission.id, user.id).catch((e) => {
+  const inv = await autoInvoiceMission(mission.id, user.id).catch((e): AutoInvoiceResult | null => {
     console.error(e);
     return null;
   });
-  if (inv) await audit(user.id, "invoice.auto", "invoice", inv.id, { missionId: mission.id, issued: inv.issued });
+  if (inv?.ok) await audit(user.id, "invoice.auto", "invoice", inv.id, { missionId: mission.id, issued: inv.issued });
   refresh(mission.id);
-  revalidatePath("/admin/factures");
-  const invMsg = inv ? (inv.issued ? ` Facture ${inv.number} émise selon le devis accepté.` : ` Facture ${inv.number} préparée en brouillon : vérifiez le montant puis émettez-la.`) : "";
+  revalidateInvoice();
+  const invMsg = inv ? autoInvoiceMessage(inv) : " La facture n'a pas pu être générée automatiquement : facturez la mission depuis « Prestations à facturer ».";
   return { ok: true, message: `Mission clôturée : le bilan est figé et le compteur du véhicule est à jour.${invMsg}` };
 });

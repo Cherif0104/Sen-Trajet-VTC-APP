@@ -1,11 +1,11 @@
 "use server";
 
-import { deliverInvoice, newShareToken, syncInvoice } from "@/server/billing";
+import { ACTIVE_INVOICE, deliverInvoice, invoicePaid, newShareToken, revalidateInvoice, syncInvoice } from "@/server/billing";
 import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
 import { parseLines } from "@/lib/line-items";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { audit, computeTotals, nextReference, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
@@ -144,16 +144,20 @@ export const saveInvoice = adminAction("invoices.manage", async (user, fd) => {
     const [inv] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id));
     if (!inv) throw new UserError("Facture introuvable.");
     if (inv.status !== "brouillon") throw new UserError("Une facture émise ne peut plus être modifiée. Annulez-la et créez-en une nouvelle.");
-    await db.update(schema.invoices).set(data).where(eq(schema.invoices.id, id));
+    const schedule = data.total === inv.total ? inv.schedule : [];
+    await db.update(schema.invoices).set({ ...data, schedule }).where(eq(schema.invoices.id, id));
     await audit(user.id, "invoice.update", "invoice", id);
     revalidatePath(`/admin/factures/${id}`);
-    return { ok: true, message: "Brouillon enregistré." };
+    return { ok: true, message: data.total !== inv.total && inv.schedule.length ? "Brouillon enregistré. Le total a changé : l'échéancier a été retiré, redéfinissez-le." : "Brouillon enregistré." };
   }
   const quoteId = str(fd, "quoteId");
   const requestId = str(fd, "requestId");
   if (quoteId) {
-    const [existing] = await db.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.quoteId, quoteId));
-    if (existing) throw new UserError("Une facture existe déjà pour ce devis.");
+    const [existing] = await db
+      .select({ number: schema.invoices.number })
+      .from(schema.invoices)
+      .where(and(eq(schema.invoices.quoteId, quoteId), inArray(schema.invoices.status, [...ACTIVE_INVOICE])));
+    if (existing) throw new UserError(`La facture ${existing.number} existe déjà pour ce devis.`);
   }
   const row = await db.transaction(async (tx) => {
     const number = await nextReference(tx, "invoice");
@@ -178,7 +182,7 @@ export const issueInvoice = buttonAction("invoices.manage", async (user, fd) => 
   });
   const sent = await deliverInvoice(id, { email: fd.get("send") !== "0" });
   await audit(user.id, "invoice.issue", "invoice", id);
-  revalidatePath(`/admin/factures/${id}`);
+  revalidateInvoice(id);
   return { ok: true, message: sent.emailed ? "Facture émise et envoyée au client." : "Facture émise. Le client n'a pas d'e-mail : partagez le lien depuis la fiche." };
 });
 
@@ -187,10 +191,11 @@ export const cancelInvoice = buttonAction("invoices.manage", async (user, fd) =>
   const id = String(fd.get("id"));
   const [inv] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id));
   if (!inv || inv.status === "annulee") throw new UserError("Facture introuvable ou déjà annulée.");
-  if (inv.amountPaid > 0) throw new UserError("Cette facture a reçu des paiements : elle ne peut pas être annulée.");
+  if (inv.amountPaid > 0 || (inv.status !== "brouillon" && (await invoicePaid(db, inv)) > 0)) throw new UserError("Cette facture a reçu des paiements : elle ne peut pas être annulée.");
+  if (inv.issuedAt) await assertPeriodOpen(db, inv.issuedAt);
   await db.update(schema.invoices).set({ status: "annulee", updatedAt: new Date() }).where(eq(schema.invoices.id, id));
   await audit(user.id, "invoice.cancel", "invoice", id);
-  revalidatePath(`/admin/factures/${id}`);
+  revalidateInvoice(id);
   return { ok: true, message: "Facture annulée." };
 });
 
@@ -206,14 +211,13 @@ export const recordPayment = adminAction("invoices.manage", async (user, fd) => 
   await db.transaction(async (tx) => {
     const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
     if (!inv || !["emise", "partielle"].includes(inv.status)) throw new UserError("La facture doit être émise pour enregistrer un paiement.");
-    const remaining = inv.total - inv.amountPaid;
-    if (amount > remaining) throw new UserError(`Le montant dépasse le reste à payer (${fcfa(remaining)}).`, { cause: "amount" });
+    const remaining = inv.total - (await invoicePaid(tx, inv));
+    if (amount > remaining) throw new UserError(remaining > 0 ? `Le montant dépasse le reste à payer (${fcfa(remaining)}).` : "Cette facture est déjà entièrement réglée.", { cause: "amount" });
     await tx.insert(schema.payments).values({ direction: "encaissement", invoiceId, amount, method, reference: str(fd, "reference"), paidAt, notes: str(fd, "notes"), createdBy: user.id });
-    const amountPaid = inv.amountPaid + amount;
-    await tx.update(schema.invoices).set({ amountPaid, status: amountPaid >= inv.total ? "payee" : "partielle", updatedAt: new Date() }).where(eq(schema.invoices.id, invoiceId));
+    await syncInvoice(tx, invoiceId);
   });
   await audit(user.id, "payment.record", "invoice", invoiceId, { amount, method });
-  revalidatePath(`/admin/factures/${invoiceId}`);
+  revalidateInvoice(invoiceId);
   return { ok: true, message: "Paiement enregistré." };
 });
 

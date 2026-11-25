@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db";
-import { assertRole, getCurrentUser, hashPassword, verifyPassword } from "../auth";
+import { assertRole, getCurrentUser, hashPassword, revokeOtherSessions, verifyPassword } from "../auth";
 import { audit, markCustomerClient, notifyStaff } from "../core";
 import { myCustomerIds } from "../queries/client";
 import { fail, zodErrors, type ActionState } from "@/lib/action-state";
@@ -66,8 +66,9 @@ export async function changePassword(_prev: ActionState, fd: FormData): Promise<
   const [u] = await db.select({ hash: schema.users.passwordHash }).from(schema.users).where(eq(schema.users.id, user.id));
   if (!u || !(await verifyPassword(current, u.hash))) return { ok: false, message: "Mot de passe actuel incorrect.", errors: { current: "Incorrect" } };
   await db.update(schema.users).set({ passwordHash: await hashPassword(next), updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+  await revokeOtherSessions(user.id);
   await audit(user.id, "profile.password_change", "user", user.id);
-  return { ok: true, message: "Mot de passe modifié." };
+  return { ok: true, message: "Mot de passe modifié. Vos autres appareils ont été déconnectés." };
 }
 
 export async function markAllNotificationsRead() {
@@ -96,8 +97,17 @@ export async function respondToQuote(fd: FormData): Promise<{ ok: boolean; messa
   if (!q || q.status !== "envoye") return { ok: false, message: "Ce devis ne peut plus être modifié." };
   if (q.validUntil && q.validUntil < new Date().toISOString().slice(0, 10)) return { ok: false, message: "Ce devis a expiré." };
 
+  let answered = false;
   await db.transaction(async (tx) => {
-    await tx.update(schema.quotes).set({ status: decision, respondedAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, q.id));
+    const done = await tx
+      .update(schema.quotes)
+      .set({ status: decision, respondedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(schema.quotes.id, q.id), eq(schema.quotes.status, "envoye")))
+      .returning({ id: schema.quotes.id });
+    if (!done.length) {
+      answered = true;
+      return;
+    }
     if (decision === "accepte") await markCustomerClient(tx, q.customerId);
     if (q.requestId) {
       const [r] = await tx.select({ status: schema.requests.status }).from(schema.requests).where(eq(schema.requests.id, q.requestId));
@@ -113,6 +123,7 @@ export async function respondToQuote(fd: FormData): Promise<{ ok: boolean; messa
     }
     await notifyStaff(tx, "quotes.manage", `Devis ${q.number} ${decision === "accepte" ? "accepté" : "refusé"}`, user.fullName, q.requestId ? `/admin/demandes/${q.requestId}` : `/admin/devis`);
   });
+  if (answered) return { ok: false, message: "Ce devis a déjà reçu une réponse." };
   await audit(user.id, `quote.${decision}`, "quote", q.id, { number: q.number });
   revalidatePath("/espace", "layout");
   return { ok: true, message: decision === "accepte" ? "Devis accepté. Notre équipe confirme votre réservation." : "Devis refusé." };
