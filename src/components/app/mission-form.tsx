@@ -31,7 +31,7 @@ export function MissionForm({
     notes: string | null;
   };
   options: { customers: Opt[]; vehicles: Opt[]; drivers: Opt[]; contracts?: Opt[] };
-  defaults?: Partial<{ kind: string; requestId: string; customerId: string; vehicleId: string; startAt: string; endAt: string; pickup: string; destination: string; notes: string; expectedRevenue: number }>;
+  defaults?: Partial<{ kind: string; requestId: string; customerId: string; vehicleId: string; driverId: string; startAt: string; endAt: string; pickup: string; destination: string; notes: string; expectedRevenue: number }>;
 }) {
   return (
     <ActionForm action={saveMission} className="space-y-5">
@@ -45,7 +45,7 @@ export function MissionForm({
         <TextField name="startAt" type="datetime-local" label="Début (heure de Dakar)" required defaultValue={local(mission?.startAt) || defaults.startAt} />
         <TextField name="endAt" type="datetime-local" label="Fin prévue" defaultValue={local(mission?.endAt) || defaults.endAt} />
         <SelectField name="vehicleId" label="Véhicule" options={options.vehicles} placeholder="À affecter" defaultValue={mission?.vehicleId ?? defaults.vehicleId ?? ""} />
-        <SelectField name="driverId" label="Chauffeur" options={options.drivers} placeholder="À affecter" defaultValue={mission?.driverId ?? ""} />
+        <SelectField name="driverId" label="Chauffeur" options={options.drivers} placeholder="À affecter" defaultValue={mission?.driverId ?? defaults.driverId ?? ""} />
         <TextField name="pickup" label="Prise en charge" defaultValue={mission?.pickup ?? defaults.pickup} />
         <TextField name="destination" label="Destination" defaultValue={mission?.destination ?? defaults.destination} />
         <TextField name="plannedKm" type="number" inputMode="numeric" min={0} label="Kilométrage prévu" defaultValue={mission?.plannedKm} />

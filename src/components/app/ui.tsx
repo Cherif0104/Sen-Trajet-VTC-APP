@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Inbox, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toneOf, type Tone } from "@/lib/domain";
 
@@ -56,27 +56,27 @@ export function StatusBadge({ list, value }: { list: readonly { value: string; l
 
 export function Card({ children, className, title, actions }: { children: React.ReactNode; className?: string; title?: string; actions?: React.ReactNode }) {
   return (
-    <section className={cn("rounded-2xl border border-border bg-white", className)}>
+    <section className={cn("min-w-0 rounded-2xl border border-border bg-white", className)}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3.5 md:px-5">
           {title && <h2 className="text-sm font-semibold">{title}</h2>}
           {actions}
         </div>
       )}
-      <div className="p-5">{children}</div>
+      <div className="p-4 md:p-5">{children}</div>
     </section>
   );
 }
 
 export function StatCard({ label, value, hint, href, icon }: { label: string; value: React.ReactNode; hint?: string; href?: string; icon?: React.ReactNode }) {
   const inner = (
-    <div className="flex h-full flex-col gap-2 rounded-2xl border border-border bg-white p-5 transition-colors hover:border-gold/60">
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>{label}</span>
-        {icon}
+    <div className="flex h-full min-w-0 flex-col gap-1.5 rounded-2xl border border-border bg-white p-3.5 transition-colors hover:border-gold/60 md:gap-2 md:p-5">
+      <div className="flex items-start justify-between gap-2 text-xs text-muted-foreground md:text-sm">
+        <span className="line-clamp-2">{label}</span>
+        <span className="hidden shrink-0 sm:block">{icon}</span>
       </div>
-      <p className="text-2xl font-semibold tracking-tight md:text-3xl">{value}</p>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      <p className="text-lg font-semibold tracking-tight break-words md:text-3xl">{value}</p>
+      {hint && <p className="line-clamp-2 text-[11px] text-muted-foreground md:text-xs">{hint}</p>}
     </div>
   );
   return href ? <Link href={href}>{inner}</Link> : inner;
@@ -113,85 +113,85 @@ export function DataTable({
   rows,
   empty,
 }: {
-  columns: { key: string; label: string; className?: string }[];
+  /** `mobile: false` masque la colonne dans les cartes affichées sur téléphone. */
+  columns: { key: string; label: string; className?: string; mobile?: boolean }[];
   rows: { key: string; href?: string; cells: Record<string, React.ReactNode> }[];
   empty?: React.ReactNode;
 }) {
   if (rows.length === 0) return <>{empty ?? <EmptyState title="Aucun élément" />}</>;
+  const [first, ...rest] = columns;
+  const shown = rest.filter((c) => c.mobile !== false);
+  const filled = (v: React.ReactNode) => v !== null && v !== undefined && v !== "" && v !== false;
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-white">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead className="bg-mist/70 text-left text-xs text-muted-foreground">
-            <tr>
-              {columns.map((c) => (
-                <th key={c.key} className={cn("px-4 py-3 font-medium", c.className)}>
-                  {c.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((r) => (
-              <tr key={r.key} className={cn("align-middle", r.href && "relative cursor-pointer hover:bg-accent/40")}>
-                {columns.map((c, i) => (
-                  <td key={c.key} className={cn("px-4 py-3", c.className)}>
-                    {i === 0 && r.href ? (
-                      <Link href={r.href} className="font-medium after:absolute after:inset-0 hover:text-gold">
-                        {r.cells[c.key]}
-                      </Link>
-                    ) : (
-                      r.cells[c.key]
-                    )}
-                  </td>
+    <>
+      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-white md:hidden">
+        {rows.map((r) => (
+          <li key={r.key} className={cn("relative p-4", r.href && "active:bg-accent/40")}>
+            <div className="min-w-0 text-sm font-medium">
+              {r.href ? (
+                <Link href={r.href} className="after:absolute after:inset-0">
+                  {r.cells[first.key]}
+                </Link>
+              ) : (
+                r.cells[first.key]
+              )}
+            </div>
+            {shown.some((c) => filled(r.cells[c.key])) && (
+              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                {shown.map((c) =>
+                  !filled(r.cells[c.key]) ? null : c.label ? (
+                    <div key={c.key} className="min-w-0">
+                      <dt className="text-[11px] text-muted-foreground">{c.label}</dt>
+                      <dd className="break-words">{r.cells[c.key]}</dd>
+                    </div>
+                  ) : (
+                    <div key={c.key} className="relative z-10 col-span-2">
+                      {r.cells[c.key]}
+                    </div>
+                  ),
+                )}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-hidden rounded-2xl border border-border bg-white md:block">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="bg-mist/70 text-left text-xs text-muted-foreground">
+              <tr>
+                {columns.map((c) => (
+                  <th key={c.key} className={cn("px-4 py-3 font-medium", c.className)}>
+                    {c.label}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map((r) => (
+                <tr key={r.key} className={cn("align-middle", r.href && "relative cursor-pointer hover:bg-accent/40")}>
+                  {columns.map((c, i) => (
+                    <td key={c.key} className={cn("px-4 py-3", c.className)}>
+                      {i === 0 && r.href ? (
+                        <Link href={r.href} className="font-medium after:absolute after:inset-0 hover:text-gold">
+                          {r.cells[c.key]}
+                        </Link>
+                      ) : (
+                        r.cells[c.key]
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
-export function FilterBar({
-  action,
-  q,
-  placeholder = "Rechercher…",
-  children,
-}: {
-  action: string;
-  q?: string;
-  placeholder?: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <form action={action} className="mb-4 flex flex-col gap-2 sm:flex-row">
-      <label className="relative flex-1">
-        <span className="sr-only">Rechercher</span>
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <input name="q" defaultValue={q} placeholder={placeholder} className="h-10 w-full rounded-lg border border-input bg-white pr-3 pl-9 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40" />
-      </label>
-      {children}
-      <button type="submit" className="h-10 rounded-lg bg-ink px-4 text-sm font-semibold text-gold-light hover:bg-graphite">
-        Filtrer
-      </button>
-    </form>
-  );
-}
-
-export function FilterSelect({ name, value, options, placeholder }: { name: string; value?: string; options: readonly { value: string; label: string }[]; placeholder: string }) {
-  return (
-    <select name={name} defaultValue={value ?? ""} className="h-10 rounded-lg border border-input bg-white px-3 text-sm">
-      <option value="">{placeholder}</option>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
-}
+export { FilterBar, FilterSelect } from "./filter-bar";
 
 export function Pagination({ page, pageCount, makeHref }: { page: number; pageCount: number; makeHref: (p: number) => string }) {
   if (pageCount <= 1) return null;

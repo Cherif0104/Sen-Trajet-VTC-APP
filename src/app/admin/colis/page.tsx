@@ -44,7 +44,7 @@ export default async function ParcelsPage({ searchParams }: PageProps<"/admin/co
   return (
     <>
       <PageHeader title="Colis" description="Tous les colis confiés pendant les départs. Recherche par téléphone, nom ou référence." />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-3 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
         <StatCard label="Colis listés" value={rows.length} />
         <StatCard label="Arrivés ou non récupérés" value={waiting} href="/admin/colis?status=arrive" />
         <StatCard label="À encaisser à la remise" value={fcfa(toCollect)} />

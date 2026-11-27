@@ -39,7 +39,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/admin/rh
         title={`Paie — ${periodLabel(period)}`}
         description="Préparer les bulletins, les soumettre à validation, puis payer chaque salaire avec sa preuve. Les retenues sociales et fiscales sont saisies selon les barèmes en vigueur : aucun taux n'est appliqué automatiquement."
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <StatCard label="Bulletins" value={live.length} />
         <StatCard label="Net à payer" value={fcfa(total)} />
         <StatCard label="Déjà payé" value={fcfa(paid)} />

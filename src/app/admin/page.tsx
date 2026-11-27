@@ -6,6 +6,8 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { dashboardData } from "@/server/queries/admin";
 import { billableMissions } from "@/server/billing";
+import { todayTasks } from "@/server/queries/today";
+import { TodayCard } from "@/components/app/today-card";
 import { docTypeLabel, maintenanceTypeLabel, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 import { can } from "@/lib/permissions";
@@ -16,16 +18,19 @@ export default async function AdminDashboard() {
   const user = await requirePermission("dashboard.view");
   const show = (p: Parameters<typeof can>[1]) => can(user.role, p);
   const [d, billable] = await Promise.all([dashboardData(), show("invoices.manage") ? billableMissions() : Promise.resolve([])]);
+  const tasks = await todayTasks(user, billable.length);
 
   return (
     <>
       <PageHeader
         title={`Bonjour ${user.fullName.split(" ")[0]}`}
-        description="Vue d'ensemble de l'activité SENTRAJET PREMIUM."
+        description={tasks.length ? `${tasks.length} point${tasks.length > 1 ? "s" : ""} demande${tasks.length > 1 ? "nt" : ""} votre attention.` : "Rien d'urgent : tout est à jour."}
         actions={show("requests.manage") && <ButtonLink href="/admin/demandes?status=nouvelle">Traiter les nouvelles demandes</ButtonLink>}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <TodayCard tasks={tasks} />
+
+      <div className="mt-6 grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         {show("requests.manage") && (
           <>
             <StatCard label="Nouvelles demandes" value={d.kpi.newRequests} href="/admin/demandes?status=nouvelle" icon={<ClipboardList className="size-4 text-gold" />} />

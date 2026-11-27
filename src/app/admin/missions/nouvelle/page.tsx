@@ -13,6 +13,8 @@ export default async function NewMission({ searchParams }: PageProps<"/admin/mis
   const sp = await searchParams;
   const requestId = typeof sp.demande === "string" && /^[0-9a-f-]{36}$/.test(sp.demande) ? sp.demande : undefined;
   const quoteId = typeof sp.devis === "string" && /^[0-9a-f-]{36}$/.test(sp.devis) ? sp.devis : undefined;
+  const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : undefined);
+  const preset = { customerId: uuid(sp.client), vehicleId: uuid(sp.vehicule), driverId: uuid(sp.chauffeur) };
   const db = await getDb();
   const kind = MISSION_KINDS.find((k) => k.value === sp.type)?.value;
   const [customers, vehicles, drivers, contracts, r, q] = await Promise.all([
@@ -53,7 +55,7 @@ export default async function NewMission({ searchParams }: PageProps<"/admin/mis
                     expectedRevenue: q.subtotal,
                     notes: sim?.days ? `Selon devis ${q.number} : ${sim.days} jour(s), ${sim.km ?? 0} km estimés${sim.zone === "dakar" ? " (Dakar)" : " (hors Dakar)"}.` : `Selon devis ${q.number}.`,
                   }
-                : { kind: kind ?? "location", ...(kind === "voyage_commercial" ? { pickup: "Dakar" } : {}) }
+                : { kind: kind ?? "location", ...preset, ...(kind === "voyage_commercial" ? { pickup: "Dakar" } : {}) }
           }
         />
       </Card>

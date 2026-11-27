@@ -46,7 +46,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/admin/
   return (
     <>
       <PageHeader title="Fournisseurs" description="Loueurs de véhicules, garages, carburant, assurances, prestataires : contrats, échéances et dépenses." />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-3 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
         <StatCard label="Fournisseurs actifs" value={rows.filter((r) => r.s.isActive).length} />
         <StatCard label="Échéances en retard" value={fcfa(totals.overdue)} hint={`${totals.overdueCount} échéance(s)`} />
         <StatCard label="À payer sous 30 jours" value={fcfa(totals.next30)} />

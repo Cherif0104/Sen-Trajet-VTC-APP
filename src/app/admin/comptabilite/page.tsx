@@ -117,7 +117,7 @@ function InsightCard({ i }: { i: Insight }) {
 function Synthesis({ o, from, to }: { o: Overview; from: string; to: string }) {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <StatCard label="Chiffre d'affaires" value={fcfa(o.income.totalProducts)} hint="Comptes 70" />
         <StatCard label="Charges" value={fcfa(o.income.totalCharges)} hint="Comptes 60 à 66" />
         <StatCard label="Résultat de la période" value={<span className={o.income.result < 0 ? "text-red-600" : ""}>{fcfa(o.income.result)}</span>} />
@@ -516,7 +516,7 @@ function FlowList({ rows, field }: { rows: Overview["flow"]["uses"]; field: "inf
 function FlowView({ flow, from, to }: { flow: Overview["flow"]; from: string; to: string }) {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <StatCard label={`Trésorerie au ${fdate(from)}`} value={fcfa(flow.opening)} />
         <StatCard label="Ressources (entrées)" value={fcfa(flow.inflow)} />
         <StatCard label="Emplois (sorties)" value={fcfa(flow.outflow)} />

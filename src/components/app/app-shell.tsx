@@ -53,6 +53,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
+import { GlobalSearch } from "./global-search";
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -112,6 +113,7 @@ export function AppShell({
   notificationsHref,
   unread,
   mobileNav,
+  search,
   children,
 }: {
   sections: NavSection[];
@@ -123,6 +125,8 @@ export function AppShell({
   unread: number;
   /** Barre d'onglets en bas d'écran sur téléphone ; l'élément `primary` est mis en avant (saisie rapide). */
   mobileNav?: (NavItem & { primary?: boolean })[];
+  /** Recherche globale (espace équipe) : pages du menu et dossiers accessibles. */
+  search?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -201,6 +205,7 @@ export function AppShell({
             <Menu className="size-5" />
           </button>
           <div className="flex-1" />
+          {search && <GlobalSearch pages={sections.flatMap((sec) => sec.items.map(({ href, label }) => ({ href, label })))} />}
           <Link href={notificationsHref} className="relative inline-flex size-10 items-center justify-center rounded-full hover:bg-mist" aria-label={`Notifications${unread ? ` (${unread} non lues)` : ""}`}>
             <Bell className="size-5" />
             {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-gold ring-2 ring-white" />}

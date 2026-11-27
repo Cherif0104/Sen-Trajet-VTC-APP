@@ -31,7 +31,7 @@ export default async function OwnerDetail({ params }: PageProps<"/admin/propriet
         <Card title="Fiche">
             <div className="mb-5 flex items-center gap-4">
               <PersonAvatar name={o.fullName} fileId={o.photoFileId} size="lg" />
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <PhotoUploadForm target="owner" id={o.id} />
               </div>
             </div>

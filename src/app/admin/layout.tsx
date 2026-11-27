@@ -121,6 +121,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <AppShell
       mobileNav={mobile}
+      search
       spaceLabel="Back-office"
       logoUrl={settings.branding.logoUrl}
       logoutAction={logout}

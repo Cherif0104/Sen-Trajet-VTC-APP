@@ -9,6 +9,7 @@ import { FileInput } from "@/components/file-input";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
+import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
 import { ownerOptions, supplierOptions } from "@/server/queries/admin";
 import { archiveVehicle, deleteVehicleImage, setVehicleCover, uploadVehicleImages } from "@/server/actions/admin-fleet";
@@ -16,7 +17,7 @@ import { CONTRACT_FOR_OWNERSHIP, CONTRACT_STATUSES, contractTypeLabel, vehicleOw
 import { fdate, fdatetime } from "@/lib/format";
 
 export default async function VehicleDetail({ params }: PageProps<"/admin/vehicules/[id]">) {
-  await requirePermission("vehicles.manage");
+  const user = await requirePermission("vehicles.manage");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const db = await getDb();
@@ -55,6 +56,16 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
                 <ExternalLink className="size-4" /> Voir sur le site
               </ButtonLink>
             )}
+            {v.publicationStatus !== "archive" && can(user.role, "quotes.manage") && (
+              <ButtonLink href={`/admin/devis/simulateur?vehicule=${v.id}`} variant="outline">
+                Simuler un devis
+              </ButtonLink>
+            )}
+            {v.publicationStatus !== "archive" && can(user.role, "missions.manage") && (
+              <ButtonLink href={`/admin/missions/nouvelle?vehicule=${v.id}`} variant="outline">
+                Planifier une mission
+              </ButtonLink>
+            )}
             {v.publicationStatus !== "archive" && (
               <ConfirmActionButton action={archiveVehicle} fields={{ id: v.id }} confirm="Archiver ce véhicule ? Il sera retiré du site, l'historique est conservé." variant="ghost">
                 Archiver
@@ -64,8 +75,10 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
         }
       />
       <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
-        <VehicleForm vehicle={v} featureIds={vf.map((x) => x.id)} categories={categories} features={features} owners={owners} suppliers={suppliers} />
-        <div className="space-y-6">
+        <div className="order-last min-w-0 xl:order-none">
+          <VehicleForm vehicle={v} featureIds={vf.map((x) => x.id)} categories={categories} features={features} owners={owners} suppliers={suppliers} />
+        </div>
+        <div className="min-w-0 space-y-6">
           <Card
             title="Contrat de rattachement"
             actions={

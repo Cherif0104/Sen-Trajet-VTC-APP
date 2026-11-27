@@ -17,7 +17,7 @@ export default async function OwnerPaymentsPage() {
   return (
     <>
       <PageHeader title="Mes paiements" description="Reversements enregistrés par SENTRAJET PREMIUM selon vos contrats." />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4">
         <StatCard label="Total reçu" value={fcfa(total)} />
         <StatCard label={`Reçu en ${year}`} value={fcfa(thisYear)} />
       </div>

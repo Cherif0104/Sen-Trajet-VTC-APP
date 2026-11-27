@@ -91,7 +91,7 @@ export default async function ProfitabilityPage({ searchParams }: PageProps<"/ad
         <EmptyState title="Aucune mission clôturée sur la période" text="Saisissez les recettes et dépenses de chaque mission puis clôturez-la : son bilan apparaîtra ici." />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
             <StatCard label="Missions clôturées" value={rows.length} hint={km ? `${km.toLocaleString("fr-FR")} km parcourus` : undefined} />
             <StatCard label="Recettes" value={fcfa(revenue)} />
             <StatCard label="Dépenses" value={fcfa(cost)} hint={unproven ? `dont ${fcfa(unproven)} sans justificatif` : undefined} />

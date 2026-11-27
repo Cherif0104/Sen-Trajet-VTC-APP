@@ -50,7 +50,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/admin/f
   return (
     <>
       <PageHeader title="Facturation" actions={<ButtonLink href="/admin/factures/nouvelle">Nouvelle facture</ButtonLink>} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4">
         <StatCard label="Reste à encaisser" value={fcfa(sums[0]?.due ?? 0)} />
         <StatCard label="Dont échu" value={fcfa(sums[0]?.late ?? 0)} />
       </div>

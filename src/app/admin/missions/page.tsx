@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
 import { DataTable, EmptyState, FilterBar, FilterSelect, PageHeader, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
@@ -13,7 +13,7 @@ export const metadata = { title: "Missions" };
 const WHEN = [
   { value: "avenir", label: "À venir" },
   { value: "passees", label: "Passées" },
-  { value: "a_cloturer", label: "Terminées à clôturer" },
+  { value: "a_cloturer", label: "Finies, à clôturer" },
 ];
 
 export default async function AdminMissions({ searchParams }: PageProps<"/admin/missions">) {
@@ -27,7 +27,16 @@ export default async function AdminMissions({ searchParams }: PageProps<"/admin/
   if (status) conds.push(eq(schema.missions.status, status));
   if (kind) conds.push(eq(schema.missions.kind, kind));
   const now = hoursAgo(12);
-  if (when === "a_cloturer") conds.push(and(eq(schema.missions.status, "terminee"), isNull(schema.missions.closedAt))!);
+  if (when === "a_cloturer") {
+    const startOfDay = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+    conds.push(
+      and(
+        inArray(schema.missions.status, ["planifiee", "en_cours", "terminee"]),
+        isNull(schema.missions.closedAt),
+        or(lt(schema.missions.endAt, new Date()), and(isNull(schema.missions.endAt), lt(schema.missions.startAt, startOfDay))),
+      )!,
+    );
+  }
   else conds.push(when === "passees" ? lt(schema.missions.startAt, now) : gte(schema.missions.startAt, now));
   const rows = await db
     .select({

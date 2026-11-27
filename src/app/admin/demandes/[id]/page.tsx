@@ -107,7 +107,7 @@ export default async function AdminRequestDetail({ params }: PageProps<"/admin/d
             />
             <ActionForm action={attachRequestToCustomer} className="mt-5 flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-end">
               <input type="hidden" name="id" value={r.id} />
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <SelectField name="customerId" label="Rattacher à une autre fiche client" options={customers} placeholder="Choisir un client" defaultValue={r.customerId ?? ""} />
               </div>
               <SubmitButton variant="outline">Rattacher</SubmitButton>

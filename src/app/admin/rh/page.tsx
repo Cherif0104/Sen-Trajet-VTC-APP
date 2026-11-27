@@ -30,7 +30,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/admin/rh">
           </>
         }
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <StatCard label="Effectif affiché" value={rows.length} />
         <StatCard label="Chauffeurs" value={rows.filter((r) => r.e.position === "chauffeur").length} />
         <StatCard label="Masse salariale mensuelle" value={fcfa(payroll)} hint="Base + indemnités des dossiers validés" />

@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Phone } from "lucide-react";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { EntityDocuments } from "@/components/app/entity-documents";
 import { PersonAvatar } from "@/components/app/person-avatar";
@@ -8,7 +10,7 @@ import { Card, PageHeader, StatCard, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { CUSTOMER_STATUSES, DOC_TYPES, INVOICE_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
+import { CUSTOMER_STATUSES, DOC_TYPES, INVOICE_STATUSES, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { can } from "@/lib/permissions";
 
@@ -21,11 +23,12 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
   const db = await getDb();
   const [c] = await db.select().from(schema.customers).where(eq(schema.customers.id, id)).limit(1);
   if (!c) notFound();
-  const [docs, requests, quotes, invoices, totals] = await Promise.all([
+  const [docs, requests, quotes, invoices, missions, totals] = await Promise.all([
     db.select().from(schema.documents).where(and(eq(schema.documents.entityType, "customer"), eq(schema.documents.entityId, id))).orderBy(desc(schema.documents.createdAt)),
     db.select().from(schema.requests).where(eq(schema.requests.customerId, id)).orderBy(desc(schema.requests.createdAt)).limit(50),
     db.select().from(schema.quotes).where(eq(schema.quotes.customerId, id)).orderBy(desc(schema.quotes.createdAt)).limit(50),
     db.select().from(schema.invoices).where(eq(schema.invoices.customerId, id)).orderBy(desc(schema.invoices.createdAt)).limit(50),
+    db.select().from(schema.missions).where(eq(schema.missions.customerId, id)).orderBy(desc(schema.missions.startAt)).limit(50),
     db
       .select({
         billed: sql<number>`coalesce(sum(case when ${schema.invoices.status} <> 'annulee' and ${schema.invoices.status} <> 'brouillon' then ${schema.invoices.total} end), 0)::int`,
@@ -47,19 +50,33 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
             {c.userId ? "Dispose d'un compte sur l'espace client" : "Pas de compte sur l'espace client"}
           </span>
         }
-        actions={can(user.role, "quotes.manage") && <ButtonLink href={`/admin/devis/nouveau?client=${c.id}`}>Créer un devis</ButtonLink>}
+        actions={
+          <>
+            {c.phone && (
+              <ButtonLink href={`tel:${c.phone.replace(/\s/g, "")}`} variant="outline">
+                <Phone className="size-4" /> Appeler
+              </ButtonLink>
+            )}
+            {can(user.role, "missions.manage") && (
+              <ButtonLink href={`/admin/missions/nouvelle?client=${c.id}`} variant="outline">
+                Planifier une mission
+              </ButtonLink>
+            )}
+            {can(user.role, "quotes.manage") && <ButtonLink href={`/admin/devis/nouveau?client=${c.id}`}>Créer un devis</ButtonLink>}
+          </>
+        }
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Demandes" value={requests.length} />
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-3 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
+        <StatCard label="Missions" value={missions.length} />
         <StatCard label="Facturé TTC" value={fcfa(t.billed)} />
         <StatCard label="Reste à payer" value={fcfa(Math.max(0, t.billed - t.paid))} />
       </div>
       <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
-        <div className="space-y-6">
+        <div className="order-last min-w-0 space-y-6 xl:order-none">
           <Card title="Fiche">
             <div className="mb-5 flex items-center gap-4">
               <PersonAvatar name={c.companyName ?? c.fullName} fileId={c.photoFileId} size="lg" />
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <PhotoUploadForm target="customer" id={c.id} />
               </div>
             </div>
@@ -67,7 +84,7 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
           </Card>
           <EntityDocuments entityType="customer" entityId={c.id} docs={docs} docTypes={CUSTOMER_DOCS} canEdit title="Documents du client" />
         </div>
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card title="Demandes">
             <SimpleList
               empty="Aucune demande."
@@ -80,10 +97,16 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
               items={quotes.map((q) => ({ id: q.id, href: `/admin/devis/${q.id}`, title: q.number, meta: fcfa(q.total), badge: <StatusBadge list={QUOTE_STATUSES} value={q.status} /> }))}
             />
           </Card>
+          <Card title="Missions">
+            <SimpleList
+              empty="Aucune mission."
+              items={missions.map((m) => ({ id: m.id, href: `/admin/missions/${m.id}`, title: `${fdate(m.startAt)} · ${[m.pickup, m.destination].filter(Boolean).join(" → ") || m.reference}`, meta: m.reference, badge: <StatusBadge list={MISSION_STATUSES} value={m.status} /> }))}
+            />
+          </Card>
           <Card title="Factures">
             <SimpleList
               empty="Aucune facture."
-              items={invoices.map((i) => ({ id: i.id, href: `/admin/factures/${i.id}`, title: i.number, meta: fcfa(i.total), badge: <StatusBadge list={INVOICE_STATUSES} value={i.status} /> }))}
+              items={invoices.map((i) => ({ id: i.id, href: `/admin/factures/${i.id}`, title: i.number, meta: i.status === "emise" || i.status === "partielle" ? `reste ${fcfa(i.total - i.amountPaid)}` : fcfa(i.total), badge: <StatusBadge list={INVOICE_STATUSES} value={i.status} /> }))}
             />
           </Card>
         </div>
@@ -98,12 +121,12 @@ function SimpleList({ items, empty }: { items: { id: string; href: string; title
     <ul className="-my-2 divide-y divide-border text-sm">
       {items.map((i) => (
         <li key={i.id}>
-          <a href={i.href} className="flex items-center justify-between gap-2 py-2.5 hover:text-gold">
-            <span className="truncate">{i.title}</span>
+          <Link href={i.href} className="flex items-center justify-between gap-2 py-3 hover:text-gold">
+            <span className="min-w-0 truncate">{i.title}</span>
             <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
               {i.meta} {i.badge}
             </span>
-          </a>
+          </Link>
         </li>
       ))}
     </ul>

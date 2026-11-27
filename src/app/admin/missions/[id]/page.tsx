@@ -9,6 +9,7 @@ import { CloseMissionForm } from "@/components/app/mission-ops-forms";
 import { Badge, Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requirePermission } from "@/server/auth";
 import { invoiceOfMission } from "@/server/billing";
+import { RelatedLinks } from "@/components/app/related-links";
 import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
@@ -37,6 +38,12 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
     missionParcels(m.id),
     invoiceOfMission(db, m),
   ]);
+  const [cust, drv, veh] = await Promise.all([
+    m.customerId ? db.select({ id: schema.customers.id, fullName: schema.customers.fullName, companyName: schema.customers.companyName, phone: schema.customers.phone }).from(schema.customers).where(eq(schema.customers.id, m.customerId)).then((x) => x[0]) : undefined,
+    m.driverId ? db.select({ id: schema.drivers.id, fullName: schema.drivers.fullName, phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, m.driverId)).then((x) => x[0]) : undefined,
+    m.vehicleId ? db.select({ id: schema.vehicles.id, brand: schema.vehicles.brand, model: schema.vehicles.model, plate: schema.vehicles.plate }).from(schema.vehicles).where(eq(schema.vehicles.id, m.vehicleId)).then((x) => x[0]) : undefined,
+  ]);
+  const allow = (p: Parameters<typeof can>[1]) => can(user.role, p);
   const km = kmOf(m);
   const open = !m.closedAt && m.status !== "annulee";
   const route = routeKey(m.pickup, m.destination);
@@ -80,6 +87,15 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
             {km !== null && <span>· {km} km parcourus</span>}
           </span>
         }
+      />
+
+      <RelatedLinks
+        items={[
+          { label: "Client", value: cust ? (cust.companyName ?? cust.fullName) : "", href: cust && allow("customers.manage") ? `/admin/clients/${cust.id}` : null, phone: cust?.phone },
+          { label: "Chauffeur", value: drv?.fullName ?? "", href: drv && allow("drivers.manage") ? `/admin/chauffeurs/${drv.id}` : null, phone: drv?.phone },
+          { label: "Véhicule", value: veh ? `${veh.brand} ${veh.model}${veh.plate ? ` · ${veh.plate}` : ""}` : "", href: veh && allow("vehicles.manage") ? `/admin/vehicules/${veh.id}` : null },
+          { label: "Prévu", value: [fdatetime(m.startAt), m.endAt ? fdatetime(m.endAt) : null].filter(Boolean).join(" → ") },
+        ]}
       />
 
       <Card title="Bilan du trajet" className="mb-6">

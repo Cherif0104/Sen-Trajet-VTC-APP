@@ -8,8 +8,10 @@ import { getSettings } from "@/server/settings";
 
 export const metadata = { title: "Simulateur de devis" };
 
-export default async function QuoteSimulatorPage() {
+export default async function QuoteSimulatorPage({ searchParams }: PageProps<"/admin/devis/simulateur">) {
   await requirePermission("quotes.manage");
+  const sp = await searchParams;
+  const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : undefined);
   const [vehicles, customers, settings] = await Promise.all([pricingVehicles(), customerOptions(), getSettings()]);
   return (
     <>
@@ -23,7 +25,7 @@ export default async function QuoteSimulatorPage() {
           </ButtonLink>
         }
       />
-      <QuoteSimulator vehicles={vehicles.map((v) => ({ id: v.id, label: v.label, profile: v.profile }))} customers={customers} taxRate={settings.finance.taxRate} />
+      <QuoteSimulator vehicles={vehicles.map((v) => ({ id: v.id, label: v.label, profile: v.profile }))} customers={customers} taxRate={settings.finance.taxRate} initialVehicleId={uuid(sp.vehicule)} initialCustomerId={uuid(sp.client)} />
     </>
   );
 }

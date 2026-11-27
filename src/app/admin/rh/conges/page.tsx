@@ -39,7 +39,7 @@ export default async function LeavesPage({ searchParams }: PageProps<"/admin/rh/
   return (
     <>
       <PageHeader back={{ href: "/admin/rh", label: "Personnel" }} title="Congés et absences" description="Chaque demande est validée par le manager direct de la personne concernée." />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-3 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
         <StatCard label="Absents aujourd'hui" value={absentToday.length} hint={absentToday.map((a) => a.name).join(", ") || undefined} />
         <StatCard label="Demandes en attente" value={rows.filter((r) => r.l.status === "en_attente").length} href="/admin/validations" />
         <StatCard label="Jours approuvés (liste affichée)" value={rows.filter((r) => r.l.status === "approuve").reduce((s, r) => s + r.l.days, 0)} />

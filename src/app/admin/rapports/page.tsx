@@ -58,7 +58,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/ra
           </dl>
         </Card>
       </div>
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-3 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
         <StatCard label="Encaissé sur la période" value={fcfa(t.cashIn + t.tripIn)} hint={t.tripIn ? `dont ${fcfa(t.tripIn)} pendant les trajets` : undefined} />
         <StatCard label="Solde de TVA (collectée − déductible)" value={fcfa(t.vatBalance)} hint="Indicatif : à valider par votre comptable." />
         <StatCard label="Résultat de trésorerie" value={fcfa(t.net)} />

@@ -35,7 +35,7 @@ export async function PiecesView({ sp }: { sp: Record<string, string | string[] 
           Exporter les dépenses
         </ButtonLink>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <StatCard label="Recettes" value={fcfa(j.totals.cashIn + j.totals.tripIn)} hint={j.totals.tripIn ? `dont ${fcfa(j.totals.tripIn)} encaissés pendant les trajets` : undefined} />
         <StatCard label="Dépenses et reversements" value={fcfa(j.totals.payouts + j.totals.expTtc)} />
         <StatCard label="Solde de la période" value={<span className={j.totals.net < 0 ? "text-red-600" : ""}>{fcfa(j.totals.net)}</span>} />

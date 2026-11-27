@@ -144,13 +144,17 @@ export function QuoteSimulator({
   vehicles,
   customers,
   taxRate,
+  initialVehicleId,
+  initialCustomerId,
 }: {
   vehicles: Vehicle[];
   customers: Customer[];
   taxRate: number;
+  initialVehicleId?: string;
+  initialCustomerId?: string;
 }) {
   const ready = vehicles.filter((v) => v.profile);
-  const [vehicleId, setVehicleId] = useState(ready[0]?.id ?? "");
+  const [vehicleId, setVehicleId] = useState(ready.find((v) => v.id === initialVehicleId)?.id ?? ready[0]?.id ?? "");
   const profile = ready.find((v) => v.id === vehicleId)?.profile ?? null;
   const [days, setDays] = useState("1");
   const [km, setKm] = useState("");
@@ -415,6 +419,7 @@ export function QuoteSimulator({
               label="Client ou prospect"
               options={customers}
               placeholder="Choisir"
+              defaultValue={initialCustomerId ?? ""}
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
