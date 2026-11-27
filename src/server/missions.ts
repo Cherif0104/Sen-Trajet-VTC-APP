@@ -55,10 +55,11 @@ const kmOf = (m: { mileageStart: number | null; mileageEnd: number | null }) =>
   m.mileageStart !== null && m.mileageEnd !== null && m.mileageEnd >= m.mileageStart ? m.mileageEnd - m.mileageStart : null;
 
 /** Bilans des missions clôturées, pour comparer, classer et agréger. */
-export async function closedMissionResults(filter: { from?: string; to?: string; kind?: string } = {}) {
+export async function closedMissionResults(filter: { from?: string; to?: string; kind?: string; vehicleId?: string } = {}) {
   const db = await getDb();
   const conds = [isNotNull(schema.missions.closedAt), ne(schema.missions.status, "annulee")];
   if (filter.kind) conds.push(eq(schema.missions.kind, filter.kind));
+  if (filter.vehicleId) conds.push(eq(schema.missions.vehicleId, filter.vehicleId));
   if (filter.from) conds.push(sql`${schema.missions.startAt} >= ${filter.from}::date`);
   if (filter.to) conds.push(sql`${schema.missions.startAt} < (${filter.to}::date + 1)`);
   const missions = await db

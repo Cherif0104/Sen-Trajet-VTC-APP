@@ -10,11 +10,13 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { can } from "@/lib/permissions";
+import { RelatedLinks } from "@/components/app/related-links";
+import { closedMissionResults } from "@/server/missions";
 import { getDb, schema } from "@/server/db";
 import { ownerOptions, supplierOptions } from "@/server/queries/admin";
 import { archiveVehicle, deleteVehicleImage, setVehicleCover, uploadVehicleImages } from "@/server/actions/admin-fleet";
 import { CONTRACT_FOR_OWNERSHIP, CONTRACT_STATUSES, contractTypeLabel, vehicleOwnershipLabel, MAINTENANCE_STATUSES, maintenanceTypeLabel, MISSION_STATUSES, PUBLICATION_STATUSES } from "@/lib/domain";
-import { fdate, fdatetime } from "@/lib/format";
+import { fcfa, fdate, fdatetime } from "@/lib/format";
 
 export default async function VehicleDetail({ params }: PageProps<"/admin/vehicules/[id]">) {
   const user = await requirePermission("vehicles.manage");
@@ -23,7 +25,7 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
   const db = await getDb();
   const [v] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, id)).limit(1);
   if (!v) notFound();
-  const [categories, features, owners, vf, images, maint, missions, suppliers] = await Promise.all([
+  const [categories, features, owners, vf, images, maint, missions, suppliers, profile, results] = await Promise.all([
     db.select({ value: schema.categories.id, label: schema.categories.name }).from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
     db.select({ value: schema.features.id, label: schema.features.name }).from(schema.features).orderBy(asc(schema.features.sortOrder)),
     ownerOptions(),
@@ -32,7 +34,12 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
     db.select().from(schema.maintenance).where(eq(schema.maintenance.vehicleId, id)).orderBy(desc(schema.maintenance.scheduledDate)).limit(10),
     db.select().from(schema.missions).where(eq(schema.missions.vehicleId, id)).orderBy(desc(schema.missions.startAt)).limit(10),
     supplierOptions(),
+    db.select({ id: schema.pricingProfiles.id }).from(schema.pricingProfiles).where(eq(schema.pricingProfiles.vehicleId, id)).then((x) => x[0]),
+    closedMissionResults({ vehicleId: id }),
   ]);
+  const net = results.reduce((s, r) => s + r.result.net, 0);
+  const owner = v.ownerId ? owners.find((o) => o.value === v.ownerId) : undefined;
+  const supplier = v.supplierId ? suppliers.find((o) => o.value === v.supplierId) : undefined;
   const contracts = await db
     .select({ id: schema.contracts.id, number: schema.contracts.number, title: schema.contracts.title, type: schema.contracts.type, status: schema.contracts.status, endDate: schema.contracts.endDate })
     .from(schema.contracts)
@@ -73,6 +80,14 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
             )}
           </>
         }
+      />
+      <RelatedLinks
+        items={[
+          { label: "Propriétaire", value: owner?.label ?? "", href: owner && can(user.role, "owners.manage") ? `/admin/proprietaires/${owner.value}` : null },
+          { label: "Fournisseur", value: supplier?.label ?? "", href: supplier && can(user.role, "suppliers.manage") ? `/admin/fournisseurs/${supplier.value}` : null },
+          { label: "Profil tarifaire", value: profile ? "Configuré" : "À configurer", href: can(user.role, "quotes.manage") ? "/admin/devis/tarifs" : null },
+          { label: `Résultat (${results.length} mission${results.length > 1 ? "s" : ""} clôturée${results.length > 1 ? "s" : ""})`, value: results.length ? fcfa(net) : "", href: "/admin/rentabilite" },
+        ]}
       />
       <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
         <div className="order-last min-w-0 xl:order-none">
