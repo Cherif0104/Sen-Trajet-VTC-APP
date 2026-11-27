@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite"],
   allowedDevOrigins: ["127.0.0.1", "localhost"],
+  devIndicators: false,
   outputFileTracingIncludes: {
     "/api/pdf/*/*": ["./public/brand/*.png"],
   },
