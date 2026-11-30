@@ -40,6 +40,9 @@ export default async function AdminQuotes({ searchParams }: PageProps<"/admin/de
             <ButtonLink href="/admin/devis/simulateur" variant="outline">
               Simulateur
             </ButtonLink>
+            <ButtonLink href="/admin/devis/express" variant="outline">
+              Devis express
+            </ButtonLink>
             <ButtonLink href="/admin/devis/nouveau">Nouveau devis</ButtonLink>
           </>
         } />

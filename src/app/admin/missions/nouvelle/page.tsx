@@ -25,7 +25,7 @@ export default async function NewMission({ searchParams }: PageProps<"/admin/mis
     requestId ? db.select().from(schema.requests).where(eq(schema.requests.id, requestId)).then((x) => x[0]) : undefined,
     quoteId ? db.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId)).then((x) => x[0]) : undefined,
   ]);
-  const sim = q?.pricing as { vehicleId?: string; days?: number; zone?: string; km?: number } | null | undefined;
+  const sim = q?.pricing as { mode?: string; vehicleId?: string; days?: number; zone?: string; km?: number; origin?: string; destination?: string; startDate?: string; endDate?: string } | null | undefined;
   const dt = (d: string | null, t: string | null) => (d ? `${d}T${t && /^\d{2}:\d{2}$/.test(t) ? t : "08:00"}` : undefined);
   return (
     <>
@@ -51,8 +51,11 @@ export default async function NewMission({ searchParams }: PageProps<"/admin/mis
                     kind: "location",
                     requestId: q.requestId ?? undefined,
                     customerId: q.customerId ?? undefined,
-                    vehicleId: sim?.vehicleId,
+                    vehicleId: sim?.vehicleId ?? undefined,
                     expectedRevenue: q.subtotal,
+                    ...(sim?.mode === "express"
+                      ? { pickup: sim.origin ?? undefined, destination: sim.destination ?? undefined, startAt: dt(sim.startDate ?? null, null), endAt: dt(sim.endDate ?? null, "20:00") }
+                      : {}),
                     notes: sim?.days ? `Selon devis ${q.number} : ${sim.days} jour(s), ${sim.km ?? 0} km estimés${sim.zone === "dakar" ? " (Dakar)" : " (hors Dakar)"}.` : `Selon devis ${q.number}.`,
                   }
                 : { kind: kind ?? "location", ...preset, ...(kind === "voyage_commercial" ? { pickup: "Dakar" } : {}) }

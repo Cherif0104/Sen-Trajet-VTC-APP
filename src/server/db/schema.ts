@@ -247,6 +247,26 @@ export const pricingProfiles = pgTable("pricing_profiles", {
   updatedAt: updatedAt(),
 });
 
+/** Prix observés sur le marché, saisis par l'équipe avec leur source : base de l'évaluateur de devis. */
+export const marketRates = pgTable("market_rates", {
+  id: id(),
+  label: text("label").notNull(),
+  unit: text("unit").notNull(),
+  origin: text("origin"),
+  destination: text("destination"),
+  vehicleType: text("vehicle_type"),
+  minPrice: integer("min_price").notNull(),
+  maxPrice: integer("max_price").notNull(),
+  proDiscountPct: integer("pro_discount_pct").notNull().default(10),
+  source: text("source"),
+  observedAt: date("observed_at"),
+  notes: text("notes"),
+  active: boolean("active").notNull().default(true),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 /* ───────── CRM & demandes ───────── */
 
 export const customers = pgTable(

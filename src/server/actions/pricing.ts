@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { prospectFrom } from "@/server/prospects";
 import { getDb, schema } from "@/server/db";
 import { audit, computeTotals, nextReference } from "@/server/core";
 import { getSettings } from "@/server/settings";
-import { UserError, adminAction, bool, int, oneOf, req, str } from "@/server/admin/util";
-import { ACCOUNT_TYPES } from "@/lib/domain";
+import { UserError, adminAction, bool, int, req, str } from "@/server/admin/util";
 import { fcfa } from "@/lib/format";
 import { simulate } from "@/lib/pricing";
 
@@ -52,27 +52,6 @@ export const savePricingProfile = adminAction("finance.manage", async (user, fd)
   return { ok: true, message: "Paramètres tarifaires enregistrés." };
 });
 
-/** Retrouve un contact existant (e-mail ou téléphone) ou l'enregistre comme prospect. */
-async function prospectFrom(fd: FormData): Promise<string> {
-  const existing = str(fd, "customerId");
-  if (existing) return existing;
-  const fullName = str(fd, "fullName");
-  const phone = str(fd, "phone");
-  const email = str(fd, "email")?.toLowerCase() ?? null;
-  if (!fullName) throw new UserError("Indiquez le nom du client ou choisissez un client existant.", { cause: "fullName" });
-  if (!phone && !email) throw new UserError("Indiquez au moins un téléphone ou un e-mail pour recontacter le prospect.", { cause: "phone" });
-  if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new UserError("E-mail invalide.", { cause: "email" });
-  const db = await getDb();
-  const conds = [email ? eq(schema.customers.email, email) : undefined, phone ? eq(schema.customers.phone, phone) : undefined].filter((c) => c !== undefined);
-  const [found] = await db.select({ id: schema.customers.id }).from(schema.customers).where(or(...conds)).limit(1);
-  if (found) return found.id;
-  const [c] = await db
-    .insert(schema.customers)
-    .values({ fullName, phone, email, type: oneOf(fd, "type", ACCOUNT_TYPES, "particulier"), companyName: str(fd, "companyName"), city: str(fd, "city"), source: "simulateur", status: "prospect" })
-    .returning({ id: schema.customers.id });
-  return c.id;
-}
-
 export const quoteFromSimulation = adminAction("quotes.manage", async (user, fd) => {
   const vehicleId = req(fd, "vehicleId", "Le véhicule");
   const db = await getDb();
@@ -97,7 +76,7 @@ export const quoteFromSimulation = adminAction("quotes.manage", async (user, fd)
   const sim = simulate(row.p, input);
   if (marginPct < row.p.minMarginPct && !bool(fd, "allowBelowMin"))
     throw new UserError(`Marge de ${marginPct} % inférieure au minimum fixé (${row.p.minMarginPct} %). Cochez « J'accepte une marge réduite » pour continuer.`, { cause: "marginPct" });
-  const customerId = await prospectFrom(fd);
+  const customerId = await prospectFrom(fd, "simulateur");
   const settings = await getSettings();
   const vehicle = `${row.brand} ${row.model}`;
   const zoneLabel = zone === "dakar" ? "Dakar" : "hors Dakar";

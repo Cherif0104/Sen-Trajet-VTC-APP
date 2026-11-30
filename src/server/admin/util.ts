@@ -18,10 +18,17 @@ export const req = (fd: FormData, key: string, label: string): string => {
   return v;
 };
 
+/** « 70.000 », « 70 000 » et « 70,5 » : un point suivi de groupes de 3 chiffres sépare les milliers. */
+const parseNumber = (v: string) => {
+  const t = v.replace(/[\s\u00a0\u202f]/g, "");
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ""));
+  return Number(t.replace(",", "."));
+};
+
 export const int = (fd: FormData, key: string): number | null => {
   const v = str(fd, key);
   if (v === null) return null;
-  const n = Number(v.replace(/\s/g, "").replace(",", "."));
+  const n = parseNumber(v);
   if (!Number.isFinite(n)) throw new UserError("Valeur numérique invalide.", { cause: key });
   return Math.round(n);
 };

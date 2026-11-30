@@ -31,6 +31,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
       .where(q.requestId ? eq(schema.missions.requestId, q.requestId) : and(eq(schema.missions.customerId, q.customerId ?? q.id), like(schema.missions.notes, `Selon devis ${q.number}%`)))
       .then((r) => r[0]),
   ]);
+  const express = (q.pricing as { mode?: string } | null)?.mode === "express" ? (q.pricing as Express) : null;
   const sim = q.pricing as { vehicle?: string; days?: number; km?: number; marginPct?: number; result?: { totalCost: number; margin: number; marginPct: number; includedKm: number; extraKm: number } } | null;
   const draft = q.status === "brouillon";
   const expired = !!q.validUntil && q.validUntil < new Date().toISOString().slice(0, 10);
@@ -88,6 +89,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
       {draft ? (
         <div className="space-y-4">
           {sim?.result && <SimulationCard sim={sim} />}
+          {express && <ExpressCard p={express} />}
           <Card title="Modifier le brouillon">
             <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
           </Card>
@@ -129,6 +131,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
           </Card>
           <div className="space-y-6">
             {sim?.result && <SimulationCard sim={sim} />}
+            {express && <ExpressCard p={express} />}
             <Card title="Client">
               <KeyValues
                 className="sm:grid-cols-1"
@@ -191,6 +194,28 @@ function SimulationCard({ sim }: { sim: { vehicle?: string; days?: number; km?: 
         ]}
       />
       <p className="mt-3 text-xs text-muted-foreground">Estimation faite avant la prestation. Les dépenses réelles de la mission apparaissent dans Rentabilité pour comparer.</p>
+    </Card>
+  );
+}
+
+type Express = { service: string; unitPrice: number; quantity: number; professional: boolean; discountPct: number; relayedBy: string | null; message: string | null };
+
+function ExpressCard({ p }: { p: Express }) {
+  return (
+    <Card title="Demande d'origine (usage interne)">
+      <KeyValues
+        className="sm:grid-cols-2"
+        items={[
+          ["Transmise par", p.relayedBy],
+          ["Tarif", p.professional && p.discountPct > 0 ? `Professionnel, remise de ${String(p.discountPct).replace(".", ",")} %` : "Standard"],
+        ]}
+      />
+      {p.message && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-muted-foreground">Message collé</summary>
+          <p className="mt-2 rounded-lg bg-mist p-3 whitespace-pre-line">{p.message}</p>
+        </details>
+      )}
     </Card>
   );
 }
