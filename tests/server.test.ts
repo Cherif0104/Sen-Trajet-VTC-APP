@@ -69,7 +69,7 @@ describe("PDF", () => {
     expect(Buffer.from(bytes.slice(0, 5)).toString()).toBe("%PDF-");
   });
 
-  it("appose logo et cachet sur une facture émise", async () => {
+  it("appose logo et cachet, brouillon compris", async () => {
     const { readFile } = await import("node:fs/promises");
     const logo = new Uint8Array(await readFile("public/brand/logo-document.png"));
     const base = {
@@ -90,8 +90,9 @@ describe("PDF", () => {
     };
     const final = await renderCommercialPdf({ ...base, isFinal: true });
     const draft = await renderCommercialPdf({ ...base, isFinal: false });
+    const noStamp = await renderCommercialPdf({ ...base, isFinal: false, stamp: null });
     expect(Buffer.from(final.slice(0, 5)).toString()).toBe("%PDF-");
-    expect(final.length).toBeGreaterThan(draft.length);
+    expect(draft.length).toBeGreaterThan(noStamp.length + 1000);
   });
 });
 

@@ -18,8 +18,8 @@ export function ExpenseForm({ finance, vehicles = [], suppliers = [], employees 
         <TextField name="spentAt" type="date" label="Date" defaultValue={today} max={today} />
         <TextField name="amountHt" type="number" min={1} label={finance ? "Montant HT" : "Montant (FCFA)"} required />
         {finance && <TextField name="taxAmount" type="number" min={0} label="TVA" defaultValue={0} />}
-        {vehicles.length > 0 && <SelectField name="vehicleId" label="Véhicule concerné" options={vehicles} placeholder="Aucun" />}
-        {finance && <SelectField name="supplierId" label="Fournisseur enregistré" options={suppliers} placeholder="Aucun" />}
+        {vehicles.length > 0 && <SelectField name="vehicleId" create="vehicule" label="Véhicule concerné" options={vehicles} placeholder="Aucun" />}
+        {finance && <SelectField name="supplierId" create="fournisseur" label="Fournisseur enregistré" options={suppliers} placeholder="Aucun" />}
         {finance && <TextField name="supplier" label="Autre fournisseur (texte libre)" />}
         {finance && employees.length > 0 && <SelectField name="employeeId" label="Membre du personnel concerné" options={employees} placeholder="Aucun" />}
       </div>

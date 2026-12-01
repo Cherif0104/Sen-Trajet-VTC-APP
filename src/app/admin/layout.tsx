@@ -1,5 +1,6 @@
 import { and, eq, lt } from "drizzle-orm";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
+import { PermissionsProvider } from "@/components/app/permissions-context";
 import { requirePermission } from "@/server/auth";
 import { logout } from "@/server/actions/public";
 import { getDb, schema } from "@/server/db";
@@ -8,7 +9,7 @@ import { pendingApprovalCount } from "@/server/approvals";
 import { getSettings } from "@/server/settings";
 import { roleLabel } from "@/lib/domain";
 import { isoDayFromNow } from "@/lib/format";
-import { can, type Permission } from "@/lib/permissions";
+import { ROLE_PERMISSIONS, can, type Permission } from "@/lib/permissions";
 
 export const metadata = { title: { default: "Back-office", template: "%s · Back-office SENTRAJET" }, robots: { index: false } };
 
@@ -132,7 +133,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       user={{ name: user.fullName, subtitle: roleLabel(user.role) }}
       sections={visible}
     >
-      {children}
+      <PermissionsProvider perms={ROLE_PERMISSIONS[user.role] ?? []}>{children}</PermissionsProvider>
     </AppShell>
   );
 }

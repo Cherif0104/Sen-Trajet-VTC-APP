@@ -87,12 +87,12 @@ export default async function ContentPage() {
             <TextAreaField name="directorMessage" label="Le mot du directeur" rows={4} defaultValue={s.documents.directorMessage} hint="Texte libre signé par le représentant légal, imprimé sur les devis." />
             <TextAreaField name="bankDetails" label="Coordonnées de paiement" rows={3} defaultValue={s.documents.bankDetails} placeholder="Ex. Wave : 78 … · Banque : … · IBAN : …" />
             <TextAreaField name="footerNote" label="Mention complémentaire en bas de page" rows={2} defaultValue={s.documents.footerNote} />
-            <CheckboxField name="applyStamp" label="Apposer le cachet et la signature sur les devis envoyés et les factures émises" hint="Jamais sur les brouillons." defaultChecked={s.documents.applyStamp} />
+            <CheckboxField name="applyStamp" label="Apposer le cachet et la signature sur les devis et les factures" hint="Sur tous les documents, brouillons compris (ceux-ci portent la mention BROUILLON). Jamais sur un document annulé." defaultChecked={s.documents.applyStamp} />
           </Section>
         )}
 
         {canSettings && (
-          <Section id="stamp" title="Cachet et signature" description="Stocké de façon privée : il n'est jamais accessible depuis le site public et n'est apposé que par le serveur sur les documents émis.">
+          <Section id="stamp" title="Cachet et signature" description="Stocké de façon privée : il n'est jamais accessible depuis le site public et n'est apposé que par le serveur, sur les devis et factures (brouillons compris).">
             {s.branding.stampFileId ? (
               <div className="flex items-center justify-center rounded-lg border border-border bg-white p-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

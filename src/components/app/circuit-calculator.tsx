@@ -544,7 +544,7 @@ function CircuitBody({ vehicles, suppliers, customers, defaults, taxRate, canSav
             </Button>
           </div>
           {existing ? (
-            <SelectField name="customerId" label="Client ou prospect" options={customers} placeholder="Choisir" />
+            <SelectField name="customerId" create="client" label="Client ou prospect" options={customers} placeholder="Choisir" />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField name="fullName" label="Nom et prénom" required />

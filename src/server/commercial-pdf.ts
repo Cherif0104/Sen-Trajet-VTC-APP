@@ -9,7 +9,7 @@ import { fcfa, fdate } from "@/lib/format";
 type Quote = typeof schema.quotes.$inferSelect;
 type Invoice = typeof schema.invoices.$inferSelect;
 
-/** PDF d'un devis ou d'une facture, avec logo et cachet pour les documents définitifs. */
+/** PDF d'un devis ou d'une facture, avec logo et cachet de l'entreprise (sauf document annulé). */
 export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quote | Invoice) {
   const db = await getDb();
   const [customer] = doc.customerId ? await db.select().from(schema.customers).where(eq(schema.customers.id, doc.customerId)).limit(1) : [];
@@ -23,7 +23,7 @@ export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quot
   const isFinal = doc.status !== "brouillon" && doc.status !== "annulee";
   const [logo, stamp] = await Promise.all([
     loadImageBytes(settings.branding.documentLogoUrl),
-    isFinal && settings.documents.applyStamp ? loadFileBytes(settings.branding.stampFileId) : null,
+    doc.status !== "annulee" && settings.documents.applyStamp ? loadFileBytes(settings.branding.stampFileId) : null,
   ]);
 
   const bytes = await renderCommercialPdf({
@@ -47,6 +47,7 @@ export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quot
     },
     items: doc.items,
     subtotal: doc.subtotal,
+    discount: doc.discountAmount ? { amount: doc.discountAmount, pct: doc.discountPct, label: doc.discountLabel } : null,
     taxRate: doc.taxRate,
     taxAmount: doc.taxAmount,
     total: doc.total,

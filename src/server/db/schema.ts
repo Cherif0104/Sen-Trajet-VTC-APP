@@ -26,6 +26,8 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
 
 export type LineItem = { label: string; quantity: number; unitPrice: number };
+/** Version précédente d'un devis ou d'une facture modifié après envoi. */
+export type DocRevision = { at: string; by: string | null; byName: string | null; reason: string | null; previous: { items: LineItem[]; subtotal: number; discountAmount: number; taxRate: number; total: number; notes: string | null } };
 
 /* ───────── Comptes & accès ───────── */
 
@@ -365,6 +367,11 @@ export const quotes = pgTable("quotes", {
   total: integer("total").notNull().default(0),
   validUntil: date("valid_until"),
   notes: text("notes"),
+  /** Remise sur le total HT : pourcentage (null si montant fixe) et montant déduit. Le total HT est net de remise. */
+  discountPct: doublePrecision("discount_pct"),
+  discountAmount: integer("discount_amount").notNull().default(0),
+  discountLabel: text("discount_label"),
+  revisions: jsonb("revisions").$type<DocRevision[]>().notNull().default([]),
   /** Paramètres et résultat du simulateur tarifaire, pour comparer plus tard le devis au réel. */
   pricing: jsonb("pricing").$type<Record<string, unknown>>(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -600,6 +607,11 @@ export const invoices = pgTable("invoices", {
   issuedAt: date("issued_at"),
   dueAt: date("due_at"),
   notes: text("notes"),
+  /** Remise sur le total HT : pourcentage (null si montant fixe) et montant déduit. Le total HT est net de remise. */
+  discountPct: doublePrecision("discount_pct"),
+  discountAmount: integer("discount_amount").notNull().default(0),
+  discountLabel: text("discount_label"),
+  revisions: jsonb("revisions").$type<DocRevision[]>().notNull().default([]),
   /** Prestation (mission) facturée : une seule facture active par mission. */
   missionId: uuid("mission_id").references((): AnyPgColumn => missions.id, { onDelete: "set null" }),
   /** Jeton aléatoire du lien de téléchargement envoyé au client. */

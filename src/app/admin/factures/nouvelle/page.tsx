@@ -44,6 +44,7 @@ export default async function NewInvoice({ searchParams }: PageProps<"/admin/fac
             customerId: quote?.customerId ?? request?.customerId,
             items: quote?.items ?? (label ? [{ label, quantity: 1, unitPrice: 0 }] : []),
             taxRate: quote?.taxRate ?? settings.finance.taxRate,
+            discount: quote?.discountAmount ? { pct: quote.discountPct, amount: quote.discountAmount, label: quote.discountLabel } : null,
             dueAt,
             notes: settings.finance.paymentTerms,
           }}

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq, like, ne } from "drizzle-orm";
 import { Download } from "lucide-react";
 import { QuoteForm } from "@/components/app/quote-form";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
@@ -8,7 +8,8 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { customerOptions } from "@/server/queries/admin";
-import { deleteDraftQuote, duplicateQuote, sendQuote, setQuoteStatus } from "@/server/actions/admin-commercial";
+import { deleteQuote, duplicateQuote, saveQuoteNotes, sendQuote, setQuoteStatus } from "@/server/actions/admin-commercial";
+import { DocNotesForm, DocTotals, RevisionsCard } from "@/components/app/doc-extras";
 import { QUOTE_STATUSES } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 import { can } from "@/lib/permissions";
@@ -23,8 +24,12 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
   const [customer, request, invoice, customers, mission] = await Promise.all([
     q.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, q.customerId)).then((r) => r[0]) : undefined,
     q.requestId ? db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)).then((r) => r[0]) : undefined,
-    db.select({ id: schema.invoices.id, number: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.quoteId, q.id)).then((r) => r[0]),
-    q.status === "brouillon" ? customerOptions() : Promise.resolve([]),
+    db
+      .select({ id: schema.invoices.id, number: schema.invoices.number })
+      .from(schema.invoices)
+      .where(and(eq(schema.invoices.quoteId, q.id), ne(schema.invoices.status, "annulee")))
+      .then((r) => r[0]),
+    customerOptions(),
     db
       .select({ id: schema.missions.id, reference: schema.missions.reference })
       .from(schema.missions)
@@ -67,6 +72,11 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
                 {customer?.email || request?.email ? "Envoyer au client" : "Marquer comme envoyé"}
               </ConfirmActionButton>
             )}
+            {q.status === "envoye" && (
+              <ConfirmActionButton action={sendQuote} fields={{ id: q.id }} variant="outline" confirm={customer?.email || request?.email ? `Renvoyer le devis ${q.number} (${fcfa(q.total)} TTC) au client par e-mail ?` : `Le client n'a pas d'e-mail : transmettez-lui le PDF à jour par WhatsApp.`}>
+                Renvoyer au client
+              </ConfirmActionButton>
+            )}
             {q.status === "accepte" && can(user.role, "invoices.manage") && !invoice && <ButtonLink href={`/admin/factures/nouvelle?devis=${q.id}`}>Générer la facture</ButtonLink>}
             {q.status === "accepte" && can(user.role, "missions.manage") && !mission && (
               <ButtonLink href={`/admin/missions/nouvelle?devis=${q.id}`} variant="outline">
@@ -96,7 +106,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
             <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
           </Card>
           <div className="flex justify-end">
-            <ConfirmActionButton action={deleteDraftQuote} fields={{ id: q.id }} confirm="Supprimer définitivement ce brouillon ?" variant="ghost" className="text-destructive">
+            <ConfirmActionButton action={deleteQuote} fields={{ id: q.id }} confirm="Supprimer définitivement ce brouillon ?" variant="ghost" className="text-destructive">
               Supprimer le brouillon
             </ConfirmActionButton>
           </div>
@@ -124,17 +134,23 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
                 ))}
               </tbody>
             </table>
-            <div className="mt-4 ml-auto max-w-xs space-y-1 text-sm">
-              <p className="flex justify-between"><span>Total HT</span><span>{fcfa(q.subtotal)}</span></p>
-              <p className="flex justify-between"><span>TVA {q.taxRate} %</span><span>{fcfa(q.taxAmount)}</span></p>
-              <p className="flex justify-between border-t border-border pt-1 text-base font-semibold"><span>Total TTC</span><span>{fcfa(q.total)}</span></p>
-            </div>
-            {q.notes && <p className="mt-4 rounded-lg bg-mist p-3 text-sm whitespace-pre-line">{q.notes}</p>}
+            <DocTotals d={q} />
+            {invoice ? (
+              <p className="mt-4 text-sm text-muted-foreground">La facture {invoice.number} a été établie à partir de ce devis : les montants se modifient sur la facture.</p>
+            ) : (
+              <details className="mt-5 rounded-xl border border-border p-3 open:pb-4">
+                <summary className="cursor-pointer text-sm font-semibold">Modifier le devis (lignes, remise, client, validité)</summary>
+                <p className="mt-2 mb-4 text-xs text-muted-foreground">La version précédente est gardée dans l&apos;historique. Renvoyez ensuite le devis pour que le client reçoive la nouvelle version.</p>
+                <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
+              </details>
+            )}
           </Card>
           <div className="space-y-6">
             {sim?.result && <SimulationCard sim={sim} />}
             {express && <ExpressCard p={express} />}
           {circuit && <CircuitCard p={circuit} />}
+            <DocNotesForm action={saveQuoteNotes} id={q.id} notes={q.notes} title="Conditions et remarques" hint="Modifiables à tout moment : le PDF du devis est mis à jour dès l'enregistrement." />
+            <RevisionsCard revisions={q.revisions} />
             <Card title="Client">
               <KeyValues
                 className="sm:grid-cols-1"
@@ -167,13 +183,18 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  Réponse enregistrée{q.respondedAt ? ` le ${fdatetime(q.respondedAt)}` : ""}. Pour reprendre l&apos;offre, dupliquez le devis en nouveau brouillon.
+                  Réponse enregistrée{q.respondedAt ? ` le ${fdatetime(q.respondedAt)}` : ""}. Vous pouvez encore modifier le devis ci-contre, ou le dupliquer en nouveau brouillon.
                 </p>
               )}
               <div className="mt-4 border-t border-border pt-4">
                 <ConfirmActionButton action={duplicateQuote} fields={{ id: q.id }} confirm="Créer un nouveau brouillon à partir de ce devis ?" variant="ghost">
                   Dupliquer en nouveau brouillon
                 </ConfirmActionButton>
+                {!invoice && (
+                  <ConfirmActionButton action={deleteQuote} fields={{ id: q.id }} confirm={`Supprimer définitivement le devis ${q.number} ? Il disparaîtra aussi de l'espace du client.`} variant="ghost" className="text-destructive">
+                    Supprimer le devis
+                  </ConfirmActionButton>
+                )}
               </div>
             </Card>
           </div>

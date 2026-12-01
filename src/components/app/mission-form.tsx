@@ -40,12 +40,12 @@ export function MissionForm({
       <div className="grid gap-4 md:grid-cols-2">
         <SelectField name="kind" label="Type d'exploitation" options={MISSION_KINDS} defaultValue={mission?.kind ?? defaults.kind ?? "location"} />
         <SelectField name="contractId" label="Contrat de mise à disposition" options={options.contracts ?? []} placeholder="Aucun (hors contrat)" defaultValue={mission?.contractId ?? ""} hint="Pour les missions d'entreprise : le client du contrat est repris." />
-        <SelectField name="customerId" label="Client" hint="Facultatif pour un voyage commercial sans réservation." options={options.customers} placeholder="Aucun client lié" defaultValue={mission?.customerId ?? defaults.customerId ?? ""} />
+        <SelectField name="customerId" create="client" label="Client" hint="Facultatif pour un voyage commercial sans réservation." options={options.customers} placeholder="Aucun client lié" defaultValue={mission?.customerId ?? defaults.customerId ?? ""} />
         <SelectField name="status" label="Statut" options={MISSION_STATUSES} defaultValue={mission?.status ?? "planifiee"} />
         <TextField name="startAt" type="datetime-local" label="Début (heure de Dakar)" required defaultValue={local(mission?.startAt) || defaults.startAt} />
         <TextField name="endAt" type="datetime-local" label="Fin prévue" defaultValue={local(mission?.endAt) || defaults.endAt} />
-        <SelectField name="vehicleId" label="Véhicule" options={options.vehicles} placeholder="À affecter" defaultValue={mission?.vehicleId ?? defaults.vehicleId ?? ""} />
-        <SelectField name="driverId" label="Chauffeur" options={options.drivers} placeholder="À affecter" defaultValue={mission?.driverId ?? defaults.driverId ?? ""} />
+        <SelectField name="vehicleId" create="vehicule" label="Véhicule" options={options.vehicles} placeholder="À affecter" defaultValue={mission?.vehicleId ?? defaults.vehicleId ?? ""} />
+        <SelectField name="driverId" create="chauffeur" label="Chauffeur" options={options.drivers} placeholder="À affecter" defaultValue={mission?.driverId ?? defaults.driverId ?? ""} />
         <TextField name="pickup" label="Prise en charge" defaultValue={mission?.pickup ?? defaults.pickup} />
         <TextField name="destination" label="Destination" defaultValue={mission?.destination ?? defaults.destination} />
         <TextField name="plannedKm" type="number" inputMode="numeric" min={0} label="Kilométrage prévu" defaultValue={mission?.plannedKm} />

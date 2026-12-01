@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useActionState, useContext, useEffect, useId, useRef } from "react";
+import { createContext, useActionState, useContext, useEffect, useId, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -11,6 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { initialState, type ActionState } from "@/lib/action-state";
+import { QuickCreate } from "@/components/app/quick-create";
+import type { QuickKind } from "@/lib/quick-create";
 
 const FormStateContext = createContext<ActionState | undefined>(undefined);
 export function useFormState(explicit?: ActionState) {
@@ -177,12 +179,17 @@ export function SelectField({
   defaultValue,
   options,
   placeholder,
+  create,
   ...props
 }: Common & {
   options: readonly { value: string; label: string }[];
   placeholder?: string;
+  /** Ajoute « + Nouveau … » pour créer la référence absente de la liste. */
+  create?: QuickKind;
 } & Omit<React.ComponentProps<"select">, "name" | "defaultValue">) {
   state = useFormState(state);
+  const [added, setAdded] = useState<{ value: string; label: string }[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
   const uid = useId();
   const fid = `${name}-${uid}`;
   const error = state?.errors?.[name];
@@ -191,13 +198,13 @@ export function SelectField({
       <div className="relative">
         <select
           // Remonté après une erreur : la réinitialisation du formulaire par React ne restaure pas un select non contrôlé.
-          key={props.value !== undefined ? undefined : String(state?.values?.[name] ?? "")}
+          key={props.value !== undefined ? undefined : `${picked ?? ""}|${String(state?.values?.[name] ?? "")}`}
           id={fid}
           name={name}
           required={required}
           aria-invalid={!!error || undefined}
           defaultValue={
-            props.value !== undefined ? undefined : (state?.values?.[name] ?? (defaultValue === null || defaultValue === undefined ? "" : String(defaultValue)))
+            props.value !== undefined ? undefined : (picked ?? state?.values?.[name] ?? (defaultValue === null || defaultValue === undefined ? "" : String(defaultValue)))
           }
           className={cn(
             "h-11 w-full appearance-none rounded-lg border border-input bg-white pr-9 pl-3 text-[0.95rem] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive",
@@ -205,7 +212,7 @@ export function SelectField({
           {...props}
         >
           {placeholder !== undefined && <option value="">{placeholder}</option>}
-          {options.map((o) => (
+          {[...options, ...added.filter((a) => !options.some((o) => o.value === a.value))].map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -215,6 +222,17 @@ export function SelectField({
           <path d="m6 9 6 6 6-6" />
         </svg>
       </div>
+      {create && (
+        <div className="mt-1 flex justify-end">
+          <QuickCreate
+            kind={create}
+            onCreated={(o) => {
+              setAdded((l) => [...l, o]);
+              setPicked(o.value);
+            }}
+          />
+        </div>
+      )}
     </FormField>
   );
 }

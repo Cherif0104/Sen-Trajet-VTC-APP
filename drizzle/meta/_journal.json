@@ -71,6 +71,13 @@
       "when": 1796127494439,
       "tag": "0009_tarifs_secs",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796149429648,
+      "tag": "0010_remises_revisions",
+      "breakpoints": true
     }
   ]
 }

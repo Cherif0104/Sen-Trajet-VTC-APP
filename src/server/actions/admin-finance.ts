@@ -3,11 +3,11 @@
 import { ACTIVE_INVOICE, deliverInvoice, invoicePaid, newShareToken, revalidateInvoice, syncInvoice } from "@/server/billing";
 import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
-import { parseLines } from "@/lib/line-items";
+import { parseDocument, revisionOf } from "../documents";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "../db";
-import { audit, computeTotals, nextReference, notifyUser, queueEmail } from "../core";
+import { audit, nextReference, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
 import { storeFile, validateFile } from "../files";
 import { employeeOfUser, openApproval } from "../approvals";
@@ -17,7 +17,6 @@ import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, User
 import { CONTRACT_EVENT_KINDS, CONTRACT_STATUSES, CONTRACT_TYPES, EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
-import type { LineItem } from "../db/schema";
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -126,29 +125,36 @@ export const addContractEvent = adminAction("contracts.manage", async (user, fd)
 
 /* ───────── Factures ───────── */
 
-function parseItems(fd: FormData): LineItem[] {
-  const { items, error } = parseLines(fd.getAll("item_label").map(String), fd.getAll("item_qty").map(String), fd.getAll("item_price").map(String));
-  if (error) throw new UserError(error, { cause: "items" });
-  return items;
-}
-
 export const saveInvoice = adminAction("invoices.manage", async (user, fd) => {
   const db = await getDb();
   const id = str(fd, "id");
-  const items = parseItems(fd);
-  const taxRate = int(fd, "taxRate") ?? 0;
-  if (taxRate < 0 || taxRate > 100) throw new UserError("Taux de TVA invalide.", { cause: "taxRate" });
+  const doc = parseDocument(fd);
   const customerId = req(fd, "customerId", "Le client");
-  const data = { items, taxRate, ...computeTotals(items, taxRate), customerId, dueAt: dateOrNull(fd, "dueAt"), notes: str(fd, "notes"), updatedAt: new Date() };
+  const data = { ...doc, customerId, dueAt: dateOrNull(fd, "dueAt"), notes: str(fd, "notes"), updatedAt: new Date() };
   if (id) {
     const [inv] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id));
     if (!inv) throw new UserError("Facture introuvable.");
-    if (inv.status !== "brouillon") throw new UserError("Une facture émise ne peut plus être modifiée. Annulez-la et créez-en une nouvelle.");
+    if (inv.status === "annulee") throw new UserError("Une facture annulée ne peut plus être modifiée.");
     const schedule = data.total === inv.total ? inv.schedule : [];
-    await db.update(schema.invoices).set({ ...data, schedule }).where(eq(schema.invoices.id, id));
-    await audit(user.id, "invoice.update", "invoice", id);
-    revalidatePath(`/admin/factures/${id}`);
-    return { ok: true, message: data.total !== inv.total && inv.schedule.length ? "Brouillon enregistré. Le total a changé : l'échéancier a été retiré, redéfinissez-le." : "Brouillon enregistré." };
+    if (inv.status === "brouillon") {
+      await db.update(schema.invoices).set({ ...data, schedule }).where(eq(schema.invoices.id, id));
+      await audit(user.id, "invoice.update", "invoice", id);
+      revalidatePath(`/admin/factures/${id}`);
+      return { ok: true, message: data.total !== inv.total && inv.schedule.length ? "Brouillon enregistré. Le total a changé : l'échéancier a été retiré, redéfinissez-le." : "Brouillon enregistré." };
+    }
+    const reason = str(fd, "reason");
+    if (!reason) throw new UserError("Indiquez le motif de la modification (ex. « Remise de 10 % accordée par écrit le 01/12 »).", { cause: "reason" });
+    if (inv.issuedAt) await assertPeriodOpen(db, inv.issuedAt);
+    const paid = await invoicePaid(db, inv);
+    if (data.total < paid) throw new UserError(`Le client a déjà réglé ${fcfa(paid)} : le nouveau total ne peut pas être inférieur.`, { cause: "items" });
+    const revision = revisionOf(inv, user, reason);
+    await db.transaction(async (tx) => {
+      await tx.update(schema.invoices).set({ ...data, schedule, revisions: [...inv.revisions, revision] }).where(eq(schema.invoices.id, id));
+      await syncInvoice(tx, id);
+    });
+    await audit(user.id, "invoice.revise", "invoice", id, { reason, before: inv.total, after: data.total });
+    revalidateInvoice(id);
+    return { ok: true, message: "Facture corrigée. Le PDF et le lien du client sont à jour ; renvoyez-la pour le prévenir." };
   }
   const quoteId = str(fd, "quoteId");
   const requestId = str(fd, "requestId");
@@ -165,6 +171,28 @@ export const saveInvoice = adminAction("invoices.manage", async (user, fd) => {
   });
   await audit(user.id, "invoice.create", "invoice", row.id);
   redirect(`/admin/factures/${row.id}`);
+});
+
+/** Mentions et conditions : modifiables à tout moment, le PDF les reprend aussitôt. */
+export const saveInvoiceNotes = adminAction("invoices.manage", async (user, fd) => {
+  const id = req(fd, "id", "La facture");
+  const db = await getDb();
+  const done = await db.update(schema.invoices).set({ notes: str(fd, "notes"), updatedAt: new Date() }).where(eq(schema.invoices.id, id)).returning({ id: schema.invoices.id });
+  if (!done.length) throw new UserError("Facture introuvable.");
+  await audit(user.id, "invoice.notes", "invoice", id);
+  revalidateInvoice(id);
+  return { ok: true, message: "Mentions enregistrées : le PDF est à jour." };
+});
+
+/** Seul un brouillon se supprime : une facture émise garde son numéro et s'annule. */
+export const deleteDraftInvoice = buttonAction("invoices.manage", async (user, fd) => {
+  const id = req(fd, "id", "La facture");
+  const db = await getDb();
+  const [inv] = await db.delete(schema.invoices).where(and(eq(schema.invoices.id, id), eq(schema.invoices.status, "brouillon"))).returning({ number: schema.invoices.number, total: schema.invoices.total });
+  if (!inv) throw new UserError("Seul un brouillon peut être supprimé. Une facture émise s'annule.");
+  await audit(user.id, "invoice.delete", "invoice", id, inv);
+  revalidateInvoice();
+  redirect("/admin/factures");
 });
 
 export const issueInvoice = buttonAction("invoices.manage", async (user, fd) => {

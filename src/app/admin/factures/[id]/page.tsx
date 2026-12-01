@@ -10,7 +10,8 @@ import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
 import { customerOptions } from "@/server/queries/admin";
-import { cancelInvoice, issueInvoice } from "@/server/actions/admin-finance";
+import { cancelInvoice, deleteDraftInvoice, issueInvoice, saveInvoiceNotes } from "@/server/actions/admin-finance";
+import { DocNotesForm, DocTotals, RevisionsCard } from "@/components/app/doc-extras";
 import { InvoicePayment, InvoiceSchedule, InvoiceShare } from "@/components/app/billing-forms";
 import { scheduleStatus } from "@/lib/installments";
 import { shareUrl } from "@/server/billing";
@@ -27,7 +28,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
   const [customer, payments, customers, quote, request, mission, collected] = await Promise.all([
     inv.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, inv.customerId)).then((r) => r[0]) : undefined,
     db.select().from(schema.payments).where(eq(schema.payments.invoiceId, id)).orderBy(desc(schema.payments.paidAt)),
-    inv.status === "brouillon" ? customerOptions() : Promise.resolve([]),
+    inv.status !== "annulee" ? customerOptions() : Promise.resolve([]),
     inv.quoteId ? db.select({ id: schema.quotes.id, number: schema.quotes.number }).from(schema.quotes).where(eq(schema.quotes.id, inv.quoteId)).then((r) => r[0]) : undefined,
     inv.requestId ? db.select({ id: schema.requests.id, reference: schema.requests.reference }).from(schema.requests).where(eq(schema.requests.id, inv.requestId)).then((r) => r[0]) : undefined,
     inv.missionId ? db.select({ id: schema.missions.id, reference: schema.missions.reference }).from(schema.missions).where(eq(schema.missions.id, inv.missionId)).then((r) => r[0]) : undefined,
@@ -75,7 +76,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
               <Download className="size-4" /> PDF
             </ButtonLink>
             {draft && (
-              <ConfirmActionButton action={issueInvoice} fields={{ id: inv.id }} confirm={`Émettre la facture ${inv.number} (${fcfa(inv.total)} TTC) ? Elle ne sera plus modifiable et le client sera notifié.`}>
+              <ConfirmActionButton action={issueInvoice} fields={{ id: inv.id }} confirm={`Émettre la facture ${inv.number} (${fcfa(inv.total)} TTC) ? Le client sera notifié. Une correction restera possible, avec son motif.`}>
                 Émettre la facture
               </ConfirmActionButton>
             )}
@@ -88,9 +89,16 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
         }
       />
       {draft ? (
-        <Card title="Modifier le brouillon">
-          <InvoiceForm invoice={inv} customers={customers} defaults={{ taxRate: inv.taxRate }} />
-        </Card>
+        <div className="space-y-4">
+          <Card title="Modifier le brouillon">
+            <InvoiceForm invoice={inv} customers={customers} defaults={{ taxRate: inv.taxRate }} />
+          </Card>
+          <div className="flex justify-end">
+            <ConfirmActionButton action={deleteDraftInvoice} fields={{ id: inv.id }} confirm={`Supprimer définitivement le brouillon ${inv.number} ?`} variant="ghost" className="text-destructive">
+              Supprimer le brouillon
+            </ConfirmActionButton>
+          </div>
+        </div>
       ) : (
         <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
           <Card title="Détail">
@@ -114,15 +122,24 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
                 ))}
               </tbody>
             </table>
-            <div className="mt-4 ml-auto max-w-xs space-y-1 text-sm">
-              <p className="flex justify-between"><span>Total HT</span><span>{fcfa(inv.subtotal)}</span></p>
-              <p className="flex justify-between"><span>TVA {inv.taxRate} %</span><span>{fcfa(inv.taxAmount)}</span></p>
-              <p className="flex justify-between border-t border-border pt-1 text-base font-semibold"><span>Total TTC</span><span>{fcfa(inv.total)}</span></p>
+            <DocTotals d={inv}>
               <p className="flex justify-between text-emerald-700"><span>Déjà réglé</span><span>{fcfa(inv.amountPaid)}</span></p>
               <p className="flex justify-between font-semibold"><span>Reste dû</span><span>{fcfa(remaining)}</span></p>
-            </div>
+            </DocTotals>
+            {inv.status !== "annulee" && (
+              <details className="mt-5 rounded-xl border border-border p-3 open:pb-4">
+                <summary className="cursor-pointer text-sm font-semibold">Corriger la facture (lignes, remise, client, échéance)</summary>
+                <p className="mt-2 mb-4 text-xs text-muted-foreground">
+                  Le numéro reste le même ; la version précédente et le motif sont gardés dans l&apos;historique. Le PDF et le lien du client sont mis à jour aussitôt.
+                  {inv.amountPaid > 0 ? ` Le nouveau total ne peut pas être inférieur aux ${fcfa(inv.amountPaid)} déjà réglés.` : ""}
+                </p>
+                <InvoiceForm invoice={inv} customers={customers} defaults={{ taxRate: inv.taxRate }} />
+              </details>
+            )}
           </Card>
           <div className="space-y-6">
+            {inv.status !== "annulee" && <DocNotesForm action={saveInvoiceNotes} id={inv.id} notes={inv.notes} title="Mentions et conditions" hint="Modifiables à tout moment : le PDF de la facture est mis à jour dès l'enregistrement." />}
+            <RevisionsCard revisions={inv.revisions} />
             <Card title="Client">
               <KeyValues
                 className="sm:grid-cols-1"

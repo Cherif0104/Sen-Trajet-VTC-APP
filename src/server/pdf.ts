@@ -48,6 +48,8 @@ export type PdfDocInput = {
   client: { name: string; company?: string | null; email?: string | null; phone?: string | null; address?: string | null };
   items: LineItem[];
   subtotal: number;
+  /** Remise déduite du total brut HT ; `subtotal` est déjà net de remise. */
+  discount?: { amount: number; pct: number | null; label: string | null } | null;
   taxRate: number;
   taxAmount: number;
   total: number;
@@ -56,7 +58,7 @@ export type PdfDocInput = {
   /** Échéancier de paiement accordé, déjà mis en forme (une tranche par ligne). */
   scheduleText?: string | null;
   settings: SiteSettings;
-  /** Document émis (devis envoyé, facture émise) : seul cas où le cachet est apposé. */
+  /** Document émis (devis envoyé, facture émise) ; un brouillon porte la mention BROUILLON. */
   isFinal?: boolean;
   logo?: Uint8Array | null;
   stamp?: Uint8Array | null;
@@ -91,7 +93,7 @@ export async function renderCommercialPdf(input: PdfDocInput): Promise<Uint8Arra
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const italic = await pdf.embedFont(StandardFonts.HelveticaOblique);
   const logo = input.logo ? await pdf.embedPng(input.logo).catch(() => null) : null;
-  const applyStamp = !!input.isFinal && input.settings.documents.applyStamp;
+  const applyStamp = input.settings.documents.applyStamp;
   const stamp = applyStamp && input.stamp ? await pdf.embedPng(input.stamp).catch(() => null) : null;
   const c = input.settings.company;
   const docs = input.settings.documents;
@@ -188,8 +190,15 @@ export async function renderCommercialPdf(input: PdfDocInput): Promise<Uint8Arra
   page.drawLine({ start: { x: M, y: y + 12 }, end: { x: width - M, y: y + 12 }, thickness: 0.6, color: LINE });
 
   /* Totaux */
+  const d = input.discount;
   const totals: [string, string][] = [
-    ["Total HT", money(input.subtotal)],
+    ...(d?.amount
+      ? ([
+          ["Total brut HT", money(input.subtotal + d.amount)],
+          [`${d.label || "Remise"}${d.pct ? ` (${String(d.pct).replace(".", ",")} %)` : ""}`, `- ${money(d.amount)}`],
+        ] as [string, string][])
+      : []),
+    [d?.amount ? "Total HT après remise" : "Total HT", money(input.subtotal)],
     [`TVA (${input.taxRate} %)`, money(input.taxAmount)],
   ];
   const paid = input.amountPaid ?? 0;

@@ -130,7 +130,7 @@ export default async function FinancesPage({ searchParams }: PageProps<"/admin/f
           <Card title="Reversement à un propriétaire">
             <div id="reversement" />
             <ActionForm action={recordOwnerPayout} className="space-y-4" resetOnSuccess>
-              <SelectField name="ownerId" label="Propriétaire" required options={owners} placeholder="Choisir" defaultValue={preOwner} />
+              <SelectField name="ownerId" create="proprietaire" label="Propriétaire" required options={owners} placeholder="Choisir" defaultValue={preOwner} />
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField name="amount" type="number" label="Montant (FCFA)" required />
                 <TextField name="paidAt" type="date" label="Date" defaultValue={today} max={today} />

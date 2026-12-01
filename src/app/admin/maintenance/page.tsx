@@ -18,7 +18,7 @@ function MaintenanceFields({ m, vehicles, vehicleId }: { m?: Row; vehicles: { va
     <>
       {m && <input type="hidden" name="id" value={m.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField name="vehicleId" label="Véhicule" required options={vehicles} placeholder="Choisir" defaultValue={m?.vehicleId ?? vehicleId ?? ""} />
+        <SelectField name="vehicleId" create="vehicule" label="Véhicule" required options={vehicles} placeholder="Choisir" defaultValue={m?.vehicleId ?? vehicleId ?? ""} />
         <SelectField name="type" label="Type d'intervention" options={MAINTENANCE_TYPES} defaultValue={m?.type ?? "vidange"} />
         <TextField name="scheduledDate" type="date" label="Date prévue" defaultValue={m?.scheduledDate} />
         <TextField name="dueMileage" type="number" label="Ou kilométrage d'échéance" defaultValue={m?.dueMileage} />

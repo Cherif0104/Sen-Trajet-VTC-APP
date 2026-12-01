@@ -1,12 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { parseLines } from "@/lib/line-items";
 import { invoiceOfMission } from "@/server/billing";
 import { redirect } from "next/navigation";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { parseDocument, revisionOf } from "../documents";
 import { getDb, schema } from "../db";
-import { audit, computeTotals, markCustomerClient, nextReference, notifyUser, queueEmail } from "../core";
+import { audit, markCustomerClient, nextReference, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
 import { getSettings } from "../settings";
 import { adminAction, buttonAction, datetimeOrNull, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
@@ -14,7 +14,6 @@ import { bumpVehicleMileage } from "../missions";
 import { MISSION_KINDS, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, requestStatusLabel } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
-import type { LineItem } from "../db/schema";
 
 /* ───────── Demandes ───────── */
 
@@ -83,28 +82,12 @@ export const attachRequestToCustomer = adminAction("requests.manage", async (use
 
 /* ───────── Devis ───────── */
 
-function parseItems(fd: FormData): LineItem[] {
-  const { items, error } = parseLines(fd.getAll("item_label").map(String), fd.getAll("item_qty").map(String), fd.getAll("item_price").map(String));
-  if (error) throw new UserError(error, { cause: "items" });
-  return items;
-}
-
-const parseTax = (fd: FormData) => {
-  const t = int(fd, "taxRate") ?? 0;
-  if (t < 0 || t > 100) throw new UserError("Taux de TVA invalide.", { cause: "taxRate" });
-  return t;
-};
-
 export const saveQuote = adminAction("quotes.manage", async (user, fd) => {
   const db = await getDb();
   const id = str(fd, "id");
-  const items = parseItems(fd);
-  const taxRate = parseTax(fd);
-  const totals = computeTotals(items, taxRate);
+  const doc = parseDocument(fd);
   const data = {
-    items,
-    taxRate,
-    ...totals,
+    ...doc,
     validUntil: dateOrNull(fd, "validUntil"),
     notes: str(fd, "notes"),
     customerId: str(fd, "customerId"),
@@ -113,11 +96,25 @@ export const saveQuote = adminAction("quotes.manage", async (user, fd) => {
   if (id) {
     const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
     if (!q) throw new UserError("Devis introuvable.");
-    if (q.status !== "brouillon") throw new UserError("Seul un devis en brouillon peut être modifié. Créez un nouveau devis.");
-    await db.update(schema.quotes).set(data).where(eq(schema.quotes.id, id));
-    await audit(user.id, "quote.update", "quote", id);
+    if (q.status === "brouillon") {
+      await db.update(schema.quotes).set(data).where(eq(schema.quotes.id, id));
+      await audit(user.id, "quote.update", "quote", id);
+      revalidatePath(`/admin/devis/${id}`);
+      return { ok: true, message: "Devis enregistré." };
+    }
+    const [inv] = await db
+      .select({ number: schema.invoices.number })
+      .from(schema.invoices)
+      .where(and(eq(schema.invoices.quoteId, id), ne(schema.invoices.status, "annulee")))
+      .limit(1);
+    if (inv) throw new UserError(`La facture ${inv.number} a été établie à partir de ce devis : modifiez la facture.`);
+    if (!data.customerId) throw new UserError("Sélectionnez un client.", { cause: "customerId" });
+    const revision = revisionOf(q, user, str(fd, "reason"));
+    await db.update(schema.quotes).set({ ...data, revisions: [...q.revisions, revision] }).where(eq(schema.quotes.id, id));
+    await audit(user.id, "quote.revise", "quote", id, { reason: revision.reason, before: q.total, after: data.total });
     revalidatePath(`/admin/devis/${id}`);
-    return { ok: true, message: "Devis enregistré." };
+    revalidatePath("/espace", "layout");
+    return { ok: true, message: q.status === "envoye" ? "Devis modifié. Renvoyez-le au client pour qu'il reçoive la nouvelle version." : "Devis modifié." };
   }
   const requestId = str(fd, "requestId");
   let customerId = data.customerId;
@@ -138,17 +135,29 @@ export const saveQuote = adminAction("quotes.manage", async (user, fd) => {
   redirect(`/admin/devis/${created.id}`);
 });
 
+/** Conditions et remarques : modifiables à tout moment, le PDF les reprend aussitôt. */
+export const saveQuoteNotes = adminAction("quotes.manage", async (user, fd) => {
+  const id = req(fd, "id", "Le devis");
+  const db = await getDb();
+  const done = await db.update(schema.quotes).set({ notes: str(fd, "notes"), updatedAt: new Date() }).where(eq(schema.quotes.id, id)).returning({ id: schema.quotes.id });
+  if (!done.length) throw new UserError("Devis introuvable.");
+  await audit(user.id, "quote.notes", "quote", id);
+  revalidatePath(`/admin/devis/${id}`);
+  return { ok: true, message: "Conditions enregistrées : le PDF est à jour." };
+});
+
 export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   const db = await getDb();
   const id = String(fd.get("id"));
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
-  if (!q || q.status !== "brouillon") throw new UserError("Ce devis ne peut pas être envoyé.");
+  if (!q || (q.status !== "brouillon" && q.status !== "envoye")) throw new UserError("Ce devis ne peut pas être envoyé.");
+  const resend = q.status === "envoye";
   const [c] = q.customerId ? await db.select().from(schema.customers).where(eq(schema.customers.id, q.customerId)) : [];
   const r = q.requestId ? (await db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)))[0] : undefined;
   const email = c?.email ?? r?.email;
   await db.transaction(async (tx) => {
     await tx.update(schema.quotes).set({ status: "envoye", sentAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, id));
-    if (r && ["nouvelle", "en_attente", "verification", "devis_envoye"].includes(r.status)) {
+    if (!resend && r && ["nouvelle", "en_attente", "verification", "devis_envoye"].includes(r.status)) {
       await tx.update(schema.requests).set({ status: "attente_client", updatedAt: new Date() }).where(eq(schema.requests.id, r.id));
       await tx.insert(schema.requestHistory).values({
         requestId: r.id,
@@ -168,10 +177,10 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   }
   await queueEmail(
     email,
-    `Votre devis ${q.number} — SENTRAJET PREMIUM`,
-    emailLayout(`Votre devis ${q.number}`, [
+    `${resend ? "Devis mis à jour" : "Votre devis"} ${q.number} — SENTRAJET PREMIUM`,
+    emailLayout(`${resend ? "Devis mis à jour" : "Votre devis"} ${q.number}`, [
       `Bonjour ${c?.fullName ?? r?.contactName ?? ""},`,
-      `Nous avons le plaisir de vous adresser notre proposition pour un montant de ${fcfa(q.total)} TTC${q.validUntil ? `, valable jusqu'au ${q.validUntil}` : ""}.`,
+      `${resend ? "Suite à nos échanges, voici notre proposition mise à jour, pour un montant de" : "Nous avons le plaisir de vous adresser notre proposition pour un montant de"} ${fcfa(q.total)} TTC${q.validUntil ? `, valable jusqu'au ${q.validUntil}` : ""}.`,
       hasAccount
         ? "Vous pouvez le consulter, le télécharger en PDF et l'accepter depuis votre espace client."
         : "Répondez à ce message ou contactez-nous par téléphone pour le valider.",
@@ -228,6 +237,9 @@ export const duplicateQuote = buttonAction("quotes.manage", async (user, fd) => 
         taxRate: q.taxRate,
         taxAmount: q.taxAmount,
         total: q.total,
+        discountPct: q.discountPct,
+        discountAmount: q.discountAmount,
+        discountLabel: q.discountLabel,
         validUntil: valid,
         notes: q.notes,
         createdBy: user.id,
@@ -338,10 +350,17 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
   return { ok: true, message, redirectTo: id ? undefined : `/admin/missions/${missionId}` };
 });
 
-export const deleteDraftQuote = buttonAction("quotes.manage", async (user, fd) => {
+export const deleteQuote = buttonAction("quotes.manage", async (user, fd) => {
   const db = await getDb();
   const id = String(fd.get("id"));
-  const res = await db.delete(schema.quotes).where(and(eq(schema.quotes.id, id), eq(schema.quotes.status, "brouillon"))).returning({ id: schema.quotes.id });
-  if (res.length) await audit(user.id, "quote.delete", "quote", id);
+  const [inv] = await db
+    .select({ number: schema.invoices.number })
+    .from(schema.invoices)
+    .where(and(eq(schema.invoices.quoteId, id), ne(schema.invoices.status, "annulee")))
+    .limit(1);
+  if (inv) throw new UserError(`La facture ${inv.number} a été établie à partir de ce devis : annulez-la avant de supprimer le devis.`);
+  const [q] = await db.delete(schema.quotes).where(eq(schema.quotes.id, id)).returning({ number: schema.quotes.number, status: schema.quotes.status, total: schema.quotes.total });
+  if (q) await audit(user.id, "quote.delete", "quote", id, q);
+  revalidatePath("/espace", "layout");
   redirect("/admin/devis");
 });
