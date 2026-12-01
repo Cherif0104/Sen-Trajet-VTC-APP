@@ -12,6 +12,7 @@ import { allInclusive, circuitCost, dryRental, matrix, perPerson, zoneOf, type E
 import { ACCOUNT_TYPES } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { PartnerClause } from "@/components/app/partner-clause";
 
 type Profile = {
   vehicleCostPerDay: number;
@@ -81,7 +82,7 @@ export function CircuitCalculator(props: {
   vehicles: Vehicle[];
   suppliers: { value: string; label: string }[];
   customers: { value: string; label: string }[];
-  defaults: { fuelPricePerLiter: number | null; driverNight: number | null };
+  defaults: { fuelPricePerLiter: number | null; driverNight: number | null; partnerClause: string };
   taxRate: number;
   canSaveDefaults: boolean;
 }) {
@@ -255,7 +256,7 @@ function CircuitBody({ vehicles, suppliers, customers, defaults, taxRate, canSav
                   </>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Désignation" value={o.label} onChange={(x) => setOption(o.key, { label: x })} placeholder="Ex. Toyota Coaster" />
+                    <Field label="Désignation" value={o.label} onChange={(x) => setOption(o.key, { label: x })} placeholder="Ex. Toyota Coaster 28 places" list="partner-vehicles" />
                     <Field label="Places passagers" value={o.seats} onChange={(x) => setOption(o.key, { seats: x })} inputMode="numeric" />
                     <Field label="Loyer par jour (FCFA)" value={o.costPerDay} onChange={(x) => setOption(o.key, { costPerDay: x })} inputMode="numeric" />
                     <Field label="Consommation (L/100 km)" value={o.consumptionL100} onChange={(x) => setOption(o.key, { consumptionL100: x })} inputMode="decimal" hint="Donnée par le partenaire ou relevée." />
@@ -271,6 +272,12 @@ function CircuitBody({ vehicles, suppliers, customers, defaults, taxRate, canSav
             );
           })}
         </div>
+        <datalist id="partner-vehicles">
+          <option value="Toyota Coaster" />
+          <option value="Minibus 18 places" />
+          <option value="Minibus 20 places" />
+          <option value="Bus 28 places" />
+        </datalist>
         {options.length < 4 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {priced.length > 0 && (
@@ -526,6 +533,7 @@ function CircuitBody({ vehicles, suppliers, customers, defaults, taxRate, canSav
             ]}
           />
         </div>
+        {selected?.v.source === "partenaire" && <PartnerClause key={selected.o.key} defaultText={defaults.partnerClause} defaultChecked canSave={canSaveDefaults} className="mt-4 rounded-lg bg-mist p-3" />}
         <div className="mt-4 space-y-3">
           <div className="flex gap-2 text-sm">
             <Button type="button" size="sm" variant={existing ? "default" : "outline"} onClick={() => setExisting(true)}>

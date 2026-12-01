@@ -105,6 +105,7 @@ export const quoteFromExpress = adminAction("quotes.manage", async (user, fd) =>
   const notes = [
     str(fd, "conditions"),
     fuel === "inclus" ? "Carburant inclus." : fuel === "client" ? "Carburant à la charge du client." : null,
+    str(fd, "partnerClause")?.slice(0, 2000) ?? null,
     deposit > 0 && deposit <= 100 ? `Acompte de ${deposit} % à la commande, soit ${fcfa(Math.round((totals.total * deposit) / 100))} TTC ; solde avant le début de la prestation.` : null,
     settings.finance.paymentTerms,
   ]

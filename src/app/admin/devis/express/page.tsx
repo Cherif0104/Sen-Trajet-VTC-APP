@@ -7,11 +7,12 @@ import { getDb, schema } from "@/server/db";
 import { marketRates, priceHistory } from "@/server/queries/market";
 import { pricingVehicles } from "@/server/queries/pricing";
 import { getSettings } from "@/server/settings";
+import { can } from "@/lib/permissions";
 
 export const metadata = { title: "Devis express" };
 
 export default async function ExpressQuotePage() {
-  await requirePermission("quotes.manage");
+  const user = await requirePermission("quotes.manage");
   const db = await getDb();
   const [rates, history, vehicles, customers, settings] = await Promise.all([
     marketRates(true),
@@ -42,6 +43,8 @@ export default async function ExpressQuotePage() {
         vehicles={vehicles.map((v) => ({ id: v.id, label: v.label, profile: v.profile }))}
         customers={customers.map((c) => ({ id: c.id, name: c.companyName ?? c.fullName, phone: c.phone, email: c.email, type: c.type }))}
         taxRate={settings.finance.taxRate}
+        partnerClause={settings.pricing.partnerClause}
+        canSaveDefaults={can(user.role, "finance.manage")}
       />
     </>
   );

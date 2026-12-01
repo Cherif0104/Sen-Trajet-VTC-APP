@@ -25,7 +25,7 @@ export type SiteSettings = {
   faq: { q: string; a: string }[];
   legal: { mentions: string; confidentialite: string; cgv: string };
   finance: { taxRate: number; quoteValidityDays: number; paymentTerms: string };
-  pricing: { fuelPricePerLiter: number | null; driverNight: number | null };
+  pricing: { fuelPricePerLiter: number | null; driverNight: number | null; partnerClause: string };
 };
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -96,7 +96,12 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     quoteValidityDays: 15,
     paymentTerms: "",
   },
-  pricing: { fuelPricePerLiter: null, driverNight: null },
+  pricing: {
+    fuelPricePerLiter: null,
+    driverNight: null,
+    partnerClause:
+      "Le véhicule proposé est mis à disposition par un partenaire de SENTRAJET PREMIUM, qui reste votre interlocuteur unique pour l'organisation du transport, le chauffeur et le suivi de la prestation. La réservation du véhicule est confirmée à l'acceptation du devis et au versement de l'acompte, sous réserve de sa disponibilité à cette date. En cas d'indisponibilité, un véhicule de capacité équivalente vous est proposé avant le départ.",
+  },
 };
 
 export function mergeSettings(rows: { key: string; value: unknown }[]): SiteSettings {

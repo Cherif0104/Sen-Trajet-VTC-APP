@@ -161,6 +161,8 @@ export const quoteFromCircuit = adminAction("quotes.manage", async (user, fd) =>
     notes.push(`Inclus : ${included.join(", ")}. Kilométrage prévu : ${km} km ; tout détour hors programme est facturé en supplément.`);
   }
 
+  const clause = str(fd, "partnerClause");
+  if (clause && chosen.source === "partenaire") notes.push(clause.slice(0, 2000));
   const settings = await getSettings();
   if (settings.finance.paymentTerms) notes.push(settings.finance.paymentTerms);
   const customerId = await prospectFrom(fd, "circuit");
@@ -193,14 +195,24 @@ export const quoteFromCircuit = adminAction("quotes.manage", async (user, fd) =>
 });
 
 export const saveCircuitDefaults = buttonAction("finance.manage", async (user, fd) => {
-  const fuel = int(fd, "fuelPricePerLiter");
-  const night = int(fd, "driverNight");
-  if (fuel !== null && (fuel <= 0 || fuel > 10_000)) throw new UserError("Prix du litre invalide.");
   const settings = await getSettings();
-  const value = { ...settings.pricing, fuelPricePerLiter: fuel, driverNight: night };
+  const value = { ...settings.pricing };
+  if (fd.has("fuelPricePerLiter")) {
+    const fuel = int(fd, "fuelPricePerLiter");
+    if (fuel !== null && (fuel <= 0 || fuel > 10_000)) throw new UserError("Prix du litre invalide.");
+    value.fuelPricePerLiter = fuel;
+  }
+  if (fd.has("driverNight")) value.driverNight = int(fd, "driverNight");
+  if (fd.has("partnerClause")) {
+    const clause = str(fd, "partnerClause");
+    if (!clause) throw new UserError("La clause est vide.");
+    value.partnerClause = clause.slice(0, 2000);
+  }
   const db = await getDb();
   await db.insert(schema.settings).values({ key: "pricing", value }).onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedAt: new Date() } });
   await audit(user.id, "settings.pricing", "settings", null, value);
   revalidatePath("/admin/devis/circuit");
-  return { ok: true, message: `Valeurs par défaut enregistrées${fuel ? ` : litre à ${fcfa(fuel)}` : ""}.` };
+  revalidatePath("/admin/devis/express");
+  if (fd.has("partnerClause")) return { ok: true, message: "Clause enregistrée par défaut." };
+  return { ok: true, message: `Valeurs par défaut enregistrées${value.fuelPricePerLiter ? ` : litre à ${fcfa(value.fuelPricePerLiter)}` : ""}.` };
 });

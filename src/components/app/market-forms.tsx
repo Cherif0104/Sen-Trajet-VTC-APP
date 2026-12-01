@@ -15,6 +15,7 @@ import { parseRequest, type ParsedRequest, type ServiceKind } from "@/lib/reques
 import { simulate, type PricingProfile } from "@/lib/pricing";
 import { routeKey } from "@/lib/mission-result";
 import { cn } from "@/lib/utils";
+import { PartnerClause } from "@/components/app/partner-clause";
 import type { PriceHistory } from "@/server/queries/market";
 
 export function MarketRateForm({ rate, onDone }: { rate?: MarketRate & { notes?: string | null }; onDone?: () => void }) {
@@ -125,7 +126,9 @@ function fromParsed(p: ParsedRequest, vehicles: Vehicle[]): Fields {
   };
 }
 
-export function ExpressQuote(props: { rates: MarketRate[]; history: PriceHistory; vehicles: Vehicle[]; customers: Customer[]; taxRate: number }) {
+type ExpressProps = { rates: MarketRate[]; history: PriceHistory; vehicles: Vehicle[]; customers: Customer[]; taxRate: number; partnerClause: string; canSaveDefaults: boolean };
+
+export function ExpressQuote(props: ExpressProps) {
   return (
     <ActionForm action={quoteFromExpress} className="space-y-6">
       <ExpressBody {...props} />
@@ -133,7 +136,7 @@ export function ExpressQuote(props: { rates: MarketRate[]; history: PriceHistory
   );
 }
 
-function ExpressBody({ rates, history, vehicles, customers, taxRate }: { rates: MarketRate[]; history: PriceHistory; vehicles: Vehicle[]; customers: Customer[]; taxRate: number }) {
+function ExpressBody({ rates, history, vehicles, customers, taxRate, partnerClause, canSaveDefaults }: ExpressProps) {
   const state = useFormState();
   const [message, setMessage] = useState("");
   const [f, setF] = useState<Fields>(EMPTY);
@@ -405,6 +408,7 @@ function ExpressBody({ rates, history, vehicles, customers, taxRate }: { rates: 
           <FormField label="Conditions visibles sur le devis" name="conditions" className="sm:col-span-2">
             <Textarea id="conditions" name="conditions" value={f.conditions} onChange={(e) => set("conditions", e.target.value)} className="min-h-20 rounded-lg bg-white text-base md:text-sm" />
           </FormField>
+          <PartnerClause defaultText={partnerClause} canSave={canSaveDefaults} className="sm:col-span-2" />
         </div>
         <div className="mt-5 flex flex-col gap-3 rounded-xl bg-mist p-4 sm:flex-row sm:items-center sm:justify-between">
           <dl className="grid grid-cols-3 gap-3 text-sm">
