@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { and, eq, like, ne } from "drizzle-orm";
+import { and, asc, eq, like, ne } from "drizzle-orm";
 import { QuoteForm } from "@/components/app/quote-form";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
@@ -13,6 +13,7 @@ import { QUOTE_STATUSES } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { FileActions } from "@/components/app/file-actions";
+import { QuoteDeposit } from "@/components/app/quote-deposit";
 
 export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[id]">) {
   const user = await requirePermission("quotes.manage");
@@ -21,7 +22,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
   const db = await getDb();
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
   if (!q) notFound();
-  const [customer, request, invoice, customers, mission] = await Promise.all([
+  const [customer, request, invoice, customers, mission, deposits] = await Promise.all([
     q.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, q.customerId)).then((r) => r[0]) : undefined,
     q.requestId ? db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)).then((r) => r[0]) : undefined,
     db
@@ -35,7 +36,11 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
       .from(schema.missions)
       .where(q.requestId ? eq(schema.missions.requestId, q.requestId) : and(eq(schema.missions.customerId, q.customerId ?? q.id), like(schema.missions.notes, `Selon devis ${q.number}%`)))
       .then((r) => r[0]),
+    db.select().from(schema.payments).where(eq(schema.payments.quoteId, q.id)).orderBy(asc(schema.payments.paidAt)),
   ]);
+  const depositCard = (
+    <QuoteDeposit quoteId={q.id} total={q.total} pct={q.depositPct} amount={q.depositAmount} deposits={deposits} canRecord={can(user.role, "invoices.manage")} invoiceNumber={invoice?.number ?? null} />
+  );
   const express = (q.pricing as { mode?: string } | null)?.mode === "express" ? (q.pricing as Express) : null;
   const circuit = (q.pricing as { mode?: string } | null)?.mode === "circuit" ? (q.pricing as Circuit) : null;
   const sim = circuit ? null : (q.pricing as { vehicle?: string; days?: number; km?: number; marginPct?: number; result?: { totalCost: number; margin: number; marginPct: number; includedKm: number; extraKm: number } } | null);
@@ -103,6 +108,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
           <Card title="Modifier le brouillon">
             <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
           </Card>
+          {depositCard}
           <div className="flex justify-end">
             <ConfirmActionButton action={deleteQuote} fields={{ id: q.id }} confirm="Supprimer définitivement ce brouillon ?" variant="ghost" className="text-destructive">
               Supprimer le brouillon
@@ -132,7 +138,20 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
                 ))}
               </tbody>
             </table>
-            <DocTotals d={q} />
+            <DocTotals d={q}>
+              {q.depositAmount > 0 && (
+                <p className="flex justify-between text-muted-foreground">
+                  <span>Acompte à la commande{q.depositPct ? ` (${String(q.depositPct).replace(".", ",")} %)` : ""}</span>
+                  <span>{fcfa(q.depositAmount)}</span>
+                </p>
+              )}
+              {deposits.length > 0 && (
+                <p className="flex justify-between text-emerald-700">
+                  <span>Acompte reçu</span>
+                  <span>{fcfa(deposits.reduce((s, d) => s + d.amount, 0))}</span>
+                </p>
+              )}
+            </DocTotals>
             {invoice ? (
               <p className="mt-4 text-sm text-muted-foreground">La facture {invoice.number} a été établie à partir de ce devis : les montants se modifient sur la facture.</p>
             ) : (
@@ -147,6 +166,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
             {sim?.result && <SimulationCard sim={sim} />}
             {express && <ExpressCard p={express} />}
           {circuit && <CircuitCard p={circuit} />}
+            {depositCard}
             <DocNotesForm action={saveQuoteNotes} id={q.id} notes={q.notes} title="Conditions et remarques" hint="Modifiables à tout moment : le PDF du devis est mis à jour dès l'enregistrement." />
             <RevisionsCard revisions={q.revisions} />
             <Card title="Client">

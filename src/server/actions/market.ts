@@ -9,7 +9,7 @@ import { getSettings } from "@/server/settings";
 import { prospectFrom } from "@/server/prospects";
 import { UserError, adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str } from "@/server/admin/util";
 import { MARKET_UNITS } from "@/lib/market";
-import { fcfa, fdate } from "@/lib/format";
+import { fdate } from "@/lib/format";
 
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 
@@ -106,7 +106,7 @@ export const quoteFromExpress = adminAction("quotes.manage", async (user, fd) =>
     str(fd, "conditions"),
     fuel === "inclus" ? "Carburant inclus." : fuel === "client" ? "Carburant à la charge du client." : null,
     str(fd, "partnerClause")?.slice(0, 2000) ?? null,
-    deposit > 0 && deposit <= 100 ? `Acompte de ${deposit} % à la commande, soit ${fcfa(Math.round((totals.total * deposit) / 100))} TTC ; solde avant le début de la prestation.` : null,
+    deposit > 0 && deposit <= 100 ? `Acompte de ${deposit} % à la commande ; solde avant le début de la prestation.` : null,
     settings.finance.paymentTerms,
   ]
     .filter(Boolean)
@@ -123,6 +123,7 @@ export const quoteFromExpress = adminAction("quotes.manage", async (user, fd) =>
         items,
         taxRate,
         ...totals,
+        ...(deposit > 0 && deposit <= 100 ? { depositPct: deposit, depositAmount: Math.round((totals.total * deposit) / 100) } : {}),
         validUntil,
         notes,
         pricing: {

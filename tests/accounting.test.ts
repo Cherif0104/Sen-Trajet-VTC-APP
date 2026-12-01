@@ -106,3 +106,19 @@ describe("facturation d'une prestation", () => {
     expect(client).toBe(68_000);
   });
 });
+
+describe("acompte sur devis", () => {
+  it("crédite le compte client, puis la facture le solde sans toucher au chiffre d'affaires", () => {
+    const src: Sources = {
+      ...empty,
+      invoices: [{ id: "i9", number: "FAC-9", status: "partielle", subtotal: 100_000, taxAmount: 18_000, total: 118_000, issuedAt: "2026-03-10" }],
+      payments: [{ id: "a1", direction: "encaissement", invoiceId: null, invoiceNumber: null, quoteId: "q1", quoteNumber: "DEV-1", ownerName: null, amount: 35_400, method: "wave", paidAt: "2026-03-01" }],
+    };
+    const entries = buildEntries(src);
+    const dep = entries.find((e) => e.key === "pay:a1")!;
+    expect(dep.label).toBe("Acompte sur devis DEV-1");
+    expect(dep.lines.find((l) => l.credit)?.account).toBe("411");
+    expect(ledger(entries, "411").at(-1)?.balance).toBe(118_000 - 35_400);
+    expect(ledger(entries, "706").at(-1)?.balance).toBe(-100_000);
+  });
+});

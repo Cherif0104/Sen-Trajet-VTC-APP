@@ -91,8 +91,24 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
           <Card title="Modifier le brouillon">
             <InvoiceForm invoice={inv} customers={customers} defaults={{ taxRate: inv.taxRate }} />
           </Card>
+          {payments.length > 0 && (
+            <Card title="Acomptes déjà reçus">
+              <ul className="divide-y divide-border text-sm">
+                {payments.map((p) => (
+                  <li key={p.id} className="flex justify-between py-2">
+                    <span>
+                      {fdate(p.paidAt)} · {paymentMethodLabel(p.method)}
+                      {p.reference ? ` · ${p.reference}` : ""}
+                    </span>
+                    <span className="font-medium">{fcfa(p.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-muted-foreground">Reportés du devis : ils seront déduits du reste à payer dès l&apos;émission et figurent déjà sur le PDF.</p>
+            </Card>
+          )}
           <div className="flex justify-end">
-            <ConfirmActionButton action={deleteDraftInvoice} fields={{ id: inv.id }} confirm={`Supprimer définitivement le brouillon ${inv.number} ?`} variant="ghost" className="text-destructive">
+            <ConfirmActionButton action={deleteDraftInvoice} fields={{ id: inv.id }} confirm={payments.length ? "Supprimer ce brouillon ? Les acomptes reçus retournent sur le devis." : "Supprimer définitivement ce brouillon ?"} variant="ghost" className="text-destructive">
               Supprimer le brouillon
             </ConfirmActionButton>
           </div>

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema, type DB } from "./db";
+import { attachQuoteDeposits } from "./deposits";
 import { computeTotals, draftNumber, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
 import { getSettings } from "./settings";
 import { emailLayout } from "./email";
@@ -216,6 +217,7 @@ export async function autoInvoiceMission(missionId: string, userId: string): Pro
         createdBy: userId,
       })
       .returning({ id: schema.invoices.id, number: schema.invoices.number });
+    await attachQuoteDeposits(tx, quote?.id ?? null, row.id);
     if (issued) await syncInvoice(tx, row.id);
     return row;
   });

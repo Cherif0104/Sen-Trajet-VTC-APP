@@ -4,6 +4,8 @@ import { getDb, schema } from "@/server/db";
 import { renderCommercialPdf } from "@/server/pdf";
 import { loadFileBytes, loadImageBytes } from "@/server/brand-assets";
 import { getSettings } from "@/server/settings";
+import { invoicePaid } from "@/server/billing";
+import { quoteDepositsReceived } from "@/server/deposits";
 import { fcfa, fdate } from "@/lib/format";
 import { commercialFileName, contentDisposition } from "@/lib/file-names";
 
@@ -22,6 +24,7 @@ export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quot
   const quote = doc as typeof schema.quotes.$inferSelect;
   const invoice = doc as typeof schema.invoices.$inferSelect;
   const isFinal = doc.status !== "brouillon" && doc.status !== "annulee";
+  const paid = isQuote ? await quoteDepositsReceived(db, quote.id, { includeInvoiced: true }) : invoice.status === "brouillon" ? await invoicePaid(db, invoice) : invoice.amountPaid;
   const [logo, stamp] = await Promise.all([
     loadImageBytes(settings.branding.documentLogoUrl),
     doc.status !== "annulee" && settings.documents.applyStamp ? loadFileBytes(settings.branding.stampFileId) : null,
@@ -52,7 +55,8 @@ export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quot
     taxRate: doc.taxRate,
     taxAmount: doc.taxAmount,
     total: doc.total,
-    amountPaid: isQuote ? undefined : invoice.amountPaid,
+    amountPaid: paid,
+    deposit: isQuote && quote.depositAmount ? { amount: quote.depositAmount, pct: quote.depositPct } : null,
     notes: doc.notes,
     scheduleText: !isQuote && invoice.schedule.length ? invoice.schedule.map((s, i) => `${i + 1}. Avant le ${fdate(s.dueDate)} : ${fcfa(s.amount)}`).join("\n") : null,
     settings,

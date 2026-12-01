@@ -17,9 +17,10 @@ async function loadSources(conn: Conn): Promise<Sources> {
     conn.select().from(schema.accountingOpenings),
     conn.select().from(schema.invoices),
     conn
-      .select({ p: schema.payments, invoiceNumber: schema.invoices.number, ownerName: schema.owners.fullName })
+      .select({ p: schema.payments, invoiceNumber: schema.invoices.number, quoteNumber: schema.quotes.number, ownerName: schema.owners.fullName })
       .from(schema.payments)
       .leftJoin(schema.invoices, eq(schema.invoices.id, schema.payments.invoiceId))
+      .leftJoin(schema.quotes, eq(schema.quotes.id, schema.payments.quoteId))
       .leftJoin(schema.owners, eq(schema.owners.id, schema.payments.ownerId)),
     conn.select().from(schema.expenses),
     conn.select({ p: schema.payables, supplierName: schema.suppliers.name }).from(schema.payables).leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.payables.supplierId)),
@@ -29,7 +30,7 @@ async function loadSources(conn: Conn): Promise<Sources> {
   return {
     openings,
     invoices,
-    payments: payments.map(({ p, invoiceNumber, ownerName }) => ({ ...p, invoiceNumber, ownerName })),
+    payments: payments.map(({ p, invoiceNumber, quoteNumber, ownerName }) => ({ ...p, invoiceNumber, quoteNumber, ownerName })),
     expenses,
     payables: payables.map(({ p, supplierName }) => ({ ...p, supplierName })),
     revenues: revenues.map(({ r, missionRef }) => ({ ...r, missionRef, receivedAt: day(r.receivedAt) })),

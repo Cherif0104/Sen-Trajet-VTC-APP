@@ -78,6 +78,13 @@
       "when": 1796149429648,
       "tag": "0010_remises_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796151102746,
+      "tag": "0011_acomptes",
+      "breakpoints": true
     }
   ]
 }

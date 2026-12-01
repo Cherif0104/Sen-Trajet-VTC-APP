@@ -4,6 +4,7 @@ import { ACTIVE_INVOICE, deliverInvoice, invoicePaid, newShareToken, revalidateI
 import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
 import { parseDocument, revisionOf } from "../documents";
+import { attachQuoteDeposits } from "../deposits";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "../db";
@@ -166,7 +167,11 @@ export const saveInvoice = adminAction("invoices.manage", async (user, fd) => {
       .where(and(eq(schema.invoices.quoteId, quoteId), inArray(schema.invoices.status, [...ACTIVE_INVOICE])));
     if (existing) throw new UserError(`La facture ${existing.number} existe déjà pour ce devis.`);
   }
-  const [row] = await db.insert(schema.invoices).values({ ...data, number: draftNumber(), quoteId, requestId, createdBy: user.id }).returning({ id: schema.invoices.id });
+  const row = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(schema.invoices).values({ ...data, number: draftNumber(), quoteId, requestId, createdBy: user.id }).returning({ id: schema.invoices.id });
+    await attachQuoteDeposits(tx, quoteId, row.id);
+    return row;
+  });
   await audit(user.id, "invoice.create", "invoice", row.id);
   redirect(`/admin/factures/${row.id}`);
 });

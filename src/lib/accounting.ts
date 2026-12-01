@@ -15,7 +15,7 @@ export type Entry = {
 export type Sources = {
   openings: { id: string; accountCode: string; label: string; debit: number; credit: number; entryDate: string }[];
   invoices: { id: string; number: string; status: string; subtotal: number; taxAmount: number; total: number; issuedAt: string | null; missionId?: string | null }[];
-  payments: { id: string; direction: string; invoiceId: string | null; invoiceNumber: string | null; ownerName: string | null; amount: number; method: string; paidAt: string }[];
+  payments: { id: string; direction: string; invoiceId: string | null; invoiceNumber: string | null; quoteId?: string | null; quoteNumber?: string | null; ownerName: string | null; amount: number; method: string; paidAt: string }[];
   expenses: { id: string; category: string; label: string; amountHt: number; taxAmount: number; amountTtc: number; spentAt: string; paymentMethod: string | null; status: string; missionId: string | null }[];
   payables: { id: string; kind: string; label: string; amount: number; dueDate: string; status: string; paidAt: string | null; method: string | null; expenseId: string | null; supplierName: string | null }[];
   revenues: { id: string; missionId: string; missionRef: string; kind: string; label: string | null; amount: number; paymentMethod: string; receivedAt: string }[];
@@ -50,9 +50,10 @@ export function buildEntries(src: Sources): Entry[] {
         key: `pay:${p.id}`,
         journal: journalOf(t),
         date: p.paidAt,
-        label: p.invoiceNumber ? `Règlement facture ${p.invoiceNumber}` : "Encaissement client",
-        lines: [line(t, p.amount), credit(p.invoiceId ? "411" : "706", p.amount)],
-        href: p.invoiceId ? `/admin/factures/${p.invoiceId}` : undefined,
+        // Un acompte sur devis crédite le compte client : la facture qui suivra le soldera, sans réécrire l'écriture.
+        label: p.invoiceNumber ? `Règlement facture ${p.invoiceNumber}` : p.quoteNumber ? `Acompte sur devis ${p.quoteNumber}` : "Encaissement client",
+        lines: [line(t, p.amount), credit(p.invoiceId || p.quoteId ? "411" : "706", p.amount)],
+        href: p.invoiceId ? `/admin/factures/${p.invoiceId}` : p.quoteId ? `/admin/devis/${p.quoteId}` : undefined,
       });
     } else {
       out.push({ key: `pay:${p.id}`, journal: journalOf(t), date: p.paidAt, label: `Reversement propriétaire${p.ownerName ? ` — ${p.ownerName}` : ""}`, lines: [line("622", p.amount), credit(t, p.amount)] });

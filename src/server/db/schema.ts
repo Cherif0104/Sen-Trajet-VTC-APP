@@ -372,6 +372,9 @@ export const quotes = pgTable("quotes", {
   discountAmount: integer("discount_amount").notNull().default(0),
   discountLabel: text("discount_label"),
   revisions: jsonb("revisions").$type<DocRevision[]>().notNull().default([]),
+  /** Acompte demandé à la commande, TTC : pourcentage du total (null si montant fixe) et montant. */
+  depositPct: doublePrecision("deposit_pct"),
+  depositAmount: integer("deposit_amount").notNull().default(0),
   /** Paramètres et résultat du simulateur tarifaire, pour comparer plus tard le devis au réel. */
   pricing: jsonb("pricing").$type<Record<string, unknown>>(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -631,6 +634,7 @@ export const payments = pgTable("payments", {
   id: id(),
   direction: text("direction").notNull().default("encaissement"),
   invoiceId: uuid("invoice_id").references(() => invoices.id, { onDelete: "set null" }),
+  quoteId: uuid("quote_id").references(() => quotes.id, { onDelete: "set null" }),
   ownerId: uuid("owner_id").references(() => owners.id, { onDelete: "set null" }),
   contractId: uuid("contract_id").references(() => contracts.id, { onDelete: "set null" }),
   amount: integer("amount").notNull(),

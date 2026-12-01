@@ -5,6 +5,7 @@ import { invoiceOfMission } from "@/server/billing";
 import { redirect } from "next/navigation";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { parseDocument, revisionOf } from "../documents";
+import { depositOf, quoteDepositsReceived } from "../deposits";
 import { getDb, schema } from "../db";
 import { audit, markCustomerClient, nextReference, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
@@ -96,6 +97,7 @@ export const saveQuote = adminAction("quotes.manage", async (user, fd) => {
   if (id) {
     const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
     if (!q) throw new UserError("Devis introuvable.");
+    if (q.depositPct) Object.assign(data, { depositAmount: depositOf(data.total, { pct: q.depositPct, amount: null }).amount });
     if (q.status === "brouillon") {
       await db.update(schema.quotes).set(data).where(eq(schema.quotes.id, id));
       await audit(user.id, "quote.update", "quote", id);
@@ -240,6 +242,8 @@ export const duplicateQuote = buttonAction("quotes.manage", async (user, fd) => 
         discountPct: q.discountPct,
         discountAmount: q.discountAmount,
         discountLabel: q.discountLabel,
+        depositPct: q.depositPct,
+        depositAmount: q.depositAmount,
         validUntil: valid,
         notes: q.notes,
         createdBy: user.id,
@@ -359,6 +363,8 @@ export const deleteQuote = buttonAction("quotes.manage", async (user, fd) => {
     .where(and(eq(schema.invoices.quoteId, id), ne(schema.invoices.status, "annulee")))
     .limit(1);
   if (inv) throw new UserError(`La facture ${inv.number} a été établie à partir de ce devis : annulez-la avant de supprimer le devis.`);
+  const deposits = await quoteDepositsReceived(db, id);
+  if (deposits) throw new UserError(`Ce devis a reçu ${fcfa(deposits)} d'acompte : supprimez ou remboursez l'acompte avant de supprimer le devis.`);
   const [q] = await db.delete(schema.quotes).where(eq(schema.quotes.id, id)).returning({ number: schema.quotes.number, status: schema.quotes.status, total: schema.quotes.total });
   if (q) await audit(user.id, "quote.delete", "quote", id, q);
   revalidatePath("/espace", "layout");

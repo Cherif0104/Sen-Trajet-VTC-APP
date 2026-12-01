@@ -54,6 +54,8 @@ export type PdfDocInput = {
   taxAmount: number;
   total: number;
   amountPaid?: number;
+  /** Acompte demandé (devis), TTC. */
+  deposit?: { amount: number; pct: number | null } | null;
   notes?: string | null;
   /** Échéancier de paiement accordé, déjà mis en forme (une tranche par ligne). */
   scheduleText?: string | null;
@@ -202,7 +204,11 @@ export async function renderCommercialPdf(input: PdfDocInput): Promise<Uint8Arra
     [`TVA (${input.taxRate} %)`, money(input.taxAmount)],
   ];
   const paid = input.amountPaid ?? 0;
-  const extra: [string, string][] = paid > 0 ? [["Déjà réglé", money(paid)], ["Reste à payer", money(Math.max(input.total - paid, 0))]] : [];
+  const dep = input.deposit?.amount ? input.deposit : null;
+  const extra: [string, string][] = [];
+  if (dep) extra.push([`Acompte à la commande${dep.pct ? ` (${String(dep.pct).replace(".", ",")} %)` : ""}`, money(dep.amount)]);
+  if (paid > 0) extra.push([isQuote ? "Acompte reçu" : "Déjà réglé", money(paid)], ["Reste à payer", money(Math.max(input.total - paid, 0))]);
+  else if (dep) extra.push(["Reste à payer", money(Math.max(input.total - dep.amount, 0))]);
   const totalsH = totals.length * 16 + 30 + extra.length * 16;
   if (y - totalsH - 40 < BOTTOM) newPage();
   y -= 8;
