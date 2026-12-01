@@ -204,6 +204,7 @@ function SimulationCard({ sim }: { sim: { vehicle?: string; days?: number; km?: 
 type Circuit = {
   formula: string;
   stops: string[];
+  routes?: { name: string; stops: string[]; km: number }[];
   km: number;
   people: number;
   input: { days: number; nights: number; fuelPricePerLiter: number; marginPct: number };
@@ -218,7 +219,16 @@ function CircuitCard({ p }: { p: Circuit }) {
       <KeyValues
         className="sm:grid-cols-2"
         items={[
-          ["Itinéraire", p.stops.join(" → ")],
+          [
+            p.routes && p.routes.length > 1 ? "Itinéraires" : "Itinéraire",
+            p.routes?.length ? (
+              <span key="r" className="whitespace-pre-line">
+                {p.routes.map((r) => `${r.name ? `${r.name} : ` : ""}${r.stops.join(" → ")} (${r.km.toLocaleString("fr-FR")} km)`).join("\n")}
+              </span>
+            ) : (
+              p.stops.join(" → ")
+            ),
+          ],
           ["Kilométrage", `${p.km.toLocaleString("fr-FR")} km`],
           ["Durée", `${p.input.days} jour${p.input.days > 1 ? "s" : ""}, ${p.input.nights} nuit${p.input.nights > 1 ? "s" : ""}`],
           ["Véhicule", `${p.option.label} · ${p.option.seats} places${p.option.source === "partenaire" ? " (location partenaire)" : ""}`],

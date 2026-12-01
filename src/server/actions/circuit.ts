@@ -12,8 +12,7 @@ import { CIRCUIT_FORMULAS, allInclusive, dryRental, perPerson, zoneOf, type Circ
 import { fcfa } from "@/lib/format";
 
 export type CircuitDraft = {
-  stops: string[];
-  legsKm: (number | null)[];
+  routes: { name: string; stops: string[]; legsKm: (number | null)[] }[];
   localKm: number;
   startDate: string;
   endDate: string;
@@ -103,9 +102,18 @@ export const quoteFromCircuit = adminAction("quotes.manage", async (user, fd) =>
   const options = await resolveOptions(draft);
   const chosen = options.find((o) => o.key === str(fd, "option"));
   if (!chosen) throw new UserError("Choisissez le véhicule à proposer.", { cause: "option" });
-  const stops = (draft.stops ?? []).map((s) => String(s).trim().slice(0, 80)).filter(Boolean);
-  if (stops.length < 2) throw new UserError("Indiquez au moins un départ et une destination.");
-  const km = (draft.legsKm ?? []).reduce<number>((s, x) => s + n(x, 10_000), 0) + n(draft.localKm, 20_000);
+  const routes = (draft.routes ?? [])
+    .slice(0, 20)
+    .map((r, i) => ({
+      name: String(r.name ?? "").trim().slice(0, 60),
+      stops: (r.stops ?? []).slice(0, 15).map((x) => String(x).trim().slice(0, 80)).filter(Boolean),
+      km: (r.legsKm ?? []).slice(0, 15).reduce<number>((t, x) => t + n(x, 10_000), 0),
+      index: i + 1,
+    }))
+    .filter((r) => r.km > 0 || r.stops.length >= 2);
+  if (!routes.length) throw new UserError("Indiquez au moins un itinéraire avec son départ et sa destination.");
+  const stops = routes.flatMap((r) => r.stops);
+  const km = routes.reduce((t, r) => t + r.km, 0) + n(draft.localKm, 20_000);
   const people = Math.trunc(n(draft.people, 200));
   const marginPct = n(draft.marginPct, 89);
   const input: CircuitInput = {
@@ -124,7 +132,7 @@ export const quoteFromCircuit = adminAction("quotes.manage", async (user, fd) =>
   if (formula === "par_personne" && !people) throw new UserError("Indiquez le nombre de personnes.");
   if (people > chosen.seats) throw new UserError(`${chosen.label} n'a que ${chosen.seats} places pour ${people} personnes.`);
 
-  const route = stops.join(" → ");
+  const route = routes.map((r) => `${r.name ? `${r.name} : ` : ""}${r.stops.length ? r.stops.join(" → ") : `itinéraire ${r.index}`}`).join(" ; ");
   const period = draft.startDate ? ` du ${draft.startDate.split("-").reverse().join("/")}${draft.endDate && draft.endDate !== draft.startDate ? ` au ${draft.endDate.split("-").reverse().join("/")}` : ""}` : "";
   const vehicle = `${chosen.label} (${chosen.seats} places) avec chauffeur`;
   const notes: string[] = [];
@@ -172,7 +180,7 @@ export const quoteFromCircuit = adminAction("quotes.manage", async (user, fd) =>
         ...totals,
         validUntil,
         notes: notes.join("\n"),
-        pricing: { mode: "circuit", formula, stops, km, people, input, option: chosen, options, result, startDate: draft.startDate || null, endDate: draft.endDate || null, simulatedAt: new Date().toISOString() },
+        pricing: { mode: "circuit", formula, stops, routes, km, people, input, option: chosen, options, result, startDate: draft.startDate || null, endDate: draft.endDate || null, simulatedAt: new Date().toISOString() },
         createdBy: user.id,
       })
       .returning({ id: schema.quotes.id });
