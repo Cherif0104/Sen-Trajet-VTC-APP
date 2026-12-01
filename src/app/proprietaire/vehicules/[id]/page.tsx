@@ -6,6 +6,7 @@ import { requireRole } from "@/server/auth";
 import { getOwnerForUser, ownerSubmission } from "@/server/queries/owner";
 import { DOC_STATUSES, docTypeLabel, FUELS, optLabel, SUBMISSION_STATUSES, submissionStatusLabel, TRANSMISSIONS } from "@/lib/domain";
 import { fdate, fdatetime, num } from "@/lib/format";
+import { FileLink } from "@/components/app/file-actions";
 
 export const metadata = { title: "Dossier véhicule" };
 
@@ -64,12 +65,12 @@ export default async function OwnerSubmissionPage({ params, searchParams }: Page
               <ul className="mb-5 divide-y divide-border rounded-xl border border-border">
                 {docs.map((d) => (
                   <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                    <a href={`/api/files/${d.fileId}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-2 hover:text-gold">
+                    <FileLink src={`/api/files/${d.fileId}`} title={docTypeLabel(d.docType)} className="flex min-w-0 items-center gap-2 hover:text-gold">
                       <FileText className="size-4 shrink-0 text-gold" />
                       <span className="truncate">
                         {docTypeLabel(d.docType)} <span className="text-muted-foreground">· {d.fileName}</span>
                       </span>
-                    </a>
+                    </FileLink>
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">
                       {d.expiresAt && <>Expire le {fdate(d.expiresAt)}</>}
                       <StatusBadge list={DOC_STATUSES} value={d.status} />

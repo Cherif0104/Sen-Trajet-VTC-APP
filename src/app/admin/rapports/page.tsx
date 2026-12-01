@@ -6,6 +6,7 @@ import { requirePermission } from "@/server/auth";
 import { financeReport, periodOf, unpaidInvoices } from "@/server/queries/finance";
 import { expenseCategoryLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
+import { FileActions } from "@/components/app/file-actions";
 
 export const metadata = { title: "Rapports & exports" };
 
@@ -32,9 +33,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/ra
             <ButtonLink href={`/admin/rentabilite?${qs}`} variant="outline">
               Rentabilité des trajets
             </ButtonLink>
-            <ButtonLink href={`/api/export/synthese?${qs}`} target="_blank">
-              <Download className="size-4" /> Synthèse PDF
-            </ButtonLink>
+            <FileActions src={`/api/export/synthese?${qs}`} title="Synthèse financière" viewLabel="Synthèse PDF" />
           </>
         }
       />

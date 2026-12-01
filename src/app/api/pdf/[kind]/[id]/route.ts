@@ -6,7 +6,7 @@ import { audit } from "@/server/core";
 import { commercialPdfResponse } from "@/server/commercial-pdf";
 import { can } from "@/lib/permissions";
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/pdf/[kind]/[id]">) {
+export async function GET(req: Request, ctx: RouteContext<"/api/pdf/[kind]/[id]">) {
   const { kind, id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id) || (kind !== "devis" && kind !== "facture")) return new Response("Introuvable", { status: 404 });
   const user = await getCurrentUser();
@@ -26,5 +26,5 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pdf/[kind]/[id]
   }
 
   await audit(user.id, `pdf.${kind}`, kind === "devis" ? "quote" : "invoice", doc.id);
-  return commercialPdfResponse(kind, doc);
+  return commercialPdfResponse(kind, doc, { download: new URL(req.url).searchParams.has("download") });
 }

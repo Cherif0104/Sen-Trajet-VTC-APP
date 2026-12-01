@@ -5,12 +5,13 @@ import { renderCommercialPdf } from "@/server/pdf";
 import { loadFileBytes, loadImageBytes } from "@/server/brand-assets";
 import { getSettings } from "@/server/settings";
 import { fcfa, fdate } from "@/lib/format";
+import { commercialFileName, contentDisposition } from "@/lib/file-names";
 
 type Quote = typeof schema.quotes.$inferSelect;
 type Invoice = typeof schema.invoices.$inferSelect;
 
 /** PDF d'un devis ou d'une facture, avec logo et cachet de l'entreprise (sauf document annulé). */
-export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quote | Invoice) {
+export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quote | Invoice, opts: { download?: boolean } = {}) {
   const db = await getDb();
   const [customer] = doc.customerId ? await db.select().from(schema.customers).where(eq(schema.customers.id, doc.customerId)).limit(1) : [];
   const [request] = doc.requestId
@@ -62,7 +63,7 @@ export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quot
   return new Response(Buffer.from(bytes), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${doc.number}.pdf"`,
+      "Content-Disposition": contentDisposition(commercialFileName(kind, doc.number, customer?.companyName ?? customer?.fullName), !!opts.download),
       "Cache-Control": "private, no-store",
     },
   });

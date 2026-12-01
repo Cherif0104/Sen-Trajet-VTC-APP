@@ -1,9 +1,9 @@
-import { FileText } from "lucide-react";
 import { DataTable, EmptyState, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requireRole } from "@/server/auth";
 import { getOwnerForUser, ownerContracts } from "@/server/queries/owner";
 import { CONTRACT_STATUSES } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
+import { FileActions } from "@/components/app/file-actions";
 
 export const metadata = { title: "Mes contrats" };
 
@@ -38,9 +38,7 @@ export default async function OwnerContractsPage() {
             amount: c.amount ? fcfa(c.amount) : "—",
             status: <StatusBadge list={CONTRACT_STATUSES} value={c.status} />,
             file: c.fileId ? (
-              <a href={`/api/files/${c.fileId}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:border-ink">
-                <FileText className="size-4" /> Document
-              </a>
+              <FileActions src={`/api/files/${c.fileId}`} title={`Contrat ${c.number}`} size="sm" />
             ) : null,
           },
         }))}

@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { and, eq, like, ne } from "drizzle-orm";
-import { Download } from "lucide-react";
 import { QuoteForm } from "@/components/app/quote-form";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
@@ -13,6 +12,7 @@ import { DocNotesForm, DocTotals, RevisionsCard } from "@/components/app/doc-ext
 import { QUOTE_STATUSES } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { FileActions } from "@/components/app/file-actions";
 
 export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[id]">) {
   const user = await requirePermission("quotes.manage");
@@ -56,9 +56,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
         }
         actions={
           <>
-            <ButtonLink href={`/api/pdf/devis/${q.id}`} variant="outline" target="_blank">
-              <Download className="size-4" /> PDF
-            </ButtonLink>
+            <FileActions src={`/api/pdf/devis/${q.id}`} title={`Devis ${q.number}`} viewLabel="Voir le PDF" />
             {draft && (
               <ConfirmActionButton
                 action={sendQuote}

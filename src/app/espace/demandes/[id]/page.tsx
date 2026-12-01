@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
-import { Download } from "lucide-react";
 import { Card, KeyValues, PageHeader, StatusBadge, Timeline } from "@/components/app/ui";
 import { QuoteActions } from "@/components/app/quote-actions";
 import { requireRole } from "@/server/auth";
 import { myRequest } from "@/server/queries/client";
 import { accountTypeLabel, INVOICE_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, requestStatusLabel, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
+import { FileActions } from "@/components/app/file-actions";
 
 export const metadata = { title: "Détail de la demande" };
 
@@ -63,9 +63,7 @@ export default async function MyRequestDetail({ params }: PageProps<"/espace/dem
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <a href={`/api/pdf/devis/${q.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:border-ink">
-                        <Download className="size-4" /> PDF
-                      </a>
+                      <FileActions src={`/api/pdf/devis/${q.id}`} title={`Devis ${q.number}`} size="sm" />
                       {q.status === "envoye" && <QuoteActions quoteId={q.id} />}
                     </div>
                   </li>
@@ -85,9 +83,7 @@ export default async function MyRequestDetail({ params }: PageProps<"/espace/dem
                       </p>
                       <StatusBadge list={INVOICE_STATUSES} value={inv.status} />
                     </div>
-                    <a href={`/api/pdf/facture/${inv.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:border-ink">
-                      <Download className="size-4" /> PDF
-                    </a>
+                    <FileActions src={`/api/pdf/facture/${inv.id}`} title={`Facture ${inv.number}`} size="sm" />
                   </li>
                 ))}
               </ul>

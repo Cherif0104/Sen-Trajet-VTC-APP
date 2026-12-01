@@ -5,6 +5,7 @@ import { requirePermission } from "@/server/auth";
 import { approvalContext, approvalsFor } from "@/server/queries/hr";
 import { REQUEST_STATUSES_HR, approvalKindLabel, expenseCategoryLabel, leaveTypeLabel, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
+import { FileLink } from "@/components/app/file-actions";
 
 export const metadata = { title: "Validations" };
 
@@ -92,9 +93,9 @@ export default async function ApprovalsPage() {
                       </ul>
                     )}
                     {ctx?.docs?.map((d) => (
-                      <a key={d.fileId} href={`/api/files/${d.fileId}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-gold hover:underline">
+                      <FileLink key={d.fileId} src={`/api/files/${d.fileId}`} title={d.label ?? "Pièce jointe"} className="flex items-center gap-2 text-gold hover:underline">
                         <FileText className="size-4" /> {d.label ?? "Pièce jointe"}
-                      </a>
+                      </FileLink>
                     ))}
                     {a.kind === "expense" && !ctx?.docs?.length && !expense?.proofUrl && !expense?.paymentReference && <p className="font-medium text-destructive">Aucune preuve jointe.</p>}
                   </div>

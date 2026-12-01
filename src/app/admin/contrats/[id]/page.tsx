@@ -10,13 +10,14 @@ import { fdate, isoDayFromNow } from "@/lib/format";
 import { contractAlerts } from "@/lib/contracts";
 import { ContractEventForm } from "@/components/app/contract-event-form";
 import { employeeOptions } from "@/server/queries/hr";
-import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { customerOptions, ownerOptions, supplierOptions, vehicleOptions } from "@/server/queries/admin";
 import { payablesSituation } from "@/lib/schedule";
 import { scheduleAlerts } from "@/lib/contracts";
 import { CONTRACT_STATUSES, contractEventKindLabel } from "@/lib/domain";
+import { FileLink } from "@/components/app/file-actions";
+import { FileActions } from "@/components/app/file-actions";
 
 export default async function ContractDetail({ params }: PageProps<"/admin/contrats/[id]">) {
   await requirePermission("contracts.manage");
@@ -54,9 +55,7 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
         }
         actions={
           c.fileId && (
-            <ButtonLink href={`/api/files/${c.fileId}`} target="_blank" variant="outline">
-              <FileText className="size-4" /> Ouvrir le document
-            </ButtonLink>
+            <FileActions src={`/api/files/${c.fileId}`} title={`Contrat ${c.number}`} viewLabel="Voir le document" />
           )
         }
       />
@@ -103,9 +102,9 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
                   </span>
                   {ev.description && <span className="mt-1 block whitespace-pre-line text-muted-foreground">{ev.description}</span>}
                   {ev.fileId && (
-                    <a href={`/api/files/${ev.fileId}`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-gold hover:underline">
+                    <FileLink src={`/api/files/${ev.fileId}`} title={"Pièce jointe"} className="mt-1 inline-flex items-center gap-1 text-xs text-gold hover:underline">
                       <FileText className="size-3.5" /> Pièce jointe
-                    </a>
+                    </FileLink>
                   )}
                 </li>
               ))}

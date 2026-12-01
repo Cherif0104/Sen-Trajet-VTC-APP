@@ -29,6 +29,7 @@ import {
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 import { periodLabel } from "@/lib/hr";
 import { can } from "@/lib/permissions";
+import { FileLink } from "@/components/app/file-actions";
 
 const HR_DOCS = DOC_TYPES.filter((d) => ["piece_identite", "permis", "contrat_travail", "cv", "diplome", "casier", "certificat_medical", "attestation", "rib", "photo", "autre"].includes(d.value));
 
@@ -198,9 +199,9 @@ export default async function EmployeeDossier({ params }: PageProps<"/admin/rh/[
                           {l.fileId && (
                             <>
                               {" · "}
-                              <a href={`/api/files/${l.fileId}`} target="_blank" rel="noopener noreferrer" className="underline">
+                              <FileLink src={`/api/files/${l.fileId}`} title={"Justificatif"} className="underline">
                                 justificatif
-                              </a>
+                              </FileLink>
                             </>
                           )}
                         </span>

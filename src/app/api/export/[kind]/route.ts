@@ -8,6 +8,7 @@ import { getSettings } from "@/server/settings";
 import { EXPENSE_CATEGORIES, accountTypeLabel, expenseCategoryLabel, expenseStatusLabel, invoiceStatusLabel, paymentMethodLabel, requestStatusLabel, serviceLabel } from "@/lib/domain";
 import { can } from "@/lib/permissions";
 import { toCsv } from "@/lib/csv";
+import { contentDisposition, reportFileName } from "@/lib/file-names";
 import { accountLabel } from "@/lib/syscohada";
 import { allEntries } from "@/server/accounting";
 
@@ -17,9 +18,9 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[kind]">)
   const { kind } = await ctx.params;
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const period = periodOf(sp);
-  const name = `sentrajet-${kind}-${period.from}_${period.to}`;
+  const download = new URL(req.url).searchParams.has("download");
   const csv = (body: string) =>
-    new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}.csv"`, "Cache-Control": "no-store" } });
+    new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": contentDisposition(reportFileName(kind, period.from, period.to, "csv"), true), "Cache-Control": "no-store" } });
 
   if (kind === "synthese") {
     const [r, settings] = await Promise.all([financeReport(period), getSettings()]);
@@ -35,7 +36,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[kind]">)
       ],
     });
     await audit(user.id, "export.synthese", "report", null, period);
-    return new Response(Buffer.from(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${name}.pdf"`, "Cache-Control": "no-store" } });
+    return new Response(Buffer.from(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": contentDisposition(reportFileName(kind, period.from, period.to, "pdf"), download), "Cache-Control": "no-store" } });
   }
 
   if (kind === "factures" || kind === "paiements" || kind === "depenses") {

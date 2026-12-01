@@ -13,6 +13,7 @@ import { getDb, schema } from "@/server/db";
 import { addPayable, deleteSupplier, saveSupplier, uploadSupplierDocument } from "@/server/actions/admin-suppliers";
 import { CONTRACT_STATUSES, PAYABLE_KINDS, SUPPLIER_CATEGORIES, expenseCategoryLabel, supplierCategoryLabel, vehicleOwnershipLabel } from "@/lib/domain";
 import { fcfa, fdate, isoDayFromNow } from "@/lib/format";
+import { FileLink } from "@/components/app/file-actions";
 
 export default async function SupplierDetail({ params }: PageProps<"/admin/fournisseurs/[id]">) {
   await requirePermission("suppliers.manage");
@@ -160,10 +161,10 @@ export default async function SupplierDetail({ params }: PageProps<"/admin/fourn
               <ul className="mb-4 space-y-2 text-sm">
                 {docs.map((d) => (
                   <li key={d.id}>
-                    <a href={`/api/files/${d.fileId}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-gold">
+                    <FileLink src={`/api/files/${d.fileId}`} title={d.label ?? "Document"} className="flex items-center gap-2 hover:text-gold">
                       <FileText className="size-4 text-gold" /> {d.label ?? "Document"}
                       <span className="text-xs text-muted-foreground">· {fdate(d.createdAt)}</span>
-                    </a>
+                    </FileLink>
                   </li>
                 ))}
               </ul>

@@ -12,6 +12,7 @@ import { integrateSubmission, setDocumentStatus, updateSubmission } from "@/serv
 import { DOC_STATUSES, docTypeLabel, optLabel, FUELS, SUBMISSION_STATUSES, submissionStatusLabel, TRANSMISSIONS } from "@/lib/domain";
 import { fdate, fdatetime, num } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { FileLink } from "@/components/app/file-actions";
 
 export default async function SubmissionDetail({ params }: PageProps<"/admin/proprietaires/soumissions/[id]">) {
   const user = await requirePermission("owners.manage");
@@ -109,9 +110,9 @@ export default async function SubmissionDetail({ params }: PageProps<"/admin/pro
                   <li key={d.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
                     <FileText className="size-5 text-gold" />
                     <span className="min-w-0 flex-1">
-                      <a href={`/api/files/${d.fileId}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-medium hover:text-gold">
+                      <FileLink src={`/api/files/${d.fileId}`} title={docTypeLabel(d.docType)} className="block truncate text-sm font-medium hover:text-gold">
                         {docTypeLabel(d.docType)}
-                      </a>
+                      </FileLink>
                       <span className={`text-xs ${d.expiresAt && d.expiresAt < today ? "text-red-600" : "text-muted-foreground"}`}>
                         {name}
                         {d.expiresAt ? ` · expire le ${fdate(d.expiresAt)}` : ""}

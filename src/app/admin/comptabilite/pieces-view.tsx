@@ -5,6 +5,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { CHANNELS, journal, periodOf } from "@/server/queries/finance";
 import { EXPENSE_CATEGORIES, EXPENSE_STATUSES, expenseCategoryLabel, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
+import { FileLink } from "@/components/app/file-actions";
 
 const catLabel = (c: string) => (EXPENSE_CATEGORIES.some((x) => x.value === c) ? expenseCategoryLabel(c) : c);
 
@@ -109,9 +110,9 @@ export async function PiecesView({ sp }: { sp: Record<string, string | string[] 
                         <td className="px-4 py-2 text-right whitespace-nowrap font-medium">{fcfa(e.balance)}</td>
                         <td className="px-4 py-2 text-xs">
                           {e.proof.fileId ? (
-                            <a href={`/api/files/${e.proof.fileId}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gold hover:underline">
+                            <FileLink src={`/api/files/${e.proof.fileId}`} title={"Pièce justificative"} className="inline-flex items-center gap-1 text-gold hover:underline">
                               <Paperclip className="size-3.5" /> Pièce
-                            </a>
+                            </FileLink>
                           ) : e.proof.url ? (
                             <a href={e.proof.url} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
                               Lien

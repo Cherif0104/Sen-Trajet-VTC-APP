@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema, type DB } from "./db";
-import { computeTotals, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
+import { computeTotals, draftNumber, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
 import { getSettings } from "./settings";
 import { emailLayout } from "./email";
 import { fcfa, fdate } from "@/lib/format";
@@ -195,7 +195,7 @@ export async function autoInvoiceMission(missionId: string, userId: string): Pro
   const totals = quote ? { subtotal: quote.subtotal, taxAmount: quote.taxAmount, total: quote.total } : computeTotals(items, taxRate);
   const issued = !!quote;
   const inv = await db.transaction(async (tx) => {
-    const number = await nextReference(tx, "invoice");
+    const number = issued ? await nextReference(tx, "invoice") : draftNumber();
     const [row] = await tx
       .insert(schema.invoices)
       .values({
@@ -207,6 +207,7 @@ export async function autoInvoiceMission(missionId: string, userId: string): Pro
         items,
         taxRate,
         ...totals,
+        ...(quote ? { discountPct: quote.discountPct, discountAmount: quote.discountAmount, discountLabel: quote.discountLabel } : {}),
         status: issued ? "emise" : "brouillon",
         issuedAt: issued ? today : null,
         dueAt,

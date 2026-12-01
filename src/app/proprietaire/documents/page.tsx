@@ -4,6 +4,7 @@ import { requireRole } from "@/server/auth";
 import { getOwnerForUser, ownerDocuments } from "@/server/queries/owner";
 import { DOC_STATUSES, docTypeLabel } from "@/lib/domain";
 import { fdate } from "@/lib/format";
+import { FileLink } from "@/components/app/file-actions";
 
 export const metadata = { title: "Mes documents" };
 
@@ -27,10 +28,10 @@ export default async function OwnerDocumentsPage() {
           key: d.id,
           cells: {
             doc: (
-              <a href={`/api/files/${d.fileId}`} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-gold">
+              <FileLink src={`/api/files/${d.fileId}`} title={docTypeLabel(d.docType)} className="font-medium hover:text-gold">
                 {docTypeLabel(d.docType)}
                 <span className="block text-xs font-normal text-muted-foreground">{d.fileName}</span>
-              </a>
+              </FileLink>
             ),
             vehicle: (
               <Link href={`/proprietaire/vehicules/${d.submission.id}`} className="hover:text-gold">

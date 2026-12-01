@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { Download } from "lucide-react";
 import { QuoteActions } from "@/components/app/quote-actions";
 import { DataTable, EmptyState, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requireRole } from "@/server/auth";
 import { myQuotes } from "@/server/queries/client";
 import { QUOTE_STATUSES } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
+import { FileActions } from "@/components/app/file-actions";
 
 export const metadata = { title: "Mes devis" };
 
@@ -41,9 +41,7 @@ export default async function MyQuotesPage() {
             status: <StatusBadge list={QUOTE_STATUSES} value={q.status} />,
             actions: (
               <div className="flex justify-end gap-2">
-                <a href={`/api/pdf/devis/${q.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:border-ink">
-                  <Download className="size-4" /> PDF
-                </a>
+                <FileActions src={`/api/pdf/devis/${q.id}`} title={`Devis ${q.number}`} size="sm" />
                 {q.status === "envoye" && (q.validUntil && q.validUntil < today ? <span className="self-center text-xs text-muted-foreground">Validité dépassée : contactez-nous pour une offre à jour.</span> : <QuoteActions quoteId={q.id} />)}
               </div>
             ),

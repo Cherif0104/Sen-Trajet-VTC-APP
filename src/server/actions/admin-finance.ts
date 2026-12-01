@@ -7,7 +7,8 @@ import { parseDocument, revisionOf } from "../documents";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "../db";
-import { audit, nextReference, notifyUser, queueEmail } from "../core";
+import { audit, draftNumber, nextReference, notifyUser, queueEmail } from "../core";
+import { isDraftNumber } from "@/lib/file-names";
 import { emailLayout } from "../email";
 import { storeFile, validateFile } from "../files";
 import { employeeOfUser, openApproval } from "../approvals";
@@ -165,10 +166,7 @@ export const saveInvoice = adminAction("invoices.manage", async (user, fd) => {
       .where(and(eq(schema.invoices.quoteId, quoteId), inArray(schema.invoices.status, [...ACTIVE_INVOICE])));
     if (existing) throw new UserError(`La facture ${existing.number} existe déjà pour ce devis.`);
   }
-  const row = await db.transaction(async (tx) => {
-    const number = await nextReference(tx, "invoice");
-    return (await tx.insert(schema.invoices).values({ ...data, number, quoteId, requestId, createdBy: user.id }).returning({ id: schema.invoices.id }))[0];
-  });
+  const [row] = await db.insert(schema.invoices).values({ ...data, number: draftNumber(), quoteId, requestId, createdBy: user.id }).returning({ id: schema.invoices.id });
   await audit(user.id, "invoice.create", "invoice", row.id);
   redirect(`/admin/factures/${row.id}`);
 });
@@ -204,14 +202,16 @@ export const issueInvoice = buttonAction("invoices.manage", async (user, fd) => 
   const issuedAt = todayIso();
   const dueAt = inv.dueAt ?? new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10);
   await assertPeriodOpen(db, issuedAt);
-  await db.transaction(async (tx) => {
-    await tx.update(schema.invoices).set({ status: "emise", issuedAt, dueAt, shareToken: inv.shareToken ?? newShareToken(), updatedAt: new Date() }).where(eq(schema.invoices.id, id));
+  const number = await db.transaction(async (tx) => {
+    const number = isDraftNumber(inv.number) ? await nextReference(tx, "invoice") : inv.number;
+    await tx.update(schema.invoices).set({ number, status: "emise", issuedAt, dueAt, shareToken: inv.shareToken ?? newShareToken(), updatedAt: new Date() }).where(eq(schema.invoices.id, id));
     await syncInvoice(tx, id);
+    return number;
   });
   const sent = await deliverInvoice(id, { email: fd.get("send") !== "0" });
   await audit(user.id, "invoice.issue", "invoice", id);
   revalidateInvoice(id);
-  return { ok: true, message: sent.emailed ? "Facture émise et envoyée au client." : "Facture émise. Le client n'a pas d'e-mail : partagez le lien depuis la fiche." };
+  return { ok: true, message: sent.emailed ? `Facture ${number} émise et envoyée au client.` : `Facture ${number} émise. Le client n'a pas d'e-mail : partagez le lien depuis la fiche.` };
 });
 
 export const cancelInvoice = buttonAction("invoices.manage", async (user, fd) => {

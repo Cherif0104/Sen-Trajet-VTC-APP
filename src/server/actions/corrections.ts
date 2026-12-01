@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema, type DB } from "@/server/db";
-import { audit, nextReference } from "@/server/core";
+import { audit, draftNumber, nextReference } from "@/server/core";
 import { invoiceOfMission, syncInvoice, syncMissionInvoices } from "@/server/billing";
 import { assertPeriodOpen } from "@/server/accounting";
 import { UserError, adminAction, buttonAction, dateOrNull, int, oneOf, req, str } from "@/server/admin/util";
@@ -279,10 +279,10 @@ export const duplicateRecord = buttonAction("data.correct", async (user, fd) => 
       case "invoice": {
         const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, id));
         if (!inv) throw new UserError("Facture introuvable.");
-        const number = await nextReference(tx, "invoice");
+        const number = draftNumber();
         const [x] = await tx
           .insert(schema.invoices)
-          .values({ number, customerId: inv.customerId, items: inv.items, subtotal: inv.subtotal, taxRate: inv.taxRate, taxAmount: inv.taxAmount, total: inv.total, notes: inv.notes, status: "brouillon", createdBy: user.id })
+          .values({ number, customerId: inv.customerId, items: inv.items, subtotal: inv.subtotal, discountPct: inv.discountPct, discountAmount: inv.discountAmount, discountLabel: inv.discountLabel, taxRate: inv.taxRate, taxAmount: inv.taxAmount, total: inv.total, notes: inv.notes, status: "brouillon", createdBy: user.id })
           .returning({ id: schema.invoices.id });
         href = `/admin/factures/${x.id}`;
         return x.id;

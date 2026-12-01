@@ -1,10 +1,9 @@
 import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
-import { Download } from "lucide-react";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { InvoiceForm } from "@/components/app/invoice-form";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
-import { ButtonLink } from "@/components/ui/button-link";
+import { isDraftNumber } from "@/lib/file-names";
 import { requirePermission } from "@/server/auth";
 import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
@@ -17,6 +16,7 @@ import { scheduleStatus } from "@/lib/installments";
 import { shareUrl } from "@/server/billing";
 import { INVOICE_STATUSES, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
+import { FileActions } from "@/components/app/file-actions";
 
 export default async function InvoiceDetail({ params }: PageProps<"/admin/factures/[id]">) {
   const user = await requirePermission("invoices.manage");
@@ -48,7 +48,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
       {can(user.role, "data.correct") && <SuperAdminBar type="invoice" id={inv.id} what={`la facture ${inv.number} et ses paiements`} backToDraft={inv.status !== "brouillon"} />}
       <PageHeader
         back={{ href: "/admin/factures", label: "Facturation" }}
-        title={`Facture ${inv.number}`}
+        title={isDraftNumber(inv.number) ? "Facture en brouillon" : `Facture ${inv.number}`}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge list={INVOICE_STATUSES} value={inv.status} />
@@ -72,11 +72,9 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
         }
         actions={
           <>
-            <ButtonLink href={`/api/pdf/facture/${inv.id}`} target="_blank" variant="outline">
-              <Download className="size-4" /> PDF
-            </ButtonLink>
+            <FileActions src={`/api/pdf/facture/${inv.id}`} title={isDraftNumber(inv.number) ? "Facture en brouillon" : `Facture ${inv.number}`} viewLabel="Voir le PDF" />
             {draft && (
-              <ConfirmActionButton action={issueInvoice} fields={{ id: inv.id }} confirm={`Émettre la facture ${inv.number} (${fcfa(inv.total)} TTC) ? Le client sera notifié. Une correction restera possible, avec son motif.`}>
+              <ConfirmActionButton action={issueInvoice} fields={{ id: inv.id }} confirm={`Émettre cette facture (${fcfa(inv.total)} TTC) ? ${isDraftNumber(inv.number) ? "Elle reçoit le prochain numéro officiel de la suite des factures. " : ""}Le client sera notifié. Une correction restera possible, avec son motif.`}>
                 Émettre la facture
               </ConfirmActionButton>
             )}

@@ -2,8 +2,9 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { getCurrentUser } from "@/server/auth";
 import { canReadFile } from "@/server/files";
+import { contentDisposition } from "@/lib/file-names";
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/files/[id]">) {
+export async function GET(req: Request, ctx: RouteContext<"/api/files/[id]">) {
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Introuvable", { status: 404 });
   const db = await getDb();
@@ -15,7 +16,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/files/[id]">) {
     headers: {
       "Content-Type": file.mime,
       "Content-Length": String(file.size),
-      "Content-Disposition": `${file.mime.startsWith("image/") || file.mime === "application/pdf" ? "inline" : "attachment"}; filename="${encodeURIComponent(file.name)}"`,
+      "Content-Disposition": contentDisposition(file.name, new URL(req.url).searchParams.has("download") || !(file.mime.startsWith("image/") || file.mime === "application/pdf")),
       "Cache-Control": file.isPublic ? "public, max-age=31536000, immutable" : "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },

@@ -1,10 +1,12 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema, type DB } from "./db";
 import { sendQueuedEmail } from "./email";
 import { STAFF_ROLES } from "@/lib/domain";
 import { can, type Permission } from "@/lib/permissions";
+import { DRAFT_PREFIX } from "@/lib/file-names";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 type Conn = DB | Tx;
@@ -31,6 +33,12 @@ export async function nextReference(conn: Conn, key: keyof typeof PREFIX): Promi
     .returning({ value: schema.counters.value });
   return `${PREFIX[key]}-${year}-${String(row.value).padStart(5, "0")}`;
 }
+
+/**
+ * Numéro provisoire d'une facture en brouillon. Le numéro officiel (FAC-année-rang) n'est pris
+ * qu'à l'émission : un brouillon supprimé ne laisse pas de trou dans la suite des factures.
+ */
+export const draftNumber = () => `${DRAFT_PREFIX}${randomBytes(4).toString("hex").toUpperCase()}`;
 
 export async function audit(
   userId: string | null,
