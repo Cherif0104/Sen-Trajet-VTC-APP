@@ -46,7 +46,7 @@ export function MarketRateForm({ rate, onDone }: { rate?: MarketRate & { notes?:
   );
 }
 
-type Vehicle = { id: string; label: string; profile: PricingProfile | null };
+type Vehicle = { id: string; label: string; profile: (PricingProfile & { dayPriceDakar?: number | null; dayPriceOutside?: number | null }) | null };
 type Customer = { id: string; name: string; phone: string | null; email: string | null; type: string };
 
 type Fields = {
@@ -343,6 +343,26 @@ function ExpressBody({ rates, history, vehicles, customers, taxRate }: { rates: 
                 <p>
                   Coût réel de {vehicle?.label} : plancher <strong>{fcfa(costFloorPerDay)}</strong> HT par jour (marge minimale {vehicle?.profile?.minMarginPct} %).
                 </p>
+                {(vehicle?.profile?.dayPriceDakar || vehicle?.profile?.dayPriceOutside) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-muted-foreground">Location sèche (sans carburant) :</span>
+                    {(
+                      [
+                        ["Dakar", vehicle.profile.dayPriceDakar],
+                        ["hors Dakar", vehicle.profile.dayPriceOutside],
+                      ] as const
+                    ).map(([zone, p]) =>
+                      p ? (
+                        <Button key={zone} type="button" size="sm" variant="outline" className="h-7 bg-white text-xs" onClick={() => {
+                          setPrice(String(p));
+                          setFuel("client");
+                        }}>
+                          {zone} {fcfa(p)}
+                        </Button>
+                      ) : null,
+                    )}
+                  </div>
+                )}
                 <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                   Km estimés
                   <Input value={km} onChange={(e) => setKm(e.target.value)} inputMode="numeric" className="h-8 w-24 bg-white" />

@@ -20,9 +20,14 @@ export default async function QuoteSimulatorPage({ searchParams }: PageProps<"/a
         description="Calculez un prix à partir des coûts réels du véhicule et de votre marge, puis générez le devis du client en un clic. Outil interne : le client ne voit que le devis."
         back={{ href: "/admin/devis", label: "Devis" }}
         actions={
-          <ButtonLink href="/admin/devis/tarifs" variant="outline">
-            Paramètres tarifaires
-          </ButtonLink>
+          <>
+            <ButtonLink href="/admin/devis/circuit" variant="outline">
+              Circuits et groupes
+            </ButtonLink>
+            <ButtonLink href="/admin/devis/tarifs" variant="outline">
+              Paramètres tarifaires
+            </ButtonLink>
+          </>
         }
       />
       <QuoteSimulator vehicles={vehicles.map((v) => ({ id: v.id, label: v.label, profile: v.profile }))} customers={customers} taxRate={settings.finance.taxRate} initialVehicleId={uuid(sp.vehicule)} initialCustomerId={uuid(sp.client)} />

@@ -25,6 +25,7 @@ export type SiteSettings = {
   faq: { q: string; a: string }[];
   legal: { mentions: string; confidentialite: string; cgv: string };
   finance: { taxRate: number; quoteValidityDays: number; paymentTerms: string };
+  pricing: { fuelPricePerLiter: number | null; driverNight: number | null };
 };
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -95,6 +96,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     quoteValidityDays: 15,
     paymentTerms: "",
   },
+  pricing: { fuelPricePerLiter: null, driverNight: null },
 };
 
 export function mergeSettings(rows: { key: string; value: unknown }[]): SiteSettings {

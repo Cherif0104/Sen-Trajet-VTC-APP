@@ -38,6 +38,8 @@ export const savePricingProfile = adminAction("finance.manage", async (user, fd)
     includedKmPerDayDakar: int(fd, "includedKmPerDayDakar"),
     includedKmPerDayOutside: int(fd, "includedKmPerDayOutside"),
     extraKmPrice: int(fd, "extraKmPrice"),
+    dayPriceDakar: int(fd, "dayPriceDakar"),
+    dayPriceOutside: int(fd, "dayPriceOutside"),
     minMarginPct,
     targetMarginPct,
     notes: str(fd, "notes"),

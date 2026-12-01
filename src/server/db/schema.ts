@@ -239,6 +239,9 @@ export const pricingProfiles = pgTable("pricing_profiles", {
   includedKmPerDayDakar: integer("included_km_per_day_dakar"),
   includedKmPerDayOutside: integer("included_km_per_day_outside"),
   extraKmPrice: integer("extra_km_price"),
+  /** Prix de vente HT d'une journée de location sèche (sans carburant), à Dakar et hors Dakar. */
+  dayPriceDakar: integer("day_price_dakar"),
+  dayPriceOutside: integer("day_price_outside"),
   minMarginPct: integer("min_margin_pct").notNull().default(20),
   targetMarginPct: integer("target_margin_pct").notNull().default(30),
   notes: text("notes"),

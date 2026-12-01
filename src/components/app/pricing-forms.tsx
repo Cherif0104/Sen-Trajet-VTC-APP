@@ -20,7 +20,7 @@ import { ACCOUNT_TYPES } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { simulate, type PricingProfile } from "@/lib/pricing";
 
-type Profile = PricingProfile & { notes?: string | null };
+type Profile = PricingProfile & { notes?: string | null; dayPriceDakar?: number | null; dayPriceOutside?: number | null };
 
 export function PricingProfileForm({
   vehicleId,
@@ -96,6 +96,24 @@ export function PricingProfileForm({
           label="Prix du km supplémentaire HT (FCFA)"
           hint="Vide : coût du km majoré de la marge."
           defaultValue={profile?.extraKmPrice}
+        />
+        <TextField
+          name="dayPriceDakar"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          label="Location sèche par jour — Dakar (HT)"
+          hint="Prix de vente sans carburant ni frais de route. Vide : formule non proposée."
+          defaultValue={profile?.dayPriceDakar}
+        />
+        <TextField
+          name="dayPriceOutside"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          label="Location sèche par jour — hors Dakar (HT)"
+          hint="Carburant, péages et frais du chauffeur à la charge du client."
+          defaultValue={profile?.dayPriceOutside}
         />
         <TextField
           name="minMarginPct"

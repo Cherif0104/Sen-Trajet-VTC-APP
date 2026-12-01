@@ -64,6 +64,13 @@
       "when": 1796029476537,
       "tag": "0008_prix_marche",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796127494439,
+      "tag": "0009_tarifs_secs",
+      "breakpoints": true
     }
   ]
 }

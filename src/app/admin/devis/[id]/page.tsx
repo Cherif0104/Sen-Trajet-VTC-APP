@@ -32,7 +32,8 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
       .then((r) => r[0]),
   ]);
   const express = (q.pricing as { mode?: string } | null)?.mode === "express" ? (q.pricing as Express) : null;
-  const sim = q.pricing as { vehicle?: string; days?: number; km?: number; marginPct?: number; result?: { totalCost: number; margin: number; marginPct: number; includedKm: number; extraKm: number } } | null;
+  const circuit = (q.pricing as { mode?: string } | null)?.mode === "circuit" ? (q.pricing as Circuit) : null;
+  const sim = circuit ? null : (q.pricing as { vehicle?: string; days?: number; km?: number; marginPct?: number; result?: { totalCost: number; margin: number; marginPct: number; includedKm: number; extraKm: number } } | null);
   const draft = q.status === "brouillon";
   const expired = !!q.validUntil && q.validUntil < new Date().toISOString().slice(0, 10);
 
@@ -90,6 +91,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
         <div className="space-y-4">
           {sim?.result && <SimulationCard sim={sim} />}
           {express && <ExpressCard p={express} />}
+          {circuit && <CircuitCard p={circuit} />}
           <Card title="Modifier le brouillon">
             <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
           </Card>
@@ -132,6 +134,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
           <div className="space-y-6">
             {sim?.result && <SimulationCard sim={sim} />}
             {express && <ExpressCard p={express} />}
+          {circuit && <CircuitCard p={circuit} />}
             <Card title="Client">
               <KeyValues
                 className="sm:grid-cols-1"
@@ -194,6 +197,37 @@ function SimulationCard({ sim }: { sim: { vehicle?: string; days?: number; km?: 
         ]}
       />
       <p className="mt-3 text-xs text-muted-foreground">Estimation faite avant la prestation. Les dépenses réelles de la mission apparaissent dans Rentabilité pour comparer.</p>
+    </Card>
+  );
+}
+
+type Circuit = {
+  formula: string;
+  stops: string[];
+  km: number;
+  people: number;
+  input: { days: number; nights: number; fuelPricePerLiter: number; marginPct: number };
+  option: { label: string; seats: number; source: string; consumptionL100: number | null };
+  result: { total?: number; price?: number; cost?: number | { total: number }; margin?: number; unit?: number };
+};
+
+function CircuitCard({ p }: { p: Circuit }) {
+  const cost = typeof p.result.cost === "number" ? p.result.cost : p.result.cost?.total;
+  return (
+    <Card title="Chiffrage du circuit (usage interne)">
+      <KeyValues
+        className="sm:grid-cols-2"
+        items={[
+          ["Itinéraire", p.stops.join(" → ")],
+          ["Kilométrage", `${p.km.toLocaleString("fr-FR")} km`],
+          ["Durée", `${p.input.days} jour${p.input.days > 1 ? "s" : ""}, ${p.input.nights} nuit${p.input.nights > 1 ? "s" : ""}`],
+          ["Véhicule", `${p.option.label} · ${p.option.seats} places${p.option.source === "partenaire" ? " (location partenaire)" : ""}`],
+          ["Effectif", p.people ? `${p.people} personnes` : null],
+          ["Carburant", p.formula === "seche" ? "À la charge du client" : `${p.input.fuelPricePerLiter ? `litre à ${fcfa(p.input.fuelPricePerLiter)}` : "coût au km du véhicule"}${p.option.consumptionL100 ? `, ${String(p.option.consumptionL100).replace(".", ",")} L/100 km` : ""}`],
+          ["Coût estimé", cost !== undefined ? fcfa(cost) : null],
+          ["Marge", p.result.margin !== undefined ? `${fcfa(p.result.margin)} (cible ${p.input.marginPct} %)` : null],
+        ]}
+      />
     </Card>
   );
 }
