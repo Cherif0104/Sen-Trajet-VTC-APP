@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { audit } from "../core";
 import { hashPassword } from "../password";
-import { ACCESS_KEY, DEFAULT_ACCESS_DOMAIN, SPACE_KINDS, getAccessSettings, type SpaceKind } from "../access";
+import { ACCESS_KEY, DEFAULT_ACCESS_DOMAIN, SPACE_KINDS, getAccessSettings, renewProvisional, autoSpaceAccess, type SpaceKind } from "../access";
 import { assertPermission } from "../auth";
 import { adminAction, req, str, UserError } from "../admin/util";
 import type { ActionState } from "@/lib/action-state";
@@ -103,3 +103,30 @@ export async function resetSpaceAccess(prev: ActionState, fd: FormData): Promise
     throw e;
   }
 }
+
+/** Identifiants renvoyés au titulaire : la validité du mot de passe provisoire repart pour 14 jours. */
+export async function remindSpaceAccess(kind: SpaceKind, id: string) {
+  const meta = SPACE_KINDS[kind];
+  if (!meta) return;
+  const user = await assertPermission(meta.permission);
+  const { row } = await target(kind, id);
+  if (!row.userId) return;
+  await renewProvisional(row.userId);
+  await audit(user.id, "access.remind", kind, row.id, { userId: row.userId });
+}
+
+/** Crée d'un coup l'accès de toutes les fiches client, propriétaire et chauffeur qui n'en ont pas. */
+export const createMissingAccesses = adminAction("settings.manage", async (user) => {
+  if (!(await getAccessSettings()).defaultPassword) throw new UserError("Définissez d'abord le mot de passe initial.");
+  const db = await getDb();
+  const lists = await Promise.all([
+    db.select({ id: schema.customers.id }).from(schema.customers).where(isNull(schema.customers.userId)),
+    db.select({ id: schema.owners.id }).from(schema.owners).where(isNull(schema.owners.userId)),
+    db.select({ id: schema.drivers.id }).from(schema.drivers).where(isNull(schema.drivers.userId)),
+  ]);
+  const kinds: SpaceKind[] = ["client", "proprietaire", "chauffeur"];
+  let created = 0;
+  for (const [i, rows] of lists.entries()) for (const r of rows) if (await autoSpaceAccess(kinds[i], r.id, user.id)) created++;
+  revalidatePath("/admin", "layout");
+  return { ok: true, message: created ? `${created} accès créé${created > 1 ? "s" : ""}. Envoyez-les depuis chaque fiche (bouton « Envoyer ses accès »).` : "Toutes les fiches ont déjà un accès." };
+});

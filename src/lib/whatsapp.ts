@@ -22,7 +22,21 @@ const wave = (link: string | null | undefined, amount: number) =>
     : [`Montant à régler : ${fcfa(amount)}.`];
 const sign = "SENTRAJET PREMIUM";
 
-type QuoteCtx = { name?: string | null; number: string; total: number; url: string; validUntil?: string | null; depositAmount: number; depositReceived: number; waveLink?: string | null };
+export type AccessInfo = { email: string; password: string | null; loginUrl: string };
+
+/** Rappel des identifiants de l'espace client, joint à chaque devis et facture. */
+export function accessLines(a: AccessInfo | null | undefined, what = "Retrouvez vos devis et factures dans votre espace client") {
+  if (!a) return [];
+  return [
+    "",
+    `${what} : ${a.loginUrl}`,
+    `Identifiant : ${a.email}`,
+    a.password ? `Mot de passe provisoire : ${a.password} (à remplacer à la première connexion)` : "Mot de passe : celui que vous avez choisi. Oublié ? Répondez à ce message.",
+    "",
+  ];
+}
+
+type QuoteCtx = { name?: string | null; number: string; total: number; url: string; validUntil?: string | null; depositAmount: number; depositReceived: number; waveLink?: string | null; access?: AccessInfo | null };
 
 export function quoteTemplates(q: QuoteCtx): WaTemplate[] {
   const out: WaTemplate[] = [
@@ -35,9 +49,10 @@ export function quoteTemplates(q: QuoteCtx): WaTemplate[] {
         q.url,
         q.depositAmount ? `Un acompte de ${fcfa(q.depositAmount)} confirme la réservation.` : null,
         "Nous restons à votre disposition pour toute question.",
+        ...accessLines(q.access, "Vous pouvez aussi le consulter et l'accepter depuis votre espace client"),
         sign,
       ]
-        .filter(Boolean)
+        .filter((l) => l !== null)
         .join("\n"),
     },
   ];
@@ -46,17 +61,17 @@ export function quoteTemplates(q: QuoteCtx): WaTemplate[] {
     out.push({
       id: "acompte",
       label: "Demander l'acompte",
-      text: [hello(q.name), `Pour confirmer votre réservation (devis ${q.number}), merci de régler l'acompte de ${fcfa(due)}.`, ...wave(q.waveLink, due), `Devis : ${q.url}`, sign].join("\n"),
+      text: [hello(q.name), `Pour confirmer votre réservation (devis ${q.number}), merci de régler l'acompte de ${fcfa(due)}.`, ...wave(q.waveLink, due), `Devis : ${q.url}`, ...accessLines(q.access), sign].join("\n"),
     });
   out.push({
     id: "relance",
     label: "Relancer",
-    text: [hello(q.name), `Avez-vous pu consulter notre devis ${q.number} (${fcfa(q.total)} TTC) ? ${q.url}`, "Nous pouvons l'ajuster si besoin.", sign].join("\n"),
+    text: [hello(q.name), `Avez-vous pu consulter notre devis ${q.number} (${fcfa(q.total)} TTC) ? ${q.url}`, "Nous pouvons l'ajuster si besoin.", ...accessLines(q.access), sign].join("\n"),
   });
   return out;
 }
 
-type InvoiceCtx = { name?: string | null; number: string; total: number; paid: number; url: string; dueAt?: string | null; overdue: boolean; waveLink?: string | null };
+type InvoiceCtx = { name?: string | null; number: string; total: number; paid: number; url: string; dueAt?: string | null; overdue: boolean; waveLink?: string | null; access?: AccessInfo | null };
 
 export function invoiceTemplates(i: InvoiceCtx): WaTemplate[] {
   const rest = Math.max(i.total - i.paid, 0);
@@ -69,6 +84,7 @@ export function invoiceTemplates(i: InvoiceCtx): WaTemplate[] {
         `Voici votre facture ${i.number} d'un montant de ${fcfa(i.total)} TTC${i.dueAt ? `, à régler avant le ${fdate(i.dueAt)}` : ""} :`,
         i.url,
         ...(rest > 0 ? wave(i.waveLink, rest) : ["Elle est entièrement réglée, merci."]),
+        ...accessLines(i.access),
         sign,
       ].join("\n"),
     },
@@ -77,13 +93,13 @@ export function invoiceTemplates(i: InvoiceCtx): WaTemplate[] {
     out.push({
       id: "paiement",
       label: "Demander le paiement",
-      text: [hello(i.name), `Merci de régler ${i.paid ? "le solde de " : ""}la facture ${i.number}.`, ...wave(i.waveLink, rest), `Facture : ${i.url}`, sign].join("\n"),
+      text: [hello(i.name), `Merci de régler ${i.paid ? "le solde de " : ""}la facture ${i.number}.`, ...wave(i.waveLink, rest), `Facture : ${i.url}`, ...accessLines(i.access), sign].join("\n"),
     });
     if (i.overdue)
       out.push({
         id: "relance",
         label: "Relancer (échéance dépassée)",
-        text: [hello(i.name), `Sauf erreur de notre part, la facture ${i.number}${i.dueAt ? ` arrivée à échéance le ${fdate(i.dueAt)}` : ""} reste à régler.`, ...wave(i.waveLink, rest), `Facture : ${i.url}`, sign].join("\n"),
+        text: [hello(i.name), `Sauf erreur de notre part, la facture ${i.number}${i.dueAt ? ` arrivée à échéance le ${fdate(i.dueAt)}` : ""} reste à régler.`, ...wave(i.waveLink, rest), `Facture : ${i.url}`, ...accessLines(i.access), sign].join("\n"),
       });
   }
   return out;

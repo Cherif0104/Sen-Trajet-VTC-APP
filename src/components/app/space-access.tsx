@@ -5,7 +5,7 @@ import { KeyRound, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { FormMessage, SubmitButton, TextField } from "@/components/forms";
 import { Badge } from "@/components/app/ui";
-import { createSpaceAccess, resetSpaceAccess } from "@/server/actions/access";
+import { createSpaceAccess, remindSpaceAccess, resetSpaceAccess } from "@/server/actions/access";
 import { initialState, type ActionState } from "@/lib/action-state";
 import { waLink } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
@@ -18,11 +18,11 @@ const SPACE: Record<Kind, string> = { client: "votre espace client", proprietair
 function credentialsText(kind: Kind, name: string, email: string, password: string | null, loginUrl: string) {
   return [
     `Bonjour ${name.split(" ")[0]},`,
-    `Votre accès à ${SPACE[kind]} SENTRAJET PREMIUM est prêt.`,
+    `Voici vos accès à ${SPACE[kind]} SENTRAJET PREMIUM.`,
     `Connexion : ${loginUrl}`,
     `Identifiant : ${email}`,
     password ? `Mot de passe provisoire (valable 14 jours) : ${password}` : null,
-    password ? "À la première connexion, vous choisirez votre mot de passe personnel." : null,
+    password ? "À la première connexion, vous choisirez votre mot de passe personnel." : "Mot de passe : celui que vous avez choisi. Oublié ? Répondez à ce message.",
     "",
     "L'équipe SENTRAJET PREMIUM",
   ]
@@ -30,13 +30,30 @@ function credentialsText(kind: Kind, name: string, email: string, password: stri
     .join("\n");
 }
 
-function WhatsAppSend({ phone, text, onSent }: { phone: string | null; text: string; onSent?: () => void }) {
+function WhatsAppSend({ phone, text, onSent, label = "Envoyer les identifiants par WhatsApp", className }: { phone: string | null; text: string; onSent?: () => void; label?: string; className?: string }) {
   if (!phone) return <p className="text-xs text-muted-foreground">Ajoutez un numéro de téléphone sur la fiche pour envoyer les identifiants par WhatsApp.</p>;
   return (
-    <a href={waLink(phone, text)} target="_blank" rel="noopener noreferrer" onClick={onSent} className={cn(buttonVariants({ size: "sm" }), "w-full bg-[#1fa855] text-white hover:bg-[#1a8f48]")}>
+    <a href={waLink(phone, text)} target="_blank" rel="noopener noreferrer" onClick={onSent} className={cn(buttonVariants({ size: "sm" }), "w-full bg-[#1fa855] text-white hover:bg-[#1a8f48]", className)}>
       <MessageCircle className="size-4" />
-      Envoyer les identifiants par WhatsApp
+      {label}
     </a>
+  );
+}
+
+/** Bouton d'en-tête de fiche : renvoie en un clic le lien, l'identifiant et, s'il est encore provisoire, le mot de passe. */
+export function AccessQuickSend({ kind, id, name, phone, loginUrl, account, knownPassword }: { kind: Kind; id: string; name: string; phone: string | null; loginUrl: string; account: { email: string } | null; knownPassword: string | null }) {
+  if (!account || !phone) return null;
+  return (
+    <WhatsAppSend
+      phone={phone}
+      label="Envoyer ses accès"
+      className="w-auto"
+      text={credentialsText(kind, name, account.email, knownPassword, loginUrl)}
+      onSent={() => {
+        void remindSpaceAccess(kind, id);
+        toast.success("WhatsApp ouvert avec ses accès.");
+      }}
+    />
   );
 }
 
@@ -49,6 +66,7 @@ export function SpaceAccess({
   hasDefaultPassword,
   loginUrl,
   account,
+  knownPassword,
 }: {
   kind: Kind;
   id: string;
@@ -58,6 +76,7 @@ export function SpaceAccess({
   hasDefaultPassword: boolean;
   loginUrl: string;
   account: { email: string; mustChangePassword: boolean; lastLoginAt: string | null; status: string } | null;
+  knownPassword: string | null;
 }) {
   const [created, createAction] = useActionState(createSpaceAccess, initialState);
   const [reset, resetAction] = useActionState(resetSpaceAccess, initialState);
@@ -94,7 +113,14 @@ export function SpaceAccess({
           )}
         </div>
         <p className="text-muted-foreground">{account.lastLoginAt ? `Dernière connexion le ${account.lastLoginAt}.` : "Jamais connecté pour l'instant."}</p>
-        <WhatsAppSend phone={phone} text={credentialsText(kind, name, account.email, null, loginUrl)} />
+        <WhatsAppSend
+          phone={phone}
+          text={credentialsText(kind, name, account.email, knownPassword, loginUrl)}
+          onSent={() => {
+            void remindSpaceAccess(kind, id);
+            toast.success("WhatsApp ouvert avec ses accès.");
+          }}
+        />
         {showReset ? (
           <form action={resetAction} className="space-y-3 border-t border-border pt-3" noValidate>
             <input type="hidden" name="kind" value={kind} />
@@ -124,7 +150,7 @@ export function SpaceAccess({
     <form action={createAction} className="space-y-3 text-sm" noValidate>
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="id" value={id} />
-      <p className="text-muted-foreground">Pas encore d&apos;accès. Créez-le : l&apos;identifiant sert uniquement à se connecter et le mot de passe devra être changé à la première connexion.</p>
+      <p className="text-muted-foreground">Pas encore d&apos;accès. Il est créé automatiquement dès que le mot de passe initial est défini dans Paramètres, ou ici tout de suite. L&apos;identifiant sert uniquement à se connecter ; le mot de passe devra être changé à la première connexion.</p>
       {!created.ok && <FormMessage state={created} />}
       <TextField name="email" label="Identifiant" defaultValue={suggestedEmail} state={created} autoComplete="off" />
       <TextField

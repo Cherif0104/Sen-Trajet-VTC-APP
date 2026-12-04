@@ -4,7 +4,7 @@ import { OwnerForm } from "@/components/app/owner-form";
 import { Card, PageHeader, StatusBadge } from "@/components/app/ui";
 import { PersonAvatar } from "@/components/app/person-avatar";
 import { PhotoUploadForm } from "@/components/app/photo-upload-form";
-import { SpaceAccess } from "@/components/app/space-access";
+import { AccessQuickSend, SpaceAccess } from "@/components/app/space-access";
 import { spaceAccessProps } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
@@ -29,7 +29,7 @@ export default async function OwnerDetail({ params }: PageProps<"/admin/propriet
   const paid = payments.filter((p) => p.direction === "decaissement").reduce((s, p) => s + p.amount, 0);
   return (
     <>
-      <PageHeader back={{ href: "/admin/proprietaires", label: "Propriétaires" }} title={o.fullName} description={o.userId ? "Compte espace propriétaire actif" : "Pas de compte espace propriétaire"} />
+      <PageHeader back={{ href: "/admin/proprietaires", label: "Propriétaires" }} title={o.fullName} description={o.userId ? "Compte espace propriétaire actif" : "Pas de compte espace propriétaire"} actions={<AccessQuickSend {...access} />} />
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Fiche">
             <div className="mb-5 flex items-center gap-4">

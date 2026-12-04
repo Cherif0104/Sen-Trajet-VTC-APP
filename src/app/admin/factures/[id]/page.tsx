@@ -5,6 +5,7 @@ import { InvoiceForm } from "@/components/app/invoice-form";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { isDraftNumber } from "@/lib/file-names";
 import { NextStep } from "@/components/app/next-step";
+import { accessReminder, autoSpaceAccess } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
@@ -49,6 +50,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
   const nextDue = next ? Math.min(next.amount - next.covered, remaining) : null;
   const settings = await getSettings();
   const today = new Date().toISOString().slice(0, 10);
+  const access = customer ? await accessReminder(customer.userId ?? (await autoSpaceAccess("client", customer.id, user.id))) : null;
   const waTemplates =
     inv.shareToken && inv.status !== "annulee"
       ? invoiceTemplates({
@@ -60,6 +62,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
           dueAt: inv.dueAt,
           overdue: !!inv.dueAt && inv.dueAt < today && remaining > 0,
           waveLink: settings.finance.waveLink,
+          access,
         })
       : null;
   return (

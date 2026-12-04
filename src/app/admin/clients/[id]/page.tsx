@@ -8,7 +8,7 @@ import { PhotoUploadForm } from "@/components/app/photo-upload-form";
 import { CustomerForm } from "@/components/app/customer-form";
 import { Card, PageHeader, StatCard, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
-import { SpaceAccess } from "@/components/app/space-access";
+import { AccessQuickSend, SpaceAccess } from "@/components/app/space-access";
 import { spaceAccessProps } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
@@ -55,6 +55,7 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
         }
         actions={
           <>
+            {access && <AccessQuickSend {...access} />}
             {c.phone && (
               <ButtonLink href={`tel:${c.phone.replace(/\s/g, "")}`} variant="outline">
                 <Phone className="size-4" /> Appeler

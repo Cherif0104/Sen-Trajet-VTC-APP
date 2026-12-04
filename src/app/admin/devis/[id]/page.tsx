@@ -5,6 +5,7 @@ import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { NextStep } from "@/components/app/next-step";
+import { accessReminder, autoSpaceAccess } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { agentOptions, customerOptions } from "@/server/queries/admin";
@@ -94,6 +95,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
     </Card>
   );
   const received = deposits.reduce((sum, d) => sum + d.amount, 0);
+  const access = customer ? await accessReminder(customer.userId ?? (await autoSpaceAccess("client", customer.id, user.id))) : null;
   const waTemplates =
     q.shareToken && !["refuse", "expire"].includes(q.status)
       ? quoteTemplates({
@@ -105,6 +107,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
           depositAmount: q.depositAmount,
           depositReceived: received,
           waveLink: settings.finance.waveLink,
+          access,
         })
       : null;
   const express = (q.pricing as { mode?: string } | null)?.mode === "express" ? (q.pricing as Express) : null;

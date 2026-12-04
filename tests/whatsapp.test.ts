@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invoiceTemplates, quoteTemplates, waLink, waNumber } from "@/lib/whatsapp";
+import { accessLines, invoiceTemplates, quoteTemplates, waLink, waNumber } from "@/lib/whatsapp";
 import { emailSlug } from "@/server/access";
 
 const WAVE = "https://pay.wave.com/m/M_sn_Sc0CT6Qo7LkY/c/sn/";
@@ -35,6 +35,21 @@ describe("WhatsApp", () => {
     expect(paid.map((x) => x.id)).toEqual(["facture"]);
     expect(paid[0].text).not.toContain(WAVE);
     expect(invoiceTemplates({ ...base, paid: 0, overdue: false, waveLink: "" })[1].text).not.toContain("wave");
+  });
+});
+
+describe("Rappel des accès", () => {
+  const access = { email: "awa.diop@sen-trajet.com", password: "Provisoire1", loginUrl: "https://x/connexion" };
+  it("ajoute identifiant et mot de passe provisoire à chaque modèle", () => {
+    const t = quoteTemplates({ name: "Awa", number: "DEV-1", total: 1000, url: "u", depositAmount: 500, depositReceived: 0, access });
+    for (const x of t) expect(x.text).toContain("Identifiant : awa.diop@sen-trajet.com");
+    expect(t[0].text).toContain("Mot de passe provisoire : Provisoire1");
+    const i = invoiceTemplates({ number: "FAC-1", total: 1000, paid: 0, url: "u", overdue: true, access });
+    for (const x of i) expect(x.text).toContain("https://x/connexion");
+  });
+  it("ne révèle jamais un mot de passe personnel", () => {
+    expect(accessLines({ ...access, password: null }).join("\n")).toContain("celui que vous avez choisi");
+    expect(accessLines(null)).toEqual([]);
   });
 });
 

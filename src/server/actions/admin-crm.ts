@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
+import { autoSpaceAccess } from "../access";
 import { getDb, schema } from "../db";
 import { audit, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
@@ -45,7 +46,8 @@ export const saveCustomer = adminAction("customers.manage", async (user, fd) => 
   }
   const [row] = await db.insert(schema.customers).values({ ...data, source: "back_office" }).returning({ id: schema.customers.id });
   await audit(user.id, "customer.create", "customer", row.id);
-  return { ok: true, message: "Client créé.", redirectTo: `/admin/clients/${row.id}` };
+  const access = await autoSpaceAccess("client", row.id, user.id);
+  return { ok: true, message: access ? "Client créé, avec son accès à l'espace client." : "Client créé.", redirectTo: `/admin/clients/${row.id}` };
 });
 
 /* ───────── Messages ───────── */
@@ -93,7 +95,8 @@ export const saveOwner = adminAction("owners.manage", async (user, fd) => {
   }
   const [row] = await db.insert(schema.owners).values({ ...data, userId }).returning({ id: schema.owners.id });
   await audit(user.id, "owner.create", "owner", row.id);
-  return { ok: true, message: "Propriétaire créé.", redirectTo: `/admin/proprietaires/${row.id}` };
+  const access = userId ?? (await autoSpaceAccess("proprietaire", row.id, user.id));
+  return { ok: true, message: access && !userId ? "Propriétaire créé, avec son accès à l'espace propriétaire." : "Propriétaire créé.", redirectTo: `/admin/proprietaires/${row.id}` };
 });
 
 export const updateSubmission = adminAction("owners.manage", async (user, fd) => {

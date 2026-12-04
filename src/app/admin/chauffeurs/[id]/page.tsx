@@ -6,7 +6,7 @@ import { DriverForm } from "@/components/app/driver-form";
 import { Card, PageHeader, StatCard, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { can } from "@/lib/permissions";
-import { SpaceAccess } from "@/components/app/space-access";
+import { AccessQuickSend, SpaceAccess } from "@/components/app/space-access";
 import { spaceAccessProps } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
@@ -34,6 +34,7 @@ export default async function DriverDetail({ params }: PageProps<"/admin/chauffe
         description={d.userId ? "Compte espace chauffeur rattaché" : "Aucun compte espace chauffeur rattaché"}
         actions={
           <>
+            {access && <AccessQuickSend {...access} />}
             {d.phone && (
               <ButtonLink href={`tel:${d.phone.replace(/\s/g, "")}`} variant="outline">
                 <Phone className="size-4" /> Appeler

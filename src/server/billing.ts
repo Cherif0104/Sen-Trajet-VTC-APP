@@ -2,6 +2,8 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { customerAccessForSend } from "./access";
+import { accessLines } from "@/lib/whatsapp";
 import { getDb, schema, type DB } from "./db";
 import { attachQuoteDeposits } from "./deposits";
 import { computeTotals, draftNumber, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
@@ -93,6 +95,7 @@ export async function deliverInvoice(invoiceId: string, opts: { email: boolean }
   let emailed = false;
   if (opts.email && c?.email) {
     const rest = Math.max(inv.total - inv.amountPaid, 0);
+    const access = await customerAccessForSend(c.id, null);
     await queueEmail(
       c.email,
       `Facture ${inv.number} — SENTRAJET PREMIUM`,
@@ -102,7 +105,8 @@ export async function deliverInvoice(invoiceId: string, opts: { email: boolean }
           `Bonjour ${c.fullName},`,
           `Veuillez trouver notre facture d'un montant de ${fcfa(inv.total)} TTC${inv.dueAt ? `, à régler avant le ${fdate(inv.dueAt)}` : ""}.`,
           rest === 0 ? "Elle est entièrement réglée : merci." : `Reste à payer : ${fcfa(rest)}.`,
-          c.userId ? "Elle est aussi disponible dans votre espace client." : "Le bouton ci-dessous permet de la télécharger en PDF.",
+          "Le bouton ci-dessous permet de la télécharger en PDF.",
+          ...accessLines(access, "Elle est aussi disponible dans votre espace client").filter(Boolean),
         ],
         { label: "Télécharger la facture", url },
       ),

@@ -7,6 +7,8 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { parseDocument, revisionOf } from "../documents";
 import { depositOf, quoteDepositsReceived } from "../deposits";
 import { markQuoteSent } from "../quotes";
+import { customerAccessForSend } from "../access";
+import { accessLines } from "@/lib/whatsapp";
 import { getDb, schema } from "../db";
 import { audit, markCustomerClient, nextReference, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
@@ -159,7 +161,8 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   const r = q.requestId ? (await db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)))[0] : undefined;
   const email = c?.email ?? r?.email;
   await db.transaction((tx) => markQuoteSent(tx, q, user.id, { customer: c, request: r }));
-  const hasAccount = Boolean(c?.userId ?? r?.userId);
+  const access = email ? await customerAccessForSend(c?.id, user.id) : null;
+  const hasAccount = Boolean(access ?? c?.userId ?? r?.userId);
   if (!email) {
     await audit(user.id, "quote.send", "quote", id, { channel: "hors_email" });
     revalidatePath(`/admin/devis/${id}`);
@@ -174,6 +177,7 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
       hasAccount
         ? "Vous pouvez le consulter, le télécharger en PDF et l'accepter depuis votre espace client."
         : "Répondez à ce message ou contactez-nous par téléphone pour le valider.",
+      ...accessLines(access, "Votre espace client").filter(Boolean),
     ], hasAccount ? { label: "Voir mon devis", url: `${SITE_URL}/espace/devis` } : undefined),
   );
   await audit(user.id, "quote.send", "quote", id);

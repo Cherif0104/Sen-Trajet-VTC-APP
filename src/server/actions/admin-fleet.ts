@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { autoSpaceAccess } from "../access";
 import { getDb, schema } from "../db";
 import { audit } from "../core";
 import { fileUrl, storeFile, validateFile } from "../files";
@@ -360,10 +361,11 @@ export const saveDriver = adminAction("drivers.manage", async (user, fd) => {
   if (id) await db.update(schema.drivers).set(data).where(eq(schema.drivers.id, id));
   else did = (await db.insert(schema.drivers).values(data).returning({ id: schema.drivers.id }))[0].id;
   await audit(user.id, id ? "driver.update" : "driver.create", "driver", did);
+  const access = !id && !userId ? await autoSpaceAccess("chauffeur", did!, user.id) : null;
   revalidatePath("/admin/chauffeurs");
   return {
     ok: true,
-    message: email && !userId ? "Fiche enregistrée. Aucun compte chauffeur n'existe encore pour cet e-mail : créez-le dans « Utilisateurs & rôles »." : "Fiche chauffeur enregistrée.",
+    message: access ? "Chauffeur créé, avec son accès à l'espace chauffeur." : "Fiche chauffeur enregistrée.",
     redirectTo: id ? undefined : `/admin/chauffeurs/${did}`,
   };
 });

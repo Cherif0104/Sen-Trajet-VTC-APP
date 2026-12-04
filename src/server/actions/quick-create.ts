@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, or } from "drizzle-orm";
 import { assertPermission } from "@/server/auth";
+import { autoSpaceAccess } from "../access";
 import { getDb, schema } from "@/server/db";
 import { audit } from "@/server/core";
 import { UserError, int, oneOf, str } from "@/server/admin/util";
@@ -34,6 +35,7 @@ export async function quickCreate(kind: QuickKind, fd: FormData): Promise<Result
         .values({ fullName, phone, email, companyName, type: oneOf(fd, "type", ACCOUNT_TYPES, "particulier"), source: "saisie_rapide", status: "prospect" })
         .returning();
       await audit(user.id, "customer.quick_create", "customer", c.id);
+      await autoSpaceAccess("client", c.id, user.id);
       revalidatePath("/admin/clients");
       return { ok: true, option: { value: c.id, label: [c.companyName, c.fullName, c.email].filter(Boolean).join(" · ") } };
     }
@@ -58,6 +60,7 @@ export async function quickCreate(kind: QuickKind, fd: FormData): Promise<Result
       if (!fullName) throw new UserError("Indiquez le nom du chauffeur.");
       const [d] = await db.insert(schema.drivers).values({ fullName, phone: str(fd, "phone") }).returning({ id: schema.drivers.id });
       await audit(user.id, "driver.quick_create", "driver", d.id);
+      await autoSpaceAccess("chauffeur", d.id, user.id);
       revalidatePath("/admin/chauffeurs");
       return { ok: true, option: { value: d.id, label: fullName } };
     }
@@ -76,6 +79,7 @@ export async function quickCreate(kind: QuickKind, fd: FormData): Promise<Result
     if (!fullName) throw new UserError("Indiquez le nom du propriétaire.");
     const [o] = await db.insert(schema.owners).values({ fullName, phone: str(fd, "phone"), email: str(fd, "email")?.toLowerCase() ?? null }).returning({ id: schema.owners.id });
     await audit(user.id, "owner.quick_create", "owner", o.id);
+    await autoSpaceAccess("proprietaire", o.id, user.id);
     revalidatePath("/admin/proprietaires");
     return { ok: true, option: { value: o.id, label: fullName } };
   } catch (e) {

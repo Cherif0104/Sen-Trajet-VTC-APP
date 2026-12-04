@@ -7,8 +7,8 @@ import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { retryEmail, saveContentSection } from "@/server/actions/admin-content";
 import { getSettings } from "@/server/settings";
-import { getAccessSettings } from "@/server/access";
-import { saveAccessSettings } from "@/server/actions/access";
+import { getAccessSettings, missingAccessCounts } from "@/server/access";
+import { createMissingAccesses, saveAccessSettings } from "@/server/actions/access";
 import { fdatetime } from "@/lib/format";
 import { ROLE_PERMISSIONS, PERMISSION_LABELS } from "@/lib/permissions";
 import { roleLabel } from "@/lib/domain";
@@ -21,7 +21,7 @@ const EMAIL_LABELS = { envoye: "Envoyé", simule: "Simulé (Resend non configur�
 export default async function SettingsPage() {
   await requirePermission("settings.manage");
   const db = await getDb();
-  const [s, access, emails] = await Promise.all([getSettings(), getAccessSettings(), db.select().from(schema.emailOutbox).orderBy(desc(schema.emailOutbox.createdAt)).limit(30)]);
+  const [s, access, missing, emails] = await Promise.all([getSettings(), getAccessSettings(), missingAccessCounts(), db.select().from(schema.emailOutbox).orderBy(desc(schema.emailOutbox.createdAt)).limit(30)]);
   const checks: [string, boolean, string][] = [
     ["Base de données Postgres (production)", Boolean(process.env.DATABASE_URL), "Sans DATABASE_URL, une base locale PGlite est utilisée."],
     ["Envoi d'e-mails (Resend)", Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM), "Renseignez RESEND_API_KEY et EMAIL_FROM. En attendant, les e-mails sont journalisés ici sans être envoyés."],
@@ -74,12 +74,22 @@ export default async function SettingsPage() {
             type="password"
             autoComplete="new-password"
             placeholder={access.defaultPassword ? "Défini : laisser vide pour le conserver" : "Non défini"}
-            hint="Proposé à la création des accès. Chaque compte doit le remplacer à la première connexion. Conservé en base, hors du code."
+            hint="Dès qu'il est défini, chaque nouvelle fiche client, propriétaire ou chauffeur reçoit son accès automatiquement, et un client sans accès le reçoit au premier devis ou à la première facture envoyés. À remplacer à la première connexion. Conservé en base, hors du code."
           />
           <div className="flex justify-end md:col-span-2">
             <SubmitButton>Enregistrer</SubmitButton>
           </div>
         </ActionForm>
+        {access.defaultPassword && missing.client + missing.proprietaire + missing.chauffeur > 0 && (
+          <ActionForm action={createMissingAccesses} className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              Fiches sans accès : {missing.client} client{missing.client > 1 ? "s" : ""}, {missing.proprietaire} propriétaire{missing.proprietaire > 1 ? "s" : ""}, {missing.chauffeur} chauffeur{missing.chauffeur > 1 ? "s" : ""}.
+            </p>
+            <SubmitButton variant="outline" pendingLabel="Création…">
+              Créer les accès manquants
+            </SubmitButton>
+          </ActionForm>
+        )}
       </Card>
 
       <Card title="Rôles et permissions" className="mt-6">

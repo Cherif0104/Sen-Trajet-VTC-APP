@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
+import { customerAccessForSend } from "../access";
 import { getDb, schema } from "../db";
 import { audit } from "../core";
 import { assertPermission } from "../auth";
@@ -25,6 +26,11 @@ export async function logWhatsApp(kind: "devis" | "facture", id: string, templat
   }
   // Chaque modèle de facture contient le lien de la facture : le client l'a reçue.
   if (kind === "facture") await db.update(schema.invoices).set({ sentAt: new Date() }).where(and(eq(schema.invoices.id, id), isNull(schema.invoices.sentAt)));
+  const [doc] =
+    kind === "devis"
+      ? await db.select({ customerId: schema.quotes.customerId }).from(schema.quotes).where(eq(schema.quotes.id, id))
+      : await db.select({ customerId: schema.invoices.customerId }).from(schema.invoices).where(eq(schema.invoices.id, id));
+  await customerAccessForSend(doc?.customerId, user.id);
   await audit(user.id, `${kind === "devis" ? "quote" : "invoice"}.whatsapp`, kind === "devis" ? "quote" : "invoice", id, { template });
   revalidatePath(kind === "devis" ? `/admin/devis/${id}` : `/admin/factures/${id}`);
   return { ok: true };
