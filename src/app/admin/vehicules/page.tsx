@@ -1,9 +1,10 @@
 import Image from "next/image";
-import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { DataTable, EmptyState, FilterBar, FilterSelect, PageHeader, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
+import { vehicleFormOptions } from "@/server/queries/catalog-admin";
 import { qOf } from "@/server/queries/admin";
 import { COMMERCIAL_STATUSES, PUBLICATION_STATUSES, TECHNICAL_STATUSES } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
@@ -21,7 +22,8 @@ export default async function AdminVehicles({ searchParams }: PageProps<"/admin/
   const conds: SQL[] = [];
   if (pub) conds.push(eq(schema.vehicles.publicationStatus, pub));
   if (tech) conds.push(eq(schema.vehicles.technicalStatus, tech));
-  if (cat) conds.push(eq(schema.vehicles.categoryId, cat));
+  if (cat && /^[0-9a-f-]{36}$/.test(cat))
+    conds.push(or(eq(schema.vehicles.categoryId, cat), sql`${schema.vehicles.categoryId} in (select id from ${schema.categories} where parent_id = ${cat})`)!);
   if (q) conds.push(or(ilike(schema.vehicles.brand, `%${q}%`), ilike(schema.vehicles.model, `%${q}%`), ilike(schema.vehicles.plate, `%${q}%`))!);
   const [rows, categories] = await Promise.all([
     db
@@ -31,7 +33,7 @@ export default async function AdminVehicles({ searchParams }: PageProps<"/admin/
       .leftJoin(schema.owners, eq(schema.owners.id, schema.vehicles.ownerId))
       .where(conds.length ? and(...conds) : undefined)
       .orderBy(asc(schema.vehicles.brand), asc(schema.vehicles.model)),
-    db.select({ value: schema.categories.id, label: schema.categories.name }).from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
+    vehicleFormOptions().then((o) => o.categories),
   ]);
 
   return (

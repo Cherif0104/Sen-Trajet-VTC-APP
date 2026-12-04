@@ -16,6 +16,8 @@ export function ConfirmActionButton({
   variant,
   size,
   className,
+  disabled,
+  "aria-label": ariaLabel,
 }: {
   action: (fd: FormData) => Promise<unknown>;
   fields: Record<string, string>;
@@ -25,6 +27,8 @@ export function ConfirmActionButton({
   variant?: React.ComponentProps<typeof Button>["variant"];
   size?: React.ComponentProps<typeof Button>["size"];
   className?: string;
+  disabled?: boolean;
+  "aria-label"?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -49,14 +53,14 @@ export function ConfirmActionButton({
 
   if (!confirm)
     return (
-      <Button type="button" variant={variant} size={size} className={className} disabled={pending} onClick={run}>
+      <Button type="button" variant={variant} size={size} className={className} disabled={pending || disabled} aria-label={ariaLabel} onClick={run}>
         {pending && <Loader2 className="size-4 animate-spin" />} {children}
       </Button>
     );
 
   return (
     <>
-      <Button type="button" variant={variant} size={size} className={className} onClick={() => setOpen(true)}>
+      <Button type="button" variant={variant} size={size} className={className} disabled={disabled} aria-label={ariaLabel} onClick={() => setOpen(true)}>
         {children}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>

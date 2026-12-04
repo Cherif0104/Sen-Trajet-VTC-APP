@@ -1,3 +1,4 @@
+import { CompareBar } from "@/components/site/compare";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { WhatsAppButton } from "@/components/site/whatsapp-button";
@@ -15,6 +16,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
       />
       <main className="flex-1">{children}</main>
       <SiteFooter settings={settings} />
+      <CompareBar />
       <WhatsAppButton number={settings.company.whatsapp} />
     </>
   );

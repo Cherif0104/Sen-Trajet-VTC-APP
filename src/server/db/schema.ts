@@ -25,6 +25,7 @@ const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
 
+export type VehicleVideo = { url: string; title?: string | null };
 export type LineItem = { label: string; quantity: number; unitPrice: number };
 /** Version précédente d'un devis ou d'une facture modifié après envoi. */
 export type DocRevision = { at: string; by: string | null; byName: string | null; reason: string | null; previous: { items: LineItem[]; subtotal: number; discountAmount: number; taxRate: number; total: number; notes: string | null } };
@@ -124,6 +125,8 @@ export const categories = pgTable("categories", {
   id: id(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
+  /** Famille de rattachement : une catégorie sans parent est une famille (Tourisme, SUV, Minibus…). */
+  parentId: uuid("parent_id").references((): AnyPgColumn => categories.id, { onDelete: "set null" }),
   description: text("description"),
   image: text("image"),
   sortOrder: integer("sort_order").notNull().default(0),
@@ -136,6 +139,8 @@ export const features = pgTable("features", {
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   icon: text("icon"),
+  /** confort | technologie | securite | praticite */
+  group: text("group").notNull().default("confort"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: createdAt(),
 });
@@ -199,6 +204,38 @@ export const vehicles = pgTable(
     condition: text("condition"),
     conditionNotes: text("condition_notes"),
     customFeatures: jsonb("custom_features").$type<string[]>().notNull().default([]),
+    /* Fiche détaillée : rien n'est affiché tant que ce n'est pas renseigné. */
+    circulationYear: integer("circulation_year"),
+    bodyType: text("body_type"),
+    engine: text("engine"),
+    drivetrain: text("drivetrain"),
+    interiorColor: text("interior_color"),
+    driversCount: integer("drivers_count").notNull().default(1),
+    luggageCount: integer("luggage_count"),
+    trunkCapacity: text("trunk_capacity"),
+    payloadKg: integer("payload_kg"),
+    cargoVolumeM3: doublePrecision("cargo_volume_m3"),
+    lengthMm: integer("length_mm"),
+    widthMm: integer("width_mm"),
+    heightMm: integer("height_mm"),
+    weightKg: integer("weight_kg"),
+    comfortLevel: text("comfort_level"),
+    serviceTypes: jsonb("service_types").$type<string[]>().notNull().default([]),
+    videos: jsonb("videos").$type<VehicleVideo[]>().notNull().default([]),
+    /* Formules de mise à disposition (toujours avec chauffeur). */
+    priceHour: integer("price_hour"),
+    priceHalfDay: integer("price_half_day"),
+    priceTrip: integer("price_trip"),
+    pricesHidden: boolean("prices_hidden").notNull().default(false),
+    minDuration: text("min_duration"),
+    includedKm: integer("included_km"),
+    extraKmPrice: integer("extra_km_price"),
+    overageTerms: text("overage_terms"),
+    bookingTerms: text("booking_terms"),
+    depositPct: integer("deposit_pct"),
+    extraFees: text("extra_fees"),
+    priceIncludes: jsonb("price_includes").$type<Record<string, "inclus" | "exclu">>().notNull().default({}),
+    availableFrom: date("available_from"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -225,9 +262,76 @@ export const vehicleImages = pgTable("vehicle_images", {
     .references(() => vehicles.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
   alt: text("alt"),
+  caption: text("caption"),
+  /** Vue photographiée (avant, arrière, tableau de bord…), voir VEHICLE_VIEWS. */
+  view: text("view"),
+  /** Visuel de présentation : ne montre pas le véhicule réellement disponible. */
+  isIllustration: boolean("is_illustration").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: createdAt(),
 });
+
+/** Périodes où le véhicule ne peut pas être proposé (hors missions, déjà connues par ailleurs). */
+export const vehicleUnavailability = pgTable(
+  "vehicle_unavailability",
+  {
+    id: id(),
+    vehicleId: uuid("vehicle_id")
+      .notNull()
+      .references(() => vehicles.id, { onDelete: "cascade" }),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    reason: text("reason").notNull().default("autre"),
+    customerId: uuid("customer_id").references((): AnyPgColumn => customers.id, { onDelete: "set null" }),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("vehicle_unavailability_vehicle_idx").on(t.vehicleId, t.startDate)],
+);
+
+export type ReviewRatings = Partial<Record<"seats" | "cleanliness" | "condition" | "aircon" | "space" | "ride" | "value", number>>;
+
+/** Avis vérifiés : un seul par mission terminée, déposé par le client de la mission. */
+export const vehicleReviews = pgTable(
+  "vehicle_reviews",
+  {
+    id: id(),
+    vehicleId: uuid("vehicle_id")
+      .notNull()
+      .references(() => vehicles.id, { onDelete: "cascade" }),
+    missionId: uuid("mission_id").references((): AnyPgColumn => missions.id, { onDelete: "set null" }),
+    customerId: uuid("customer_id").references((): AnyPgColumn => customers.id, { onDelete: "set null" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    authorName: text("author_name").notNull(),
+    ratings: jsonb("ratings").$type<ReviewRatings>().notNull().default({}),
+    vehicleRating: doublePrecision("vehicle_rating").notNull(),
+    serviceRating: integer("service_rating"),
+    driverRating: integer("driver_rating"),
+    comment: text("comment"),
+    verified: boolean("verified").notNull().default(true),
+    status: text("status").notNull().default("en_attente"),
+    reportCount: integer("report_count").notNull().default(0),
+    lastReportReason: text("last_report_reason"),
+    moderatedBy: uuid("moderated_by").references(() => users.id, { onDelete: "set null" }),
+    moderatedAt: timestamp("moderated_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("vehicle_reviews_mission_idx").on(t.missionId), index("vehicle_reviews_vehicle_idx").on(t.vehicleId, t.status)],
+);
+
+/** Consultations agrégées par jour : une fiche véhicule ou une catégorie. */
+export const catalogViews = pgTable(
+  "catalog_views",
+  {
+    day: date("day").notNull(),
+    kind: text("kind").notNull(),
+    key: text("key").notNull(),
+    views: integer("views").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind, t.key] })],
+);
 
 /** Paramètres de coût d'un véhicule pour le simulateur de devis (saisis par la direction). */
 export const pricingProfiles = pgTable("pricing_profiles", {

@@ -27,6 +27,7 @@ export default async function ClientLayout({ children }: LayoutProps<"/espace">)
             { href: "/espace/reservations", label: "Mes réservations", icon: "reservations" },
             { href: "/espace/devis", label: "Mes devis", icon: "quotes" },
             { href: "/espace/factures", label: "Mes factures", icon: "invoices" },
+            { href: "/espace/avis", label: "Mes avis", icon: "testimonials" },
           ],
         },
         {

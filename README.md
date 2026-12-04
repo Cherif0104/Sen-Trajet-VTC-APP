@@ -5,10 +5,11 @@ Plateforme d'IMPULCIA AFRIQUE pour la marque **SENTRAJET PREMIUM — Executive C
 Elle réunit dans une seule application Next.js :
 
 - **Site public** : accueil, prestations, flotte, réservation et demande de devis, page « Devenir propriétaire », partenaires, FAQ, contact, mentions légales, SEO (sitemap, robots, métadonnées) et bouton WhatsApp.
-- **Espace client** (`/espace`) : demandes, devis (PDF, acceptation ou refus), réservations, factures, notifications, profil particulier ou entreprise.
+- **Catalogue de flotte** (`/vehicules`) : familles et sous-catégories (pages `/vehicules/categorie/…` indexables), filtres avancés, fiche détaillée (galerie plein écran avec zoom, glisser et clavier, vidéos, photos réelles distinguées des illustrations, caractéristiques groupées, équipements par famille, formules tarifaires avec ce qui est inclus ou non, disponibilité et périodes réservées, avis clients vérifiés), comparateur jusqu'à 4 véhicules (`/vehicules/comparer`), données structurées `Car` avec note uniquement issue d'avis publiés.
+- **Espace client** (`/espace`) : demandes, devis (PDF, acceptation ou refus), réservations, factures, avis sur les prestations terminées, notifications, profil particulier ou entreprise.
 - **Espace propriétaire** (`/proprietaire`) : propositions de véhicules, documents, contrats, reversements.
 - **Espace chauffeur** (`/chauffeur`) : missions affectées, démarrage et clôture avec kilométrage.
-- **Back-office ERP/CRM** (`/admin`) : tableau de bord, demandes, devis, missions, clients, messages, véhicules, catégories, équipements, maintenance, chauffeurs, propriétaires et propositions, contrats, factures et paiements, finances et dépenses, rapports et exports (CSV, PDF), contenus du site, partenaires, témoignages, utilisateurs et rôles, paramètres, journal d'audit.
+- **Back-office ERP/CRM** (`/admin`) : tableau de bord, demandes, devis, missions, clients, messages, véhicules, catégories, équipements, maintenance, chauffeurs, propriétaires et propositions, contrats, factures et paiements, finances et dépenses, rapports et exports (CSV, PDF), avis clients (modération et signalements), statistiques du catalogue (consultations, demandes et conversion par véhicule), contenus du site, partenaires, témoignages, utilisateurs et rôles, paramètres, journal d'audit.
 - **Workflows** : page « À traiter » (prochaines étapes de chaque dossier, de la demande à l'encaissement), menu « Créer » et palette Ctrl K, envoi des devis, factures, demandes d'acompte et de paiement Wave par WhatsApp, demandes de validation ou de facturation confiées à un agent, génération des accès aux espaces client, propriétaire et chauffeur.
 
 ## Stack
@@ -69,8 +70,8 @@ Voir [`.env.example`](.env.example). En production, renseigner au minimum `DATAB
 Le site n'affiche aucune information inventée. Ces éléments se saisissent dans le back-office (Contenus, Paramètres, Véhicules, Partenaires) :
 
 - logo officiel, NINEA, RCCM, adresse, textes légaux (mentions, CGV, confidentialité) ;
-- tarifs validés par véhicule (sans tarif, le site affiche « sur devis ») ;
-- caractéristiques réelles et photos des véhicules ;
+- tarifs validés par véhicule, avec ce qu'ils couvrent (carburant, péages…) ; sans tarif validé, le site affiche « sur devis » ;
+- caractéristiques réelles et photos des véhicules (une image non issue du véhicule exact est cochée « Illustration » et signalée comme telle) ;
 - chiffres clés réels (masqués tant qu'ils sont vides) ;
 - partenaires, avec autorisation écrite d'utiliser leur nom et leur logo ;
 - clé Resend et domaine d'envoi vérifié pour les e-mails.

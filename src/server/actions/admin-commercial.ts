@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { invoiceOfMission } from "@/server/billing";
 import { redirect } from "next/navigation";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { conflictText, vehicleConflicts } from "../availability";
 import { parseDocument, revisionOf } from "../documents";
 import { depositOf, quoteDepositsReceived } from "../deposits";
 import { markQuoteSent } from "../quotes";
@@ -249,6 +250,8 @@ export const duplicateQuote = buttonAction("quotes.manage", async (user, fd) => 
 
 /* ───────── Missions ───────── */
 
+const ACTIVE: string[] = ["planifiee", "en_cours"];
+
 export const saveMission = adminAction("missions.manage", async (user, fd) => {
   const db = await getDb();
   const id = str(fd, "id");
@@ -311,8 +314,25 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
       if (o.id === id || !o.startAt) continue;
       const os = o.startAt.getTime();
       const oe = (o.endAt ?? new Date(os + 4 * 3600000)).getTime();
-      if (os < e && s < oe && ((data.driverId && o.driverId === data.driverId) || (data.vehicleId && o.vehicleId === data.vehicleId)))
-        conflictsWarn.push(o.reference);
+      if (!(os < e && s < oe)) continue;
+      if (data.vehicleId && o.vehicleId === data.vehicleId && ACTIVE.includes(status))
+        throw new UserError(`Ce véhicule est déjà affecté à la mission ${o.reference} sur ce créneau. Choisissez un autre véhicule ou d'autres horaires.`, { cause: "vehicleId" });
+      if ((data.driverId && o.driverId === data.driverId) || (data.vehicleId && o.vehicleId === data.vehicleId)) conflictsWarn.push(o.reference);
+    }
+    if (data.vehicleId && ACTIVE.includes(status)) {
+      const blocks = (await vehicleConflicts(data.vehicleId, startAt.toISOString().slice(0, 10), new Date(e - 1).toISOString().slice(0, 10), { exceptMissionId: id ?? undefined })).filter(
+        (c) => c.label !== "Mission planifiée",
+      );
+      const blocking = blocks.length
+        ? await db
+            .select({ customerId: schema.vehicleUnavailability.customerId, startDate: schema.vehicleUnavailability.startDate, endDate: schema.vehicleUnavailability.endDate })
+            .from(schema.vehicleUnavailability)
+            .where(and(eq(schema.vehicleUnavailability.vehicleId, data.vehicleId), lte(schema.vehicleUnavailability.startDate, new Date(e - 1).toISOString().slice(0, 10)), gte(schema.vehicleUnavailability.endDate, startAt.toISOString().slice(0, 10))))
+        : [];
+      // Une période réservée pour ce client précis ne bloque pas sa propre mission.
+      const hard = blocking.filter((b) => !b.customerId || b.customerId !== data.customerId);
+      if (hard.length)
+        throw new UserError(`Ce véhicule est indisponible ${conflictText(hard.map((b) => ({ from: b.startDate, to: b.endDate, label: "" })))} (voir sa fiche, « Disponibilité et calendrier »).`, { cause: "vehicleId" });
     }
   }
   let missionId = id;

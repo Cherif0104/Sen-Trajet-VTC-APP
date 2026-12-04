@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { autoSpaceAccess } from "../access";
 import { getDb, schema } from "../db";
-import { audit } from "../core";
+import { audit, notifyStaff } from "../core";
+import { can } from "@/lib/permissions";
+import { BODY_TYPES, COMFORT_LEVELS, DRIVETRAINS, FEATURE_GROUPS, PRICE_INCLUDE_ITEMS, UNAVAILABILITY_REASONS, VEHICLE_VIEWS, missingIncludes, videoEmbed, type PriceIncludes } from "@/lib/catalog";
+import { SERVICES } from "@/lib/domain";
 import { fileUrl, storeFile, validateFile } from "../files";
 import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
 import {
@@ -54,10 +57,53 @@ export const saveVehicle = adminAction("vehicles.manage", async (user, fd) => {
   const priceDay = int(fd, "priceDay");
   const priceWeek = int(fd, "priceWeek");
   const priceMonth = int(fd, "priceMonth");
+  const priceHour = int(fd, "priceHour");
+  const priceHalfDay = int(fd, "priceHalfDay");
+  const priceTrip = int(fd, "priceTrip");
   const pricesValidated = bool(fd, "pricesValidated");
-  if (pricesValidated && priceDay === null && priceWeek === null && priceMonth === null)
+  for (const [k, v] of Object.entries({ priceDay, priceWeek, priceMonth, priceHour, priceHalfDay, priceTrip }))
+    if (v !== null && (v < 0 || v > 100_000_000)) throw new UserError("Montant invalide.", { cause: k });
+  if (pricesValidated && [priceDay, priceWeek, priceMonth, priceHour, priceHalfDay, priceTrip].every((p) => p === null))
     throw new UserError("Renseignez au moins un tarif avant de le marquer comme validé.", { cause: "pricesValidated" });
-  const publicationStatus = oneOf(fd, "publicationStatus", PUBLICATION_STATUSES, "brouillon");
+  const priceIncludes: PriceIncludes = {};
+  for (const it of PRICE_INCLUDE_ITEMS) {
+    const val = str(fd, `inc_${it.value}`);
+    if (val === "inclus" || val === "exclu") priceIncludes[it.value] = val;
+  }
+  priceIncludes.chauffeur = "inclus";
+  if (pricesValidated && missingIncludes(priceIncludes).length)
+    throw new UserError(`Précisez ce que couvre le tarif : ${missingIncludes(priceIncludes).map((i) => i.label.charAt(0).toLowerCase() + i.label.slice(1)).join(", ")}.`, { cause: "pricesValidated" });
+  const depositPct = int(fd, "depositPct");
+  if (depositPct !== null && (depositPct < 0 || depositPct > 100)) throw new UserError("Acompte entre 0 et 100 %.", { cause: "depositPct" });
+  const videos = (str(fd, "videos") ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 6)
+    .map((line) => {
+      const [url, ...title] = line.split(/\s+/);
+      if (!videoEmbed(url)) throw new UserError(`Vidéo non reconnue : ${url}. Utilisez un lien YouTube, Vimeo ou un fichier MP4 en https.`, { cause: "videos" });
+      return { url, title: title.join(" ") || null };
+    });
+  const serviceTypes = fd.getAll("serviceTypes").map(String).filter((x) => SERVICES.some((sv) => sv.value === x));
+  const optNum = (key: string, max: number) => {
+    const n = int(fd, key);
+    if (n !== null && (n < 0 || n > max)) throw new UserError("Valeur invalide.", { cause: key });
+    return n;
+  };
+  const cargo = str(fd, "cargoVolumeM3");
+  const cargoVolumeM3 = cargo ? Number(cargo.replace(",", ".")) : null;
+  if (cargoVolumeM3 !== null && (!Number.isFinite(cargoVolumeM3) || cargoVolumeM3 < 0 || cargoVolumeM3 > 200)) throw new UserError("Volume invalide.", { cause: "cargoVolumeM3" });
+  let publicationStatus = oneOf(fd, "publicationStatus", PUBLICATION_STATUSES, "brouillon");
+  // Seule la direction met un véhicule en ligne : les autres le soumettent à validation.
+  let submitted = false;
+  if (publicationStatus === "publie" && !can(user.role, "vehicles.publish")) {
+    const [cur] = id ? await db.select({ p: schema.vehicles.publicationStatus }).from(schema.vehicles).where(eq(schema.vehicles.id, id)) : [];
+    if (cur?.p !== "publie") {
+      publicationStatus = "a_valider";
+      submitted = true;
+    }
+  }
   const year = int(fd, "year");
   if (year !== null && (year < 1980 || year > new Date().getFullYear() + 1)) throw new UserError("Année invalide.", { cause: "year" });
   const customFeatures = (str(fd, "customFeatures") ?? "")
@@ -119,6 +165,36 @@ export const saveVehicle = adminAction("vehicles.manage", async (user, fd) => {
     publicationStatus,
     featured: bool(fd, "featured"),
     customFeatures,
+    circulationYear: optNum("circulationYear", 2100),
+    bodyType: str(fd, "bodyType") ? oneOf(fd, "bodyType", BODY_TYPES) : null,
+    engine: str(fd, "engine"),
+    drivetrain: str(fd, "drivetrain") ? oneOf(fd, "drivetrain", DRIVETRAINS) : null,
+    interiorColor: str(fd, "interiorColor"),
+    driversCount: optNum("driversCount", 4) ?? 1,
+    luggageCount: optNum("luggageCount", 200),
+    trunkCapacity: str(fd, "trunkCapacity"),
+    payloadKg: optNum("payloadKg", 100_000),
+    cargoVolumeM3,
+    lengthMm: optNum("lengthMm", 30_000),
+    widthMm: optNum("widthMm", 5_000),
+    heightMm: optNum("heightMm", 6_000),
+    weightKg: optNum("weightKg", 100_000),
+    comfortLevel: str(fd, "comfortLevel") ? oneOf(fd, "comfortLevel", COMFORT_LEVELS) : null,
+    serviceTypes,
+    videos,
+    priceHour,
+    priceHalfDay,
+    priceTrip,
+    pricesHidden: bool(fd, "pricesHidden"),
+    minDuration: str(fd, "minDuration"),
+    includedKm: optNum("includedKm", 100_000),
+    extraKmPrice: optNum("extraKmPrice", 1_000_000),
+    overageTerms: str(fd, "overageTerms"),
+    bookingTerms: str(fd, "bookingTerms"),
+    depositPct,
+    extraFees: str(fd, "extraFees"),
+    priceIncludes,
+    availableFrom: dateOrNull(fd, "availableFrom"),
     updatedAt: new Date(),
   };
   const vehicleId = await db.transaction(async (tx) => {
@@ -135,9 +211,94 @@ export const saveVehicle = adminAction("vehicles.manage", async (user, fd) => {
     return vid!;
   });
   await audit(user.id, id ? "vehicle.update" : "vehicle.create", "vehicle", vehicleId, { publicationStatus, pricesValidated });
+  if (submitted) await notifyStaff(db, "vehicles.publish", `Véhicule à valider : ${brand} ${model}`, "Vérifiez la fiche avant sa mise en ligne.", `/admin/vehicules/${vehicleId}`);
   revalidateCatalog();
   revalidatePath(`/admin/vehicules/${vehicleId}`);
-  if (!id) return { ok: true, message: "Véhicule créé. Ajoutez maintenant ses photos.", redirectTo: `/admin/vehicules/${vehicleId}` };
+  if (!id) return { ok: true, message: submitted ? "Véhicule créé et soumis à validation. Ajoutez maintenant ses photos." : "Véhicule créé. Ajoutez maintenant ses photos.", redirectTo: `/admin/vehicules/${vehicleId}` };
+  if (submitted) return { ok: true, message: "Fiche enregistrée et soumise à la direction pour validation avant mise en ligne." };
+});
+
+/** Légende, type de vue et nature (photo réelle ou illustration) d'une photo. */
+export const updateVehicleImage = adminAction("vehicles.manage", async (user, fd) => {
+  const db = await getDb();
+  const imageId = req(fd, "imageId", "La photo");
+  const [img] = await db.select().from(schema.vehicleImages).where(eq(schema.vehicleImages.id, imageId)).limit(1);
+  if (!img) throw new UserError("Photo introuvable.");
+  await db
+    .update(schema.vehicleImages)
+    .set({
+      caption: str(fd, "caption")?.slice(0, 160) ?? null,
+      view: str(fd, "view") ? oneOf(fd, "view", VEHICLE_VIEWS) : null,
+      isIllustration: bool(fd, "isIllustration"),
+      alt: str(fd, "alt")?.slice(0, 160) ?? img.alt,
+    })
+    .where(eq(schema.vehicleImages.id, imageId));
+  await audit(user.id, "vehicle.image_update", "vehicle", img.vehicleId);
+  revalidateCatalog();
+  revalidatePath(`/admin/vehicules/${img.vehicleId}`);
+  return { ok: true, message: "Photo mise à jour." };
+});
+
+export const moveVehicleImage = buttonAction("vehicles.manage", async (user, fd) => {
+  const db = await getDb();
+  const imageId = String(fd.get("imageId"));
+  const dir = fd.get("dir") === "up" ? -1 : 1;
+  const [img] = await db.select().from(schema.vehicleImages).where(eq(schema.vehicleImages.id, imageId)).limit(1);
+  if (!img) throw new UserError("Photo introuvable.");
+  const list = await db.select({ id: schema.vehicleImages.id }).from(schema.vehicleImages).where(eq(schema.vehicleImages.vehicleId, img.vehicleId)).orderBy(schema.vehicleImages.sortOrder, schema.vehicleImages.createdAt);
+  const i = list.findIndex((x) => x.id === imageId);
+  const j = i + dir;
+  if (j < 0 || j >= list.length) return { ok: true, message: "Déjà en bout de liste." };
+  [list[i], list[j]] = [list[j], list[i]];
+  await db.transaction(async (tx) => {
+    for (const [k, x] of list.entries()) await tx.update(schema.vehicleImages).set({ sortOrder: k + 1 }).where(eq(schema.vehicleImages.id, x.id));
+  });
+  revalidateCatalog();
+  revalidatePath(`/admin/vehicules/${img.vehicleId}`);
+  return { ok: true, message: "Ordre mis à jour." };
+});
+
+export const saveUnavailability = adminAction("vehicles.manage", async (user, fd) => {
+  const db = await getDb();
+  const vehicleId = req(fd, "vehicleId", "Le véhicule");
+  const startDate = dateOrNull(fd, "startDate");
+  const endDate = dateOrNull(fd, "endDate") ?? startDate;
+  if (!startDate) throw new UserError("Indiquez la date de début.", { cause: "startDate" });
+  if (endDate! < startDate) throw new UserError("La fin doit suivre le début.", { cause: "endDate" });
+  const reason = oneOf(fd, "reason", UNAVAILABILITY_REASONS, "autre");
+  const customerId = reason === "client_pro" ? str(fd, "customerId") : null;
+  if (reason === "client_pro" && !customerId) throw new UserError("Choisissez le client professionnel.", { cause: "customerId" });
+  await db.insert(schema.vehicleUnavailability).values({ vehicleId, startDate, endDate: endDate!, reason, customerId, note: str(fd, "note"), createdBy: user.id });
+  await audit(user.id, "vehicle.unavailability_add", "vehicle", vehicleId, { startDate, endDate, reason });
+  revalidateCatalog();
+  revalidatePath(`/admin/vehicules/${vehicleId}`);
+  return { ok: true, message: "Période d'indisponibilité enregistrée." };
+});
+
+export const deleteUnavailability = buttonAction("vehicles.manage", async (user, fd) => {
+  const db = await getDb();
+  const id = String(fd.get("id"));
+  const [row] = await db.delete(schema.vehicleUnavailability).where(eq(schema.vehicleUnavailability.id, id)).returning();
+  if (!row) throw new UserError("Période introuvable.");
+  await audit(user.id, "vehicle.unavailability_delete", "vehicle", row.vehicleId);
+  revalidateCatalog();
+  revalidatePath(`/admin/vehicules/${row.vehicleId}`);
+  return { ok: true, message: "Période supprimée." };
+});
+
+/** Mise en ligne par la direction d'un véhicule soumis à validation. */
+export const approveVehiclePublication = buttonAction("vehicles.publish", async (user, fd) => {
+  const db = await getDb();
+  const id = String(fd.get("id"));
+  const [v] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, id)).limit(1);
+  if (!v) throw new UserError("Véhicule introuvable.");
+  const linked = await db.$count(schema.contracts, and(eq(schema.contracts.vehicleId, id), inArray(schema.contracts.status, ["signe", "actif"]), eq(schema.contracts.type, CONTRACT_FOR_OWNERSHIP[v.ownership])));
+  if (!linked) throw new UserError(`Avant publication, rattachez ce véhicule à un contrat signé ou actif de type « ${contractTypeLabel(CONTRACT_FOR_OWNERSHIP[v.ownership])} ».`);
+  await db.update(schema.vehicles).set({ publicationStatus: "publie", updatedAt: new Date() }).where(eq(schema.vehicles.id, id));
+  await audit(user.id, "vehicle.publish_approve", "vehicle", id);
+  revalidateCatalog();
+  revalidatePath(`/admin/vehicules/${id}`);
+  return { ok: true, message: "Véhicule validé et publié sur le site." };
 });
 
 export const uploadVehicleImages = adminAction("vehicles.manage", async (user, fd) => {
@@ -233,7 +394,16 @@ export const saveCategory = adminAction("catalog.manage", async (user, fd) => {
     description: str(fd, "description"),
     sortOrder: int(fd, "sortOrder") ?? 0,
     isActive: id ? bool(fd, "isActive") : true,
+    parentId: str(fd, "parentId"),
   };
+  if (data.parentId) {
+    if (data.parentId === id) throw new UserError("Une catégorie ne peut pas être sa propre famille.", { cause: "parentId" });
+    const [p] = await db.select({ parentId: schema.categories.parentId }).from(schema.categories).where(eq(schema.categories.id, data.parentId));
+    if (!p) throw new UserError("Famille introuvable.", { cause: "parentId" });
+    if (p.parentId) throw new UserError("Choisissez une famille principale (deux niveaux au plus).", { cause: "parentId" });
+    if (id && (await db.$count(schema.categories, eq(schema.categories.parentId, id))) > 0)
+      throw new UserError("Cette catégorie a des sous-catégories : elle doit rester une famille.", { cause: "parentId" });
+  }
   const image = fd.get("image");
   let imageUrl: string | undefined;
   if (image instanceof File && image.size > 0) {
@@ -257,6 +427,8 @@ export const deleteCategory = buttonAction("catalog.manage", async (user, fd) =>
   const id = String(fd.get("id"));
   const used = await db.$count(schema.vehicles, eq(schema.vehicles.categoryId, id));
   if (used > 0) throw new UserError(`Cette catégorie est utilisée par ${used} véhicule(s). Désactivez-la plutôt.`);
+  const subs = await db.$count(schema.categories, eq(schema.categories.parentId, id));
+  if (subs > 0) throw new UserError(`Cette famille contient ${subs} sous-catégorie(s). Déplacez-les ou supprimez-les d'abord.`);
   await db.delete(schema.categories).where(eq(schema.categories.id, id));
   await audit(user.id, "category.delete", "category", id);
   revalidateCatalog();
@@ -268,8 +440,10 @@ export const saveFeature = adminAction("catalog.manage", async (user, fd) => {
   const db = await getDb();
   const id = str(fd, "id");
   const name = req(fd, "name", "Le nom");
-  if (id) await db.update(schema.features).set({ name, sortOrder: int(fd, "sortOrder") ?? 0 }).where(eq(schema.features.id, id));
-  else await db.insert(schema.features).values({ name, slug: await uniqueSlug(schema.features, name), sortOrder: int(fd, "sortOrder") ?? 0 });
+  const group = oneOf(fd, "group", FEATURE_GROUPS, "confort");
+  const icon = str(fd, "icon");
+  if (id) await db.update(schema.features).set({ name, group, ...(icon ? { icon } : {}), sortOrder: int(fd, "sortOrder") ?? 0 }).where(eq(schema.features.id, id));
+  else await db.insert(schema.features).values({ name, group, icon, slug: await uniqueSlug(schema.features, name), sortOrder: int(fd, "sortOrder") ?? 0 });
   await audit(user.id, id ? "feature.update" : "feature.create", "feature", id);
   revalidateCatalog();
   revalidatePath("/admin/equipements");

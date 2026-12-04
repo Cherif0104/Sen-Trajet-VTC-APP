@@ -14,6 +14,7 @@ const HINTS: Record<(typeof STEP_GROUPS)[number], string> = {
   Acomptes: "Acomptes prévus au devis et pas encore reçus.",
   Facturation: "Devis acceptés, missions terminées et brouillons à transformer en facture.",
   Encaissements: "Factures à envoyer ou échues : relance avec le lien de paiement Wave.",
+  Catalogue: "Véhicules à valider avant mise en ligne, avis clients à modérer ou signalés.",
 };
 
 export default async function TodoPage() {

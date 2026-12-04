@@ -11,6 +11,8 @@ import { fail, zodErrors, type ActionState } from "@/lib/action-state";
 import { ACCOUNT_TYPES, SERVICE_OPTIONS, serviceLabel } from "@/lib/domain";
 import { homeFor } from "@/lib/permissions";
 import { SITE_URL } from "@/lib/site";
+import { fdate } from "@/lib/format";
+import { conflictText, vehicleConflicts } from "../availability";
 
 const optionalText = (max = 200) =>
   z
@@ -120,12 +122,30 @@ export async function submitRequest(_prev: ActionState, fd: FormData): Promise<A
   let vehicleName: string | null = null;
   if (d.vehicleId) {
     const [v] = await db
-      .select({ brand: schema.vehicles.brand, model: schema.vehicles.model, categoryId: schema.vehicles.categoryId })
+      .select({
+        id: schema.vehicles.id,
+        brand: schema.vehicles.brand,
+        model: schema.vehicles.model,
+        categoryId: schema.vehicles.categoryId,
+        commercialStatus: schema.vehicles.commercialStatus,
+        technicalStatus: schema.vehicles.technicalStatus,
+        availableFrom: schema.vehicles.availableFrom,
+      })
       .from(schema.vehicles)
       .where(and(eq(schema.vehicles.id, d.vehicleId), eq(schema.vehicles.publicationStatus, "publie")))
       .limit(1);
     if (!v) return fail(fd, "Le véhicule choisi n'est plus proposé.", { vehicleId: "Véhicule indisponible" });
     vehicleName = `${v.brand} ${v.model}`;
+    const msg = "Choisissez d'autres dates, un autre véhicule, ou choisissez « Sans préférence » : nous vous proposerons une solution équivalente.";
+    if (v.commercialStatus === "indisponible" || v.technicalStatus === "immobilise")
+      return fail(fd, `Le ${vehicleName} n'est pas réservable actuellement. ${msg}`, { vehicleId: "Véhicule indisponible" });
+    if (d.startDate) {
+      if (v.availableFrom && d.startDate < v.availableFrom)
+        return fail(fd, `Le ${vehicleName} est disponible à partir du ${fdate(v.availableFrom)}. ${msg}`, { startDate: "Véhicule pas encore disponible" });
+      const conflicts = await vehicleConflicts(v.id, d.startDate, d.endDate ?? d.startDate);
+      if (conflicts.length)
+        return fail(fd, `Le ${vehicleName} est déjà pris ${conflictText(conflicts)}. ${msg}`, { startDate: "Véhicule déjà réservé à ces dates" });
+    }
     d.categoryId ??= v.categoryId ?? undefined;
   }
 

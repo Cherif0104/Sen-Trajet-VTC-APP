@@ -122,3 +122,31 @@ export async function unreadCount(userId: string) {
     .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
   return r.n;
 }
+
+/** Missions terminées du client avec un véhicule, et l'avis éventuellement déjà déposé (un seul par mission). */
+export async function myReviewableMissions(user: CurrentUser) {
+  const db = await getDb();
+  const ids = await myCustomerIds(user.id);
+  const m = schema.missions;
+  const owned = ids.length ? or(inArray(m.customerId, ids), eq(requests.userId, user.id))! : eq(requests.userId, user.id);
+  return db
+    .select({
+      id: m.id,
+      reference: m.reference,
+      startAt: m.startAt,
+      endAt: m.endAt,
+      hasDriver: sql<boolean>`${m.driverId} is not null`,
+      vehicleId: vehicles.id,
+      vehicleName: sql<string>`${vehicles.brand} || ' ' || ${vehicles.model}`,
+      vehicleSlug: vehicles.slug,
+      published: sql<boolean>`${vehicles.publicationStatus} = 'publie'`,
+      reviewStatus: schema.vehicleReviews.status,
+    })
+    .from(m)
+    .innerJoin(vehicles, eq(vehicles.id, m.vehicleId))
+    .leftJoin(requests, eq(requests.id, m.requestId))
+    .leftJoin(schema.vehicleReviews, eq(schema.vehicleReviews.missionId, m.id))
+    .where(and(eq(m.status, "terminee"), owned))
+    .orderBy(desc(m.startAt))
+    .limit(50);
+}

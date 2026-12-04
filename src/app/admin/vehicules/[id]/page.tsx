@@ -1,20 +1,33 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
-import { ExternalLink, Star } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Star } from "lucide-react";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { Card, PageHeader, StatusBadge } from "@/components/app/ui";
 import { VehicleForm } from "@/components/app/vehicle-form";
 import { FileInput } from "@/components/file-input";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from "@/components/forms";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { can } from "@/lib/permissions";
 import { RelatedLinks } from "@/components/app/related-links";
 import { closedMissionResults } from "@/server/missions";
 import { getDb, schema } from "@/server/db";
-import { ownerOptions, supplierOptions } from "@/server/queries/admin";
-import { archiveVehicle, deleteVehicleImage, setVehicleCover, uploadVehicleImages } from "@/server/actions/admin-fleet";
+import { customerOptions, ownerOptions, supplierOptions } from "@/server/queries/admin";
+import { vehicleFormOptions } from "@/server/queries/catalog-admin";
+import { availabilityFor } from "@/server/availability";
+import { availabilityLabel, isBookable, reviewSummary, UNAVAILABILITY_REASONS, unavailabilityReasonLabel, VEHICLE_VIEWS } from "@/lib/catalog";
+import {
+  approveVehiclePublication,
+  archiveVehicle,
+  deleteUnavailability,
+  deleteVehicleImage,
+  moveVehicleImage,
+  saveUnavailability,
+  setVehicleCover,
+  updateVehicleImage,
+  uploadVehicleImages,
+} from "@/server/actions/admin-fleet";
 import { CONTRACT_FOR_OWNERSHIP, CONTRACT_STATUSES, contractTypeLabel, vehicleOwnershipLabel, MAINTENANCE_STATUSES, maintenanceTypeLabel, MISSION_STATUSES, PUBLICATION_STATUSES } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 
@@ -25,9 +38,8 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
   const db = await getDb();
   const [v] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, id)).limit(1);
   if (!v) notFound();
-  const [categories, features, owners, vf, images, maint, missions, suppliers, profile, results] = await Promise.all([
-    db.select({ value: schema.categories.id, label: schema.categories.name }).from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
-    db.select({ value: schema.features.id, label: schema.features.name }).from(schema.features).orderBy(asc(schema.features.sortOrder)),
+  const [{ categories, features }, owners, vf, images, maint, missions, suppliers, profile, results, unavail, customers, reviews, avail] = await Promise.all([
+    vehicleFormOptions(),
     ownerOptions(),
     db.select({ id: schema.vehicleFeatures.featureId }).from(schema.vehicleFeatures).where(eq(schema.vehicleFeatures.vehicleId, id)),
     db.select().from(schema.vehicleImages).where(eq(schema.vehicleImages.vehicleId, id)).orderBy(asc(schema.vehicleImages.sortOrder)),
@@ -36,7 +48,15 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
     supplierOptions(),
     db.select({ id: schema.pricingProfiles.id }).from(schema.pricingProfiles).where(eq(schema.pricingProfiles.vehicleId, id)).then((x) => x[0]),
     closedMissionResults({ vehicleId: id }),
+    db.select().from(schema.vehicleUnavailability).where(eq(schema.vehicleUnavailability.vehicleId, id)).orderBy(desc(schema.vehicleUnavailability.startDate)).limit(20),
+    customerOptions(),
+    db.select().from(schema.vehicleReviews).where(eq(schema.vehicleReviews.vehicleId, id)),
+    availabilityFor([v]).then((m) => m.get(v.id) ?? "sur_reservation"),
   ]);
+  const today = new Date().toISOString().slice(0, 10);
+  const summary = reviewSummary(reviews.filter((r) => r.status === "publie"));
+  const pendingReviews = reviews.filter((r) => r.status === "en_attente").length;
+  const canPublish = can(user.role, "vehicles.publish");
   const net = results.reduce((s, r) => s + r.result.net, 0);
   const owner = v.ownerId ? owners.find((o) => o.value === v.ownerId) : undefined;
   const supplier = v.supplierId ? suppliers.find((o) => o.value === v.supplierId) : undefined;
@@ -48,7 +68,10 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
   const expectedType = CONTRACT_FOR_OWNERSHIP[v.ownership] ?? "acquisition";
   const anchor = contracts.find((c) => c.type === expectedType && (c.status === "signe" || c.status === "actif"));
   const party = v.ownership === "proprietaire_partenaire" && v.ownerId ? `&proprietaire=${v.ownerId}` : v.ownership === "location_fournisseur" && v.supplierId ? `&fournisseur=${v.supplierId}` : "";
-  const gallery = [...(v.coverImage && !images.some((i) => i.url === v.coverImage) ? [{ id: "cover", url: v.coverImage, alt: null }] : []), ...images];
+  const gallery: ({ id: string; url: string; alt: string | null } | (typeof images)[number])[] = [
+    ...(v.coverImage && !images.some((i) => i.url === v.coverImage) ? [{ id: "cover", url: v.coverImage, alt: null }] : []),
+    ...images,
+  ];
 
   return (
     <>
@@ -73,6 +96,11 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
                 Planifier une mission
               </ButtonLink>
             )}
+            {v.publicationStatus === "a_valider" && canPublish && (
+              <ConfirmActionButton action={approveVehiclePublication} fields={{ id: v.id }} confirm="Valider et publier ce véhicule sur le site ?">
+                Valider et publier
+              </ConfirmActionButton>
+            )}
             {v.publicationStatus !== "archive" && (
               <ConfirmActionButton action={archiveVehicle} fields={{ id: v.id }} confirm="Archiver ce véhicule ? Il sera retiré du site, l'historique est conservé." variant="ghost">
                 Archiver
@@ -91,7 +119,7 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
       />
       <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
         <div className="order-last min-w-0 xl:order-none">
-          <VehicleForm vehicle={v} featureIds={vf.map((x) => x.id)} categories={categories} features={features} owners={owners} suppliers={suppliers} />
+          <VehicleForm vehicle={v} featureIds={vf.map((x) => x.id)} categories={categories} features={features} owners={owners} suppliers={suppliers} canPublish={canPublish} />
         </div>
         <div className="min-w-0 space-y-6">
           <Card
@@ -125,44 +153,133 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
               </ul>
             )}
           </Card>
-          <Card title="Photos">
+          <Card title={`Photos et galerie (${gallery.length})`}>
+            <p className="mb-3 text-xs text-muted-foreground">
+              Ordre d&apos;affichage de la galerie. Indiquez la vue (avant, intérieur, coffre…) et une légende ; cochez « Illustration » pour toute image qui n&apos;est pas une photo réelle de ce véhicule.
+            </p>
             {gallery.length === 0 ? (
               <p className="mb-4 text-sm text-muted-foreground">Aucune photo. Le site affichera un visuel neutre.</p>
             ) : (
-              <ul className="mb-4 grid grid-cols-2 gap-3">
-                {gallery.map((img) => (
-                  <li key={img.id} className="space-y-1.5">
-                    <div className={`relative aspect-[4/3] overflow-hidden rounded-lg bg-mist ${v.coverImage === img.url ? "ring-2 ring-gold" : ""}`}>
-                      <Image src={img.url} alt={img.alt ?? ""} fill sizes="200px" className="object-cover" unoptimized={img.url.startsWith("/api/")} />
-                      {v.coverImage === img.url && (
-                        <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-ink/80 px-2 py-0.5 text-[0.65rem] text-gold-light">
-                          <Star className="size-3" /> Principale
-                        </span>
-                      )}
+              <ul className="mb-4 space-y-3">
+                {gallery.map((img, i) => (
+                  <li key={img.id} className="rounded-xl border border-border p-2.5">
+                    <div className="flex gap-3">
+                      <div className={`relative aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-lg bg-mist ${v.coverImage === img.url ? "ring-2 ring-gold" : ""}`}>
+                        <Image src={img.url} alt={img.alt ?? ""} fill sizes="112px" className="object-cover" unoptimized={img.url.startsWith("/api/")} />
+                        {v.coverImage === img.url && (
+                          <span className="absolute top-1 left-1 inline-flex items-center gap-1 rounded-full bg-ink/80 px-1.5 py-0.5 text-[0.6rem] text-gold-light">
+                            <Star className="size-2.5" /> Principale
+                          </span>
+                        )}
+                        {"isIllustration" in img && img.isIllustration && <span className="absolute right-1 bottom-1 rounded bg-white/90 px-1 text-[0.6rem] font-medium">Illustration</span>}
+                      </div>
+                      <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
+                        <p className="truncate text-xs text-muted-foreground">
+                          {"caption" in img && img.caption ? img.caption : "Sans légende"}
+                          {"view" in img && img.view ? ` · ${VEHICLE_VIEWS.find((x) => x.value === img.view)?.label ?? img.view}` : ""}
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {img.id !== "cover" && (
+                            <>
+                              <ConfirmActionButton action={moveVehicleImage} fields={{ imageId: img.id, dir: "up" }} size="icon-xs" variant="outline" disabled={i === 0} aria-label="Monter">
+                                <ArrowUp className="size-3" />
+                              </ConfirmActionButton>
+                              <ConfirmActionButton action={moveVehicleImage} fields={{ imageId: img.id, dir: "down" }} size="icon-xs" variant="outline" disabled={i === gallery.length - 1} aria-label="Descendre">
+                                <ArrowDown className="size-3" />
+                              </ConfirmActionButton>
+                            </>
+                          )}
+                          {v.coverImage !== img.url && (
+                            <ConfirmActionButton action={setVehicleCover} fields={{ vehicleId: v.id, url: img.url }} size="xs" variant="outline">
+                              Principale
+                            </ConfirmActionButton>
+                          )}
+                          {img.id !== "cover" && (
+                            <ConfirmActionButton action={deleteVehicleImage} fields={{ imageId: img.id }} confirm="Supprimer cette photo ?" size="xs" variant="ghost" className="text-destructive">
+                              Supprimer
+                            </ConfirmActionButton>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex gap-1">
-                      {v.coverImage !== img.url && (
-                        <ConfirmActionButton action={setVehicleCover} fields={{ vehicleId: v.id, url: img.url }} size="xs" variant="outline">
-                          Principale
-                        </ConfirmActionButton>
-                      )}
-                      {img.id !== "cover" && (
-                        <ConfirmActionButton action={deleteVehicleImage} fields={{ imageId: img.id }} confirm="Supprimer cette photo ?" size="xs" variant="ghost" className="text-destructive">
-                          Supprimer
-                        </ConfirmActionButton>
-                      )}
-                    </div>
+                    {"caption" in img && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs font-medium text-gold">Légende, vue et nature</summary>
+                        <ActionForm action={updateVehicleImage} className="mt-2 space-y-2">
+                          <input type="hidden" name="imageId" value={img.id} />
+                          <TextField name="caption" label="Légende" defaultValue={img.caption} maxLength={160} />
+                          <SelectField name="view" label="Vue" options={VEHICLE_VIEWS} placeholder="Non précisée" defaultValue={img.view ?? ""} />
+                          <TextField name="alt" label="Texte alternatif (accessibilité, référencement)" defaultValue={img.alt} maxLength={160} />
+                          <CheckboxField name="isIllustration" label="Illustration (pas une photo réelle de ce véhicule)" defaultChecked={img.isIllustration} />
+                          <SubmitButton size="sm" variant="outline" pendingLabel="…">
+                            Enregistrer
+                          </SubmitButton>
+                        </ActionForm>
+                      </details>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
             <ActionForm action={uploadVehicleImages} className="space-y-3" resetOnSuccess>
               <input type="hidden" name="vehicleId" value={v.id} />
-              <FileInput name="images" label="Ajouter des photos" accept="image/jpeg,image/png,image/webp" multiple hint="JPG, PNG ou WebP. Les photos sont optimisées automatiquement." />
+              <FileInput name="images" label="Ajouter des photos" accept="image/jpeg,image/png,image/webp" multiple hint="JPG, PNG ou WebP en haute résolution (3,5 Mo max par photo)." />
               <SubmitButton variant="outline" className="w-full" pendingLabel="Envoi…">
                 Téléverser
               </SubmitButton>
             </ActionForm>
+          </Card>
+          <Card title="Disponibilité et calendrier">
+            <p className={`mb-3 rounded-lg p-3 text-sm ${isBookable(avail) ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
+              Affiché sur le site : <strong>{availabilityLabel(avail)}</strong>
+            </p>
+            {unavail.length > 0 && (
+              <ul className="mb-4 space-y-2 text-sm">
+                {unavail.map((u) => (
+                  <li key={u.id} className={`flex items-start justify-between gap-2 ${u.endDate < today ? "opacity-60" : ""}`}>
+                    <span>
+                      {fdate(u.startDate)}
+                      {u.endDate !== u.startDate ? ` → ${fdate(u.endDate)}` : ""}
+                      <span className="block text-xs text-muted-foreground">
+                        {unavailabilityReasonLabel(u.reason)}
+                        {u.customerId ? ` · ${customers.find((c) => c.value === u.customerId)?.label ?? "client"}` : ""}
+                        {u.note ? ` · ${u.note}` : ""}
+                      </span>
+                    </span>
+                    <ConfirmActionButton action={deleteUnavailability} fields={{ id: u.id }} confirm="Supprimer cette période ?" size="xs" variant="ghost" className="text-destructive">
+                      Retirer
+                    </ConfirmActionButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <details>
+              <summary className="cursor-pointer text-sm font-medium text-gold">Bloquer une période</summary>
+              <ActionForm action={saveUnavailability} className="mt-3 space-y-3" resetOnSuccess>
+                <input type="hidden" name="vehicleId" value={v.id} />
+                <div className="grid grid-cols-2 gap-3">
+                  <TextField name="startDate" type="date" label="Du" required defaultValue={today} />
+                  <TextField name="endDate" type="date" label="Au" />
+                </div>
+                <SelectField name="reason" label="Motif" options={UNAVAILABILITY_REASONS} defaultValue="maintenance" />
+                <SelectField name="customerId" label="Client professionnel (si affecté)" options={customers} placeholder="—" />
+                <TextField name="note" label="Note interne" />
+                <SubmitButton size="sm" variant="outline" pendingLabel="…">
+                  Enregistrer la période
+                </SubmitButton>
+              </ActionForm>
+            </details>
+            <p className="mt-3 text-xs text-muted-foreground">Les missions planifiées et la maintenance en cours bloquent aussi le véhicule ; aucune demande en conflit n&apos;est acceptée.</p>
+          </Card>
+          <Card title="Avis clients" actions={can(user.role, "reviews.manage") ? <a href={`/admin/avis?vehicule=${v.id}`} className="text-sm text-gold hover:underline">Modérer</a> : undefined}>
+            {!summary ? (
+              <p className="text-sm text-muted-foreground">Aucun avis publié : le site affiche « Nouveau véhicule ».</p>
+            ) : (
+              <p className="text-sm">
+                <strong className="text-lg">{summary.vehicle.toFixed(1)}</strong>/5 · {summary.count} avis
+              </p>
+            )}
+            {pendingReviews > 0 && <p className="mt-1 text-xs text-amber-700">{pendingReviews} avis en attente de modération.</p>}
           </Card>
           <Card title="Maintenance" actions={<a href={`/admin/maintenance?vehicule=${v.id}`} className="text-sm text-gold hover:underline">Gérer</a>}>
             {maint.length === 0 ? (

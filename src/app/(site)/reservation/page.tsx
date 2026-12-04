@@ -3,7 +3,7 @@ import { Clock3, FileText, ShieldCheck } from "lucide-react";
 import { PageHero } from "@/components/site/blocks";
 import { RequestForm } from "@/components/site/request-form";
 import { getCurrentUser } from "@/server/auth";
-import { listCategories, listPublishedVehicles } from "@/server/queries/catalog";
+import { categoryTree, listPublishedVehicles } from "@/server/queries/catalog";
 import { SERVICE_OPTIONS } from "@/lib/domain";
 import { getSettings } from "@/server/settings";
 import { telLink } from "@/lib/format";
@@ -18,10 +18,10 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 export default async function ReservationPage({ searchParams }: PageProps<"/reservation">) {
   const sp = await searchParams;
-  const [categories, vehicles, user, settings] = await Promise.all([listCategories(), listPublishedVehicles(), getCurrentUser(), getSettings()]);
+  const [categories, vehicles, user, settings] = await Promise.all([categoryTree(), listPublishedVehicles(), getCurrentUser(), getSettings()]);
   const vehicle = vehicles.find((v) => v.slug === one(sp.vehicule));
   const service = SERVICE_OPTIONS.find((s) => s.value === one(sp.service))?.value;
-  const category = categories.find((c) => c.slug === one(sp.categorie));
+  const category = categories.find((c) => c.slug === one(sp.categorie) || c.children.some((ch) => ch.slug === one(sp.categorie)));
   const isClient = user?.role === "client";
 
   return (
@@ -36,13 +36,13 @@ export default async function ReservationPage({ searchParams }: PageProps<"/rese
         <div className="container-page grid gap-10 lg:grid-cols-[1fr_320px]">
           <RequestForm
             categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-            vehicles={vehicles.map((v) => ({ id: v.id, slug: v.slug, name: `${v.brand} ${v.model}`, categoryId: v.categoryId }))}
+            vehicles={vehicles.map((v) => ({ id: v.id, slug: v.slug, name: `${v.brand} ${v.model}`, categoryId: v.familyId ?? v.categoryId }))}
             defaults={{
               kind: one(sp.type) === "devis" ? "devis" : "reservation",
               serviceType: service,
               destination: one(sp.destination).slice(0, 120) || undefined,
               vehicleId: vehicle?.id,
-              categoryId: category?.id ?? vehicle?.categoryId ?? undefined,
+              categoryId: category?.id ?? vehicle?.familyId ?? vehicle?.categoryId ?? undefined,
               contactName: isClient ? user.fullName : undefined,
               email: isClient ? user.email : undefined,
               phone: isClient ? (user.phone ?? undefined) : undefined,

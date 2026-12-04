@@ -7,8 +7,8 @@ import { INTERCITY_DESTINATIONS, SERVICES } from "@/lib/domain";
 import { listPublishedVehicles } from "@/server/queries/catalog";
 
 const CATEGORY_FOR: Record<string, string | undefined> = {
-  groupes: "minibus",
-  mission_terrain: "pick-up",
+  groupes: "vans-minibus",
+  mission_terrain: "pick-up-mission",
 };
 
 // Pages préparées à la première visite puis mises en cache (régénérées toutes les 10 minutes ou à chaque modification).

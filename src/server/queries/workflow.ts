@@ -10,7 +10,7 @@ import { isDraftNumber } from "@/lib/file-names";
 
 export type Step = { key: string; group: string; title: string; detail: string; href: string; cta: string; late?: boolean };
 
-export const STEP_GROUPS = ["Validations", "Demandes", "Devis", "Acomptes", "Facturation", "Encaissements"] as const;
+export const STEP_GROUPS = ["Validations", "Demandes", "Devis", "Acomptes", "Facturation", "Encaissements", "Catalogue"] as const;
 
 /**
  * Prochaines étapes de chaque dossier, d'un module à l'autre : demande → devis → acompte →
@@ -89,6 +89,19 @@ export async function nextSteps(user: CurrentUser): Promise<Step[]> {
       else if (!i.sentAt)
         steps.push({ key: `is:${i.id}`, group: "Encaissements", title: `${i.number} · ${name}`, detail: `Émise, pas encore envoyée au client`, href: `/admin/factures/${i.id}`, cta: "Envoyer sur WhatsApp" });
     }
+  }
+
+  if (can(user.role, "vehicles.publish")) {
+    const rows = await db.select({ id: schema.vehicles.id, brand: schema.vehicles.brand, model: schema.vehicles.model }).from(schema.vehicles).where(eq(schema.vehicles.publicationStatus, "a_valider")).limit(20);
+    for (const v of rows) steps.push({ key: `vp:${v.id}`, group: "Catalogue", title: `${v.brand} ${v.model}`, detail: "Fiche soumise pour mise en ligne", href: `/admin/vehicules/${v.id}`, cta: "Vérifier et publier" });
+  }
+  if (can(user.role, "reviews.manage")) {
+    const r = schema.vehicleReviews;
+    const [{ pending, reported }] = await db
+      .select({ pending: sql<number>`count(*) filter (where ${r.status} = 'en_attente')::int`, reported: sql<number>`count(*) filter (where ${r.reportCount} > 0 and ${r.status} = 'publie')::int` })
+      .from(r);
+    if (pending) steps.push({ key: "reviews", group: "Catalogue", title: `${pending} avis client${pending > 1 ? "s" : ""} à modérer`, detail: "Déposés après une prestation terminée", href: "/admin/avis", cta: "Modérer" });
+    if (reported) steps.push({ key: "reviews-reported", group: "Catalogue", title: `${reported} avis signalé${reported > 1 ? "s" : ""}`, detail: "Signalés par des visiteurs du site", href: "/admin/avis?filtre=signales", cta: "Examiner", late: true });
   }
   return steps;
 }

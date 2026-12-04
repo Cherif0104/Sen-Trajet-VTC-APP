@@ -222,7 +222,8 @@ export const EXPENSE_CATEGORIES = [
 export const expenseCategoryLabel = (v: string) => labelOf(EXPENSE_CATEGORIES, v);
 
 export const COMMERCIAL_STATUSES = [
-  { value: "sur_demande", label: "Disponible sur demande", tone: "success" },
+  { value: "disponible", label: "Disponible", tone: "success" },
+  { value: "sur_demande", label: "Disponible sur réservation", tone: "success" },
   { value: "reserve", label: "Réservé", tone: "warning" },
   { value: "indisponible", label: "Indisponible", tone: "danger" },
   { value: "bientot", label: "Bientôt disponible", tone: "info" },
@@ -239,7 +240,9 @@ export const technicalStatusLabel = (v: string) => labelOf(TECHNICAL_STATUSES, v
 
 export const PUBLICATION_STATUSES = [
   { value: "brouillon", label: "Brouillon", tone: "muted" },
+  { value: "a_valider", label: "À valider", tone: "warning" },
   { value: "publie", label: "Publié", tone: "success" },
+  { value: "retire", label: "Retiré temporairement", tone: "muted" },
   { value: "archive", label: "Archivé", tone: "muted" },
 ] as const;
 export const publicationStatusLabel = (v: string) => labelOf(PUBLICATION_STATUSES, v);

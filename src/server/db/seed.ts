@@ -4,6 +4,7 @@ import * as schema from "./schema";
 import type { DB } from "./index";
 import { hashPassword } from "../password";
 import { DESTINATION_SEED } from "../../lib/destinations-seed";
+import { seedCatalogTaxonomy } from "./catalog-seed";
 
 const CATEGORIES = [
   { slug: "berlines", name: "Berlines", description: "Confort et élégance pour vos déplacements urbains et professionnels.", image: "/images/ford-fusion.webp" },
@@ -70,6 +71,11 @@ const VEHICLES = [
 
 /** Données de référence, sûres en production : idempotent, n'écrase jamais l'existant. */
 export async function seedBase(db: DB) {
+  await seedBaseRows(db);
+  await seedCatalogTaxonomy(db);
+}
+
+async function seedBaseRows(db: DB) {
   const [{ count: catCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.categories);
   if (catCount === 0) {
     await db.insert(schema.categories).values(CATEGORIES.map((c, i) => ({ ...c, sortOrder: i })));

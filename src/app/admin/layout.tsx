@@ -1,4 +1,4 @@
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, gt, lt, or } from "drizzle-orm";
 import { AppShell, type NavSection, type QuickAction } from "@/components/app/app-shell";
 import { PermissionsProvider } from "@/components/app/permissions-context";
 import { requirePermission } from "@/server/auth";
@@ -17,7 +17,7 @@ export const metadata = { title: { default: "Back-office", template: "%s · Back
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requirePermission("dashboard.view");
   const db = await getDb();
-  const [settings, unread, requests, messages, submissions, testimonials, overduePayables, approvals, todo] = await Promise.all([
+  const [settings, unread, requests, messages, submissions, testimonials, overduePayables, approvals, todo, reviews] = await Promise.all([
     getSettings(),
     unreadCount(user.id),
     db.$count(schema.requests, eq(schema.requests.status, "nouvelle")),
@@ -27,8 +27,9 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     db.$count(schema.payables, and(eq(schema.payables.status, "a_payer"), lt(schema.payables.dueDate, isoDayFromNow(0)))),
     pendingApprovalCount(user),
     nextStepsCount(user),
+    db.$count(schema.vehicleReviews, or(eq(schema.vehicleReviews.status, "en_attente"), gt(schema.vehicleReviews.reportCount, 0))),
   ]);
-  const c = { requests, messages, submissions, testimonials, overduePayables, approvals, todo };
+  const c = { requests, messages, submissions, testimonials, overduePayables, approvals, todo, reviews };
 
   type Item = NavSection["items"][number] & { perm: Permission };
   const sections: { title?: string; items: Item[] }[] = [
@@ -62,6 +63,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         { href: "/admin/vehicules", label: "Véhicules", icon: "car", perm: "vehicles.manage" },
         { href: "/admin/categories", label: "Catégories", icon: "tags", perm: "catalog.manage" },
         { href: "/admin/equipements", label: "Équipements", icon: "features", perm: "catalog.manage" },
+        { href: "/admin/avis", label: "Avis clients", icon: "testimonials", badge: c.reviews, perm: "reviews.manage" },
+        { href: "/admin/catalogue", label: "Statistiques catalogue", icon: "reports", perm: "catalog.stats" },
         { href: "/admin/maintenance", label: "Maintenance", icon: "maintenance", perm: "maintenance.manage" },
         { href: "/admin/chauffeurs", label: "Chauffeurs", icon: "drivers", perm: "drivers.manage" },
         { href: "/admin/proprietaires", label: "Propriétaires", icon: "owners", badge: c?.submissions, perm: "owners.manage" },
