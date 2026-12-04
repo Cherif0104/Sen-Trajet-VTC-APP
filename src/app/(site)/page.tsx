@@ -56,7 +56,7 @@ export default async function HomePage() {
         <div className="absolute inset-0 -z-0 bg-gradient-to-t from-ink via-ink/60 to-ink/10" aria-hidden />
         <div className="absolute inset-0 -z-0 bg-gradient-to-r from-ink/85 via-ink/30 to-transparent" aria-hidden />
         <div className="relative container-page pt-32 pb-20 md:pb-28">
-          <div className="max-w-3xl space-y-7 animate-in fade-in slide-in-from-bottom-4 duration-700 motion-reduce:animate-none">
+          <div className="max-w-3xl space-y-7 animate-in slide-in-from-bottom-4 duration-700 motion-reduce:animate-none">
             <Eyebrow>Executive Chauffeur &amp; Mobility Services</Eyebrow>
             <h1 className="font-display text-5xl leading-[0.98] font-semibold text-balance sm:text-6xl md:text-7xl lg:text-[5.5rem]">
               {settings.hero.title.includes("notre engagement") ? (
