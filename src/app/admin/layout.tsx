@@ -1,5 +1,5 @@
 import { and, eq, lt } from "drizzle-orm";
-import { AppShell, type NavSection } from "@/components/app/app-shell";
+import { AppShell, type NavSection, type QuickAction } from "@/components/app/app-shell";
 import { PermissionsProvider } from "@/components/app/permissions-context";
 import { requirePermission } from "@/server/auth";
 import { logout } from "@/server/actions/public";
@@ -7,6 +7,7 @@ import { getDb, schema } from "@/server/db";
 import { unreadCount } from "@/server/queries/client";
 import { pendingApprovalCount } from "@/server/approvals";
 import { getSettings } from "@/server/settings";
+import { nextStepsCount } from "@/server/queries/workflow";
 import { roleLabel } from "@/lib/domain";
 import { isoDayFromNow } from "@/lib/format";
 import { ROLE_PERMISSIONS, can, type Permission } from "@/lib/permissions";
@@ -16,7 +17,7 @@ export const metadata = { title: { default: "Back-office", template: "%s · Back
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requirePermission("dashboard.view");
   const db = await getDb();
-  const [settings, unread, requests, messages, submissions, testimonials, overduePayables, approvals] = await Promise.all([
+  const [settings, unread, requests, messages, submissions, testimonials, overduePayables, approvals, todo] = await Promise.all([
     getSettings(),
     unreadCount(user.id),
     db.$count(schema.requests, eq(schema.requests.status, "nouvelle")),
@@ -25,14 +26,16 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     db.$count(schema.testimonials, eq(schema.testimonials.status, "en_attente")),
     db.$count(schema.payables, and(eq(schema.payables.status, "a_payer"), lt(schema.payables.dueDate, isoDayFromNow(0)))),
     pendingApprovalCount(user),
+    nextStepsCount(user),
   ]);
-  const c = { requests, messages, submissions, testimonials, overduePayables, approvals };
+  const c = { requests, messages, submissions, testimonials, overduePayables, approvals, todo };
 
   type Item = NavSection["items"][number] & { perm: Permission };
   const sections: { title?: string; items: Item[] }[] = [
     {
       items: [
         { href: "/admin", label: "Tableau de bord", icon: "dashboard", exact: true, perm: "dashboard.view" },
+        { href: "/admin/a-traiter", label: "À traiter", icon: "todo", badge: c.todo, perm: "dashboard.view" },
         { href: "/admin/saisie", label: "Saisie rapide", icon: "quick", perm: "self.service" },
         { href: "/admin/validations", label: "Validations", icon: "approvals", badge: c.approvals, perm: "dashboard.view" },
         { href: "/admin/moi", label: "Mon dossier", icon: "user", perm: "self.service" },
@@ -116,13 +119,28 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     can(user.role, "missions.manage")
       ? { href: "/admin/colis", label: "Colis", icon: "parcels" as const, perm: "missions.manage" as Permission }
       : { href: "/admin/moi", label: "Mon dossier", icon: "user" as const, perm: "self.service" as Permission },
-    { href: "/admin/validations", label: "Valider", icon: "approvals" as const, badge: c.approvals, perm: "dashboard.view" as Permission },
+    { href: "/admin/a-traiter", label: "À traiter", icon: "todo" as const, badge: c.todo, perm: "dashboard.view" as Permission },
   ]
     .filter((i) => can(user.role, i.perm))
     .map((i) => ({ href: i.href, label: i.label, icon: i.icon, exact: i.exact, primary: i.primary, badge: i.badge }));
 
+  const quick: (QuickAction & { perm: Permission })[] = [
+    { href: "/admin/devis/nouveau", label: "Devis", hint: "Devis détaillé", perm: "quotes.manage" },
+    { href: "/admin/devis/express", label: "Devis express", hint: "Trajet simple en une minute", perm: "quotes.manage" },
+    { href: "/admin/factures/nouvelle", label: "Facture", hint: "Créée en brouillon", perm: "invoices.manage" },
+    { href: "/admin/missions/nouvelle", label: "Mission", hint: "Trajet, location, mise à disposition", perm: "missions.manage" },
+    { href: "/admin/clients/nouveau", label: "Client", hint: "Particulier ou entreprise", perm: "customers.manage" },
+    { href: "/admin/vehicules/nouveau", label: "Véhicule", perm: "vehicles.manage" },
+    { href: "/admin/chauffeurs/nouveau", label: "Chauffeur", perm: "drivers.manage" },
+    { href: "/admin/proprietaires/nouveau", label: "Propriétaire", perm: "owners.manage" },
+    { href: "/admin/contrats/nouveau", label: "Contrat", perm: "contracts.manage" },
+    { href: "/admin/saisie", label: "Dépense ou encaissement", hint: "Saisie rapide", perm: "self.service" },
+  ];
+  const quickActions = quick.filter((a) => can(user.role, a.perm)).map(({ href, label, hint }) => ({ href, label, hint }));
+
   return (
     <AppShell
+      quickActions={quickActions}
       mobileNav={mobile}
       search
       spaceLabel="Back-office"

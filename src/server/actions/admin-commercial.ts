@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { parseDocument, revisionOf } from "../documents";
 import { depositOf, quoteDepositsReceived } from "../deposits";
+import { markQuoteSent } from "../quotes";
 import { getDb, schema } from "../db";
 import { audit, markCustomerClient, nextReference, notifyUser, queueEmail } from "../core";
 import { emailLayout } from "../email";
@@ -157,20 +158,7 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   const [c] = q.customerId ? await db.select().from(schema.customers).where(eq(schema.customers.id, q.customerId)) : [];
   const r = q.requestId ? (await db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)))[0] : undefined;
   const email = c?.email ?? r?.email;
-  await db.transaction(async (tx) => {
-    await tx.update(schema.quotes).set({ status: "envoye", sentAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, id));
-    if (!resend && r && ["nouvelle", "en_attente", "verification", "devis_envoye"].includes(r.status)) {
-      await tx.update(schema.requests).set({ status: "attente_client", updatedAt: new Date() }).where(eq(schema.requests.id, r.id));
-      await tx.insert(schema.requestHistory).values({
-        requestId: r.id,
-        fromStatus: r.status,
-        toStatus: "attente_client",
-        note: `Devis ${q.number} envoyé (${fcfa(q.total)} TTC).`,
-        byUserId: user.id,
-      });
-    }
-    await notifyUser(tx, c?.userId ?? r?.userId, `Nouveau devis ${q.number}`, `Montant : ${fcfa(q.total)} TTC`, "/espace/devis");
-  });
+  await db.transaction((tx) => markQuoteSent(tx, q, user.id, { customer: c, request: r }));
   const hasAccount = Boolean(c?.userId ?? r?.userId);
   if (!email) {
     await audit(user.id, "quote.send", "quote", id, { channel: "hors_email" });

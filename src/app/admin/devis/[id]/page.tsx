@@ -1,19 +1,25 @@
 import { notFound } from "next/navigation";
-import { and, asc, eq, like, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, ne } from "drizzle-orm";
 import { QuoteForm } from "@/components/app/quote-form";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
+import { NextStep } from "@/components/app/next-step";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { customerOptions } from "@/server/queries/admin";
+import { agentOptions, customerOptions } from "@/server/queries/admin";
+import { AgentRequest } from "@/components/app/agent-request";
 import { deleteQuote, duplicateQuote, saveQuoteNotes, sendQuote, setQuoteStatus } from "@/server/actions/admin-commercial";
 import { DocNotesForm, DocTotals, RevisionsCard } from "@/components/app/doc-extras";
-import { QUOTE_STATUSES } from "@/lib/domain";
+import { QUOTE_STATUSES, approvalKindLabel } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { FileActions } from "@/components/app/file-actions";
 import { QuoteDeposit } from "@/components/app/quote-deposit";
+import { WhatsAppComposer } from "@/components/app/whatsapp-composer";
+import { getSettings } from "@/server/settings";
+import { quoteTemplates } from "@/lib/whatsapp";
+import { SITE_URL } from "@/lib/site";
 
 export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[id]">) {
   const user = await requirePermission("quotes.manage");
@@ -41,6 +47,66 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
   const depositCard = (
     <QuoteDeposit quoteId={q.id} total={q.total} pct={q.depositPct} amount={q.depositAmount} deposits={deposits} canRecord={can(user.role, "invoices.manage")} invoiceNumber={invoice?.number ?? null} />
   );
+  const [settings, quoteAgents, billingAgents, agentAsks] = await Promise.all([
+    getSettings(),
+    agentOptions("quotes.manage"),
+    agentOptions("invoices.manage"),
+    db
+      .select({ a: schema.approvals, decider: schema.users.fullName })
+      .from(schema.approvals)
+      .leftJoin(schema.users, eq(schema.users.id, schema.approvals.decidedBy))
+      .where(and(eq(schema.approvals.entityId, q.id), inArray(schema.approvals.kind, ["quote_validation", "billing_request"])))
+      .orderBy(desc(schema.approvals.createdAt)),
+  ]);
+  const pendingAsk = (kind: string) => agentAsks.some(({ a }) => a.kind === kind && a.status === "en_attente");
+  const agentKinds = [
+    ...(!invoice && !q.validatedAt && !pendingAsk("quote_validation") ? [{ value: "quote_validation", label: "Valider le devis" }] : []),
+    ...(q.status === "accepte" && !invoice && !pendingAsk("billing_request") ? [{ value: "billing_request", label: "Établir la facture" }] : []),
+  ];
+  const others = (list: { value: string; label: string }[]) => list.filter((o) => o.value !== user.id);
+  const validator = q.validatedBy ? (await db.select({ n: schema.users.fullName }).from(schema.users).where(eq(schema.users.id, q.validatedBy)))[0]?.n : null;
+  const agentCard = (
+    <Card title="Confier à un agent">
+      {q.validatedAt && (
+        <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          Devis validé{validator ? ` par ${validator}` : ""} le {fdatetime(q.validatedAt)}.
+        </p>
+      )}
+      {agentAsks.length > 0 && (
+        <ul className="mb-3 space-y-1 text-sm">
+          {agentAsks.map(({ a, decider }) => (
+            <li key={a.id} className="flex flex-wrap justify-between gap-2">
+              <span>{approvalKindLabel(a.kind)}</span>
+              <span className={a.status === "en_attente" ? "text-amber-700" : a.status === "approuve" ? "text-emerald-700" : "text-destructive"}>
+                {a.status === "en_attente" ? `chez ${a.approverLabel}` : `${a.status === "approuve" ? "fait" : "refusé"} par ${decider ?? "—"}${a.comment ? ` : ${a.comment}` : ""}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {agentKinds.length ? (
+        <AgentRequest quoteId={q.id} kinds={agentKinds} agents={{ quote_validation: others(quoteAgents), billing_request: others(billingAgents) }} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {invoice ? "Ce devis est facturé : les étapes suivantes se gèrent depuis la facture." : "Demande en cours : l'agent est notifié. Une fois le devis accepté, vous pourrez confier l'établissement de la facture."}
+        </p>
+      )}
+    </Card>
+  );
+  const received = deposits.reduce((sum, d) => sum + d.amount, 0);
+  const waTemplates =
+    q.shareToken && !["refuse", "expire"].includes(q.status)
+      ? quoteTemplates({
+          name: customer?.fullName ?? request?.contactName,
+          number: q.number,
+          total: q.total,
+          url: `${SITE_URL}/d/${q.shareToken}`,
+          validUntil: q.validUntil,
+          depositAmount: q.depositAmount,
+          depositReceived: received,
+          waveLink: settings.finance.waveLink,
+        })
+      : null;
   const express = (q.pricing as { mode?: string } | null)?.mode === "express" ? (q.pricing as Express) : null;
   const circuit = (q.pricing as { mode?: string } | null)?.mode === "circuit" ? (q.pricing as Circuit) : null;
   const sim = circuit ? null : (q.pricing as { vehicle?: string; days?: number; km?: number; marginPct?: number; result?: { totalCost: number; margin: number; marginPct: number; includedKm: number; extraKm: number } } | null);
@@ -62,6 +128,9 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
         actions={
           <>
             <FileActions src={`/api/pdf/devis/${q.id}`} title={`Devis ${q.number}`} viewLabel="Voir le PDF" />
+            {waTemplates && (
+              <WhatsAppComposer kind="devis" id={q.id} phone={customer?.phone ?? request?.phone ?? null} templates={waTemplates} initial={q.status === "accepte" ? "acompte" : "devis"} label={draft ? "Envoyer par WhatsApp" : "WhatsApp"} variant={draft ? "default" : "outline"} />
+            )}
             {draft && (
               <ConfirmActionButton
                 action={sendQuote}
@@ -99,6 +168,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
           </>
         }
       />
+      <NextStep user={user} id={q.id} self={`/admin/devis/${q.id}`} />
 
       {draft ? (
         <div className="space-y-4">
@@ -109,6 +179,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
             <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
           </Card>
           {depositCard}
+          {agentCard}
           <div className="flex justify-end">
             <ConfirmActionButton action={deleteQuote} fields={{ id: q.id }} confirm="Supprimer définitivement ce brouillon ?" variant="ghost" className="text-destructive">
               Supprimer le brouillon
@@ -167,6 +238,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
             {express && <ExpressCard p={express} />}
           {circuit && <CircuitCard p={circuit} />}
             {depositCard}
+            {agentCard}
             <DocNotesForm action={saveQuoteNotes} id={q.id} notes={q.notes} title="Conditions et remarques" hint="Modifiables à tout moment : le PDF du devis est mis à jour dès l'enregistrement." />
             <RevisionsCard revisions={q.revisions} />
             <Card title="Client">

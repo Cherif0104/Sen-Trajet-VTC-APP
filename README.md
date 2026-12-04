@@ -9,6 +9,7 @@ Elle réunit dans une seule application Next.js :
 - **Espace propriétaire** (`/proprietaire`) : propositions de véhicules, documents, contrats, reversements.
 - **Espace chauffeur** (`/chauffeur`) : missions affectées, démarrage et clôture avec kilométrage.
 - **Back-office ERP/CRM** (`/admin`) : tableau de bord, demandes, devis, missions, clients, messages, véhicules, catégories, équipements, maintenance, chauffeurs, propriétaires et propositions, contrats, factures et paiements, finances et dépenses, rapports et exports (CSV, PDF), contenus du site, partenaires, témoignages, utilisateurs et rôles, paramètres, journal d'audit.
+- **Workflows** : page « À traiter » (prochaines étapes de chaque dossier, de la demande à l'encaissement), menu « Créer » et palette Ctrl K, envoi des devis, factures, demandes d'acompte et de paiement Wave par WhatsApp, demandes de validation ou de facturation confiées à un agent, génération des accès aux espaces client, propriétaire et chauffeur.
 
 ## Stack
 
@@ -60,6 +61,7 @@ Voir [`.env.example`](.env.example). En production, renseigner au minimum `DATAB
 - Sessions par cookie HTTP-only, mots de passe hachés avec scrypt.
 - Fichiers stockés en base et servis après contrôle d'accès (`/api/files/[id]`).
 - Tables Supabase verrouillées : RLS activé sans politique, droits retirés aux rôles `anon` et `authenticated`. Seul le serveur accède aux données.
+- Accès générés par l'équipe : le mot de passe initial est saisi dans Paramètres et conservé en base (jamais dans le code). Il doit être changé à la première connexion et expire au bout de 14 jours.
 - Actions sensibles tracées dans le journal d'audit. Exports CSV protégés contre l'injection de formules.
 
 ## Contenus à fournir avant la mise en ligne commerciale

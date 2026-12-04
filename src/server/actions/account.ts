@@ -65,7 +65,8 @@ export async function changePassword(_prev: ActionState, fd: FormData): Promise<
   const db = await getDb();
   const [u] = await db.select({ hash: schema.users.passwordHash }).from(schema.users).where(eq(schema.users.id, user.id));
   if (!u || !(await verifyPassword(current, u.hash))) return { ok: false, message: "Mot de passe actuel incorrect.", errors: { current: "Incorrect" } };
-  await db.update(schema.users).set({ passwordHash: await hashPassword(next), updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+  if (next === current) return { ok: false, message: "Choisissez un mot de passe différent de l'actuel.", errors: { password: "Identique à l'actuel" } };
+  await db.update(schema.users).set({ passwordHash: await hashPassword(next), mustChangePassword: false, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
   await revokeOtherSessions(user.id);
   await audit(user.id, "profile.password_change", "user", user.id);
   return { ok: true, message: "Mot de passe modifié. Vos autres appareils ont été déconnectés." };

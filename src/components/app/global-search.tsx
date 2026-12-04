@@ -11,7 +11,7 @@ type Page = { href: string; label: string };
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export function GlobalSearch({ pages }: { pages: Page[] }) {
+export function GlobalSearch({ pages, actions = [] }: { pages: Page[]; actions?: { href: string; label: string; hint?: string }[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -56,10 +56,14 @@ export function GlobalSearch({ pages }: { pages: Page[] }) {
     };
   }, [term]);
 
+  const createHits: SearchHit[] = actions
+    .filter((a) => !term || norm(`créer ${a.label} nouveau nouvelle ${a.hint ?? ""}`).includes(norm(term)))
+    .slice(0, term ? 4 : 6)
+    .map((a) => ({ group: "Créer", title: a.label, subtitle: a.hint, href: a.href }));
   const pageHits: SearchHit[] = term
     ? pages.filter((p) => norm(p.label).includes(norm(term))).slice(0, 5).map((p) => ({ group: "Aller à", title: p.label, href: p.href }))
     : pages.slice(0, 6).map((p) => ({ group: "Aller à", title: p.label, href: p.href }));
-  const results = [...pageHits, ...(term.length >= 2 ? hits : [])];
+  const results = [...createHits, ...pageHits, ...(term.length >= 2 ? hits : [])];
 
   const go = (hit: SearchHit) => {
     setOpen(false);

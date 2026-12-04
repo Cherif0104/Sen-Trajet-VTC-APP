@@ -545,6 +545,8 @@ export const APPROVAL_KINDS = [
   { value: "payslip", label: "Bulletin de paie" },
   { value: "employee_create", label: "Nouvelle fiche RH" },
   { value: "employee_change", label: "Modification de fiche RH" },
+  { value: "quote_validation", label: "Validation de devis" },
+  { value: "billing_request", label: "Facture à établir" },
 ] as const;
 export const approvalKindLabel = (v: string) => labelOf(APPROVAL_KINDS, v);
 

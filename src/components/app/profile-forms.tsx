@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { FormMessage, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { changePassword, submitTestimonial, updateProfile } from "@/server/actions/account";
 import { initialState } from "@/lib/action-state";
@@ -54,6 +55,24 @@ export function PasswordForm() {
           Modifier le mot de passe
         </SubmitButton>
       </div>
+    </form>
+  );
+}
+
+/** Première connexion avec le mot de passe communiqué par l'équipe : le remplacer avant d'entrer. */
+export function FirstLoginForm({ next }: { next: string }) {
+  const [state, action] = useActionState(changePassword, initialState);
+  const router = useRouter();
+  useEffect(() => {
+    if (state.ok) router.replace(next);
+  }, [state.ok, next, router]);
+  return (
+    <form action={action} className="grid gap-4" noValidate>
+      <FormMessage state={state} />
+      <TextField label="Mot de passe reçu" name="current" type="password" autoComplete="current-password" required state={state} />
+      <TextField label="Votre nouveau mot de passe" name="password" type="password" autoComplete="new-password" required hint="8 caractères minimum, différent du mot de passe reçu" state={state} />
+      <TextField label="Confirmer" name="confirm" type="password" autoComplete="new-password" required state={state} />
+      <SubmitButton pendingLabel="Enregistrement…">Enregistrer et accéder à mon espace</SubmitButton>
     </form>
   );
 }

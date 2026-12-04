@@ -7,6 +7,7 @@ import { requirePermission } from "@/server/auth";
 import { dashboardData } from "@/server/queries/admin";
 import { billableMissions } from "@/server/billing";
 import { todayTasks } from "@/server/queries/today";
+import { nextSteps } from "@/server/queries/workflow";
 import { TodayCard } from "@/components/app/today-card";
 import { docTypeLabel, maintenanceTypeLabel, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
@@ -18,7 +19,7 @@ export default async function AdminDashboard() {
   const user = await requirePermission("dashboard.view");
   const show = (p: Parameters<typeof can>[1]) => can(user.role, p);
   const [d, billable] = await Promise.all([dashboardData(), show("invoices.manage") ? billableMissions() : Promise.resolve([])]);
-  const tasks = await todayTasks(user, billable.length);
+  const [tasks, steps] = await Promise.all([todayTasks(user, billable.length), nextSteps(user)]);
 
   return (
     <>
@@ -29,6 +30,29 @@ export default async function AdminDashboard() {
       />
 
       <TodayCard tasks={tasks} />
+
+      {steps.length > 0 && (
+        <Card
+          title={`Prochaines étapes (${steps.length})`}
+          className="mt-6"
+          actions={<Link href="/admin/a-traiter" className="text-sm text-gold hover:underline">Tout voir</Link>}
+        >
+          <ul className="divide-y divide-border">
+            {steps.slice(0, 6).map((s) => (
+              <li key={s.key}>
+                <Link href={s.href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-mist/50 md:px-5">
+                  <span className="w-24 shrink-0 text-xs font-medium tracking-wide text-muted-foreground uppercase">{s.group}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{s.title}</span>
+                    <span className={`block truncate text-xs ${s.late ? "text-red-700" : "text-muted-foreground"}`}>{s.detail}</span>
+                  </span>
+                  <span className="hidden shrink-0 text-sm text-gold sm:inline">{s.cta} →</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="mt-6 grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         {show("requests.manage") && (

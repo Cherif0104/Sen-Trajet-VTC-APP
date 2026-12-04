@@ -8,6 +8,8 @@ import { PhotoUploadForm } from "@/components/app/photo-upload-form";
 import { CustomerForm } from "@/components/app/customer-form";
 import { Card, PageHeader, StatCard, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
+import { SpaceAccess } from "@/components/app/space-access";
+import { spaceAccessProps } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { CUSTOMER_STATUSES, DOC_TYPES, INVOICE_STATUSES, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
@@ -23,7 +25,8 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
   const db = await getDb();
   const [c] = await db.select().from(schema.customers).where(eq(schema.customers.id, id)).limit(1);
   if (!c) notFound();
-  const [docs, requests, quotes, invoices, missions, totals] = await Promise.all([
+  const [access, docs, requests, quotes, invoices, missions, totals] = await Promise.all([
+    spaceAccessProps("client", c),
     db.select().from(schema.documents).where(and(eq(schema.documents.entityType, "customer"), eq(schema.documents.entityId, id))).orderBy(desc(schema.documents.createdAt)),
     db.select().from(schema.requests).where(eq(schema.requests.customerId, id)).orderBy(desc(schema.requests.createdAt)).limit(50),
     db.select().from(schema.quotes).where(eq(schema.quotes.customerId, id)).orderBy(desc(schema.quotes.createdAt)).limit(50),
@@ -85,6 +88,9 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
           <EntityDocuments entityType="customer" entityId={c.id} docs={docs} docTypes={CUSTOMER_DOCS} canEdit title="Documents du client" />
         </div>
         <div className="min-w-0 space-y-6">
+          <Card title="Accès à l'espace client">
+            <SpaceAccess {...access} />
+          </Card>
           <Card title="Demandes">
             <SimpleList
               empty="Aucune demande."

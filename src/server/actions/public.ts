@@ -346,6 +346,8 @@ async function recentLoginFailures(email: string) {
   return r?.n ?? 0;
 }
 
+const PROVISIONAL_DAYS = 14;
+
 export async function login(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const email = String(fd.get("email") ?? "").trim().toLowerCase();
   const password = String(fd.get("password") ?? "");
@@ -361,6 +363,9 @@ export async function login(_prev: ActionState, fd: FormData): Promise<ActionSta
     return fail(fd, "E-mail ou mot de passe incorrect.");
   }
   if (u.status !== "actif") return fail(fd, "Ce compte est suspendu. Contactez SENTRAJET PREMIUM.");
+  // Un mot de passe provisoire est commun à plusieurs accès : il n'ouvre l'espace que 14 jours.
+  if (u.mustChangePassword && u.updatedAt.getTime() < Date.now() - PROVISIONAL_DAYS * 86_400_000)
+    return fail(fd, "Votre mot de passe provisoire a expiré. Demandez à SENTRAJET PREMIUM de vous en renvoyer un.");
   await createSession(u.id);
   await audit(u.id, "auth.login", "user", u.id);
   const home = homeFor(u.role);

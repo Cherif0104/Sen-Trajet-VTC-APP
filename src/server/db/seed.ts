@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import * as schema from "./schema";
 import type { DB } from "./index";
@@ -278,6 +279,7 @@ export async function seedDemo(db: DB) {
       customerId: c2.id,
       requestId: reqs[2].id,
       status: "partielle",
+      shareToken: randomBytes(24).toString("base64url"),
       items: [{ label: "Mission terrain Dakar – Kédougou, pick-up avec chauffeur (démo)", quantity: 4, unitPrice: 75000 }],
       subtotal: 300000,
       taxRate: 18,

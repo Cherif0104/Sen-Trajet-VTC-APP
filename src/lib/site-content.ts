@@ -24,7 +24,7 @@ export type SiteSettings = {
   social: { facebook: string; instagram: string; linkedin: string };
   faq: { q: string; a: string }[];
   legal: { mentions: string; confidentialite: string; cgv: string };
-  finance: { taxRate: number; quoteValidityDays: number; paymentTerms: string };
+  finance: { taxRate: number; quoteValidityDays: number; paymentTerms: string; waveLink: string };
   pricing: { fuelPricePerLiter: number | null; driverNight: number | null; partnerClause: string };
 };
 
@@ -95,6 +95,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     taxRate: 18,
     quoteValidityDays: 15,
     paymentTerms: "",
+    waveLink: "https://pay.wave.com/m/M_sn_Sc0CT6Qo7LkY/c/sn/",
   },
   pricing: {
     fuelPricePerLiter: null,

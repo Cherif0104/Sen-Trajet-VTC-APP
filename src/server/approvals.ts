@@ -5,12 +5,13 @@ import { audit, notifyUser } from "./core";
 import type { CurrentUser } from "./auth";
 import { approvalKindLabel } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
+import { invoiceFromQuote } from "./quotes";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 type Conn = DB | Tx;
 type Approval = typeof schema.approvals.$inferSelect;
 
-export type ApprovalKind = "expense" | "leave" | "advance" | "payslip" | "employee_create" | "employee_change";
+export type ApprovalKind = "expense" | "leave" | "advance" | "payslip" | "employee_create" | "employee_change" | "quote_validation" | "billing_request";
 
 const DIRECTION_ROLES = ["super_admin", "admin"] as const;
 
@@ -68,10 +69,20 @@ async function notifyDirection(conn: Conn, title: string, body: string, exceptUs
  */
 export async function openApproval(
   conn: Conn,
-  input: { kind: ApprovalKind; entityId: string; title: string; amount?: number | null; payload?: Record<string, unknown>; requester: CurrentUser; subjectEmployeeId?: string | null },
+  input: {
+    kind: ApprovalKind;
+    entityId: string;
+    title: string;
+    amount?: number | null;
+    payload?: Record<string, unknown>;
+    requester: CurrentUser;
+    subjectEmployeeId?: string | null;
+    /** Agent désigné par le demandeur, à la place du circuit hiérarchique. */
+    assignee?: { userId: string; label: string } | null;
+  },
 ): Promise<{ autoApproved: boolean; approverLabel: string }> {
-  const approver = await resolveApprover(conn, input.requester.id, input.subjectEmployeeId);
-  const direct = approver.userId === null && (DIRECTION_ROLES as readonly string[]).includes(input.requester.role);
+  const approver = input.assignee ?? (await resolveApprover(conn, input.requester.id, input.subjectEmployeeId));
+  const direct = !input.assignee && approver.userId === null && (DIRECTION_ROLES as readonly string[]).includes(input.requester.role);
   const [row] = await conn
     .insert(schema.approvals)
     .values({
@@ -121,6 +132,15 @@ async function applyDecision(conn: Conn, a: Approval, approved: boolean) {
     case "employee_create":
       await conn.update(schema.employees).set({ validationStatus: approved ? "valide" : "rejete", updatedAt: new Date() }).where(eq(schema.employees.id, id));
       break;
+    case "quote_validation":
+      if (approved) await conn.update(schema.quotes).set({ validatedBy: a.decidedBy, validatedAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, id));
+      break;
+    case "billing_request":
+      if (approved && a.decidedBy) {
+        const invoiceId = await invoiceFromQuote(conn, id, a.decidedBy);
+        if (invoiceId) await conn.update(schema.approvals).set({ payload: { ...(a.payload ?? {}), href: `/admin/factures/${invoiceId}` } }).where(eq(schema.approvals.id, a.id));
+      }
+      break;
     case "employee_change": {
       const changes = (a.payload?.changes ?? {}) as Partial<typeof schema.employees.$inferInsert>;
       if (approved && Object.keys(changes).length) await conn.update(schema.employees).set({ ...changes, updatedAt: new Date() }).where(eq(schema.employees.id, id));
@@ -148,7 +168,7 @@ export async function decide(user: CurrentUser, approvalId: string, approved: bo
       a.requestedBy,
       approved ? "Demande validée" : "Demande refusée",
       `${approvalKindLabel(a.kind)} · ${a.title}${comment ? ` — ${comment}` : ""}`,
-      "/admin/moi",
+      typeof a.payload?.href === "string" ? a.payload.href : "/admin/moi",
     );
   });
   await audit(user.id, approved ? "approval.approve" : "approval.reject", a.kind, a.entityId, { approval: approvalId, comment });

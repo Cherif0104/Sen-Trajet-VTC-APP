@@ -4,6 +4,8 @@ import { OwnerForm } from "@/components/app/owner-form";
 import { Card, PageHeader, StatusBadge } from "@/components/app/ui";
 import { PersonAvatar } from "@/components/app/person-avatar";
 import { PhotoUploadForm } from "@/components/app/photo-upload-form";
+import { SpaceAccess } from "@/components/app/space-access";
+import { spaceAccessProps } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { CONTRACT_STATUSES, PUBLICATION_STATUSES, SUBMISSION_STATUSES, paymentMethodLabel } from "@/lib/domain";
@@ -17,7 +19,8 @@ export default async function OwnerDetail({ params }: PageProps<"/admin/propriet
   const db = await getDb();
   const [o] = await db.select().from(schema.owners).where(eq(schema.owners.id, id)).limit(1);
   if (!o) notFound();
-  const [subs, vehicles, contracts, payments] = await Promise.all([
+  const [access, subs, vehicles, contracts, payments] = await Promise.all([
+    spaceAccessProps("proprietaire", o),
     db.select().from(schema.ownerSubmissions).where(eq(schema.ownerSubmissions.ownerId, id)).orderBy(desc(schema.ownerSubmissions.createdAt)),
     db.select().from(schema.vehicles).where(eq(schema.vehicles.ownerId, id)),
     db.select().from(schema.contracts).where(eq(schema.contracts.ownerId, id)).orderBy(desc(schema.contracts.createdAt)),
@@ -38,6 +41,9 @@ export default async function OwnerDetail({ params }: PageProps<"/admin/propriet
           <OwnerForm owner={o} />
         </Card>
         <div className="space-y-6">
+          <Card title="Accès à l'espace propriétaire">
+            <SpaceAccess {...access} />
+          </Card>
           <Card title="Véhicules proposés">
             {subs.length === 0 ? (
               <p className="text-sm text-muted-foreground">Aucune proposition.</p>

@@ -6,6 +6,8 @@ import { DriverForm } from "@/components/app/driver-form";
 import { Card, PageHeader, StatCard, StatusBadge } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { can } from "@/lib/permissions";
+import { SpaceAccess } from "@/components/app/space-access";
+import { spaceAccessProps } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { MISSION_STATUSES } from "@/lib/domain";
@@ -17,6 +19,7 @@ export default async function DriverDetail({ params }: PageProps<"/admin/chauffe
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const db = await getDb();
   const [d] = await db.select().from(schema.drivers).where(eq(schema.drivers.id, id)).limit(1);
+  const access = d ? await spaceAccessProps("chauffeur", d) : null;
   if (!d) notFound();
   const missions = await db.select().from(schema.missions).where(eq(schema.missions.driverId, id)).orderBy(desc(schema.missions.startAt)).limit(30);
   const now = new Date();
@@ -49,25 +52,32 @@ export default async function DriverDetail({ params }: PageProps<"/admin/chauffe
         <Card className="order-last xl:order-none" title="Fiche">
           <DriverForm driver={d} />
         </Card>
-        <Card title="Missions">
-          {missions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Aucune mission affectée.</p>
-          ) : (
-            <ul className="space-y-2 text-sm">
-              {missions.map((m) => (
-                <li key={m.id}>
-                  <Link href={`/admin/missions/${m.id}`} className="flex items-center justify-between gap-2 py-1 hover:text-gold">
-                    <span>
-                      {fdatetime(m.startAt)}
-                      <span className="block text-xs text-muted-foreground">{[m.pickup, m.destination].filter(Boolean).join(" → ")}</span>
-                    </span>
-                    <StatusBadge list={MISSION_STATUSES} value={m.status} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+        <div className="min-w-0 space-y-6">
+          {access && (
+            <Card title="Accès à l'espace chauffeur">
+              <SpaceAccess {...access} />
+            </Card>
           )}
-        </Card>
+          <Card title="Missions">
+            {missions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Aucune mission affectée.</p>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {missions.map((m) => (
+                  <li key={m.id}>
+                    <Link href={`/admin/missions/${m.id}`} className="flex items-center justify-between gap-2 py-1 hover:text-gold">
+                      <span>
+                        {fdatetime(m.startAt)}
+                        <span className="block text-xs text-muted-foreground">{[m.pickup, m.destination].filter(Boolean).join(" → ")}</span>
+                      </span>
+                      <StatusBadge list={MISSION_STATUSES} value={m.status} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
       </div>
     </>
   );

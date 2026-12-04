@@ -7,6 +7,7 @@ import { ParcelForm } from "@/components/app/parcel-forms";
 import { ParcelList } from "@/components/app/parcel-list";
 import { CloseMissionForm } from "@/components/app/mission-ops-forms";
 import { Badge, Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
+import { NextStep } from "@/components/app/next-step";
 import { requirePermission } from "@/server/auth";
 import { invoiceOfMission } from "@/server/billing";
 import { RelatedLinks } from "@/components/app/related-links";
@@ -88,6 +89,7 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
           </span>
         }
       />
+      <NextStep user={user} id={id} self={`/admin/missions/${id}`} />
 
       <RelatedLinks
         items={[

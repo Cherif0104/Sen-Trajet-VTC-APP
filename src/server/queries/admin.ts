@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { getDb, schema } from "../db";
-import { CONTRACT_FOR_OWNERSHIP, docTypeLabel } from "@/lib/domain";
+import { CONTRACT_FOR_OWNERSHIP, STAFF_ROLES, docTypeLabel, roleLabel, type Role } from "@/lib/domain";
+import { can, type Permission } from "@/lib/permissions";
 
 const monthKey = (d: Date) => d.toISOString().slice(0, 7);
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -239,3 +240,14 @@ export async function supplierOptions() {
 export const PAGE_SIZE = 25;
 export const pageOf = (sp: Record<string, string | string[] | undefined>) => Math.max(1, Number(sp.page) || 1);
 export const qOf = (sp: Record<string, string | string[] | undefined>, key = "q") => (typeof sp[key] === "string" ? (sp[key] as string).trim() : "");
+
+/** Agents actifs de l'équipe qui disposent d'un droit donné (pour leur confier une étape). */
+export async function agentOptions(permission: Permission) {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: schema.users.id, fullName: schema.users.fullName, role: schema.users.role })
+    .from(schema.users)
+    .where(and(eq(schema.users.status, "actif"), inArray(schema.users.role, STAFF_ROLES)))
+    .orderBy(asc(schema.users.fullName));
+  return rows.filter((r) => can(r.role as Role, permission)).map((r) => ({ value: r.id, label: `${r.fullName} · ${roleLabel(r.role)}` }));
+}

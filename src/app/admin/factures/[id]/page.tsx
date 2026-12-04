@@ -4,6 +4,7 @@ import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { InvoiceForm } from "@/components/app/invoice-form";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
 import { isDraftNumber } from "@/lib/file-names";
+import { NextStep } from "@/components/app/next-step";
 import { requirePermission } from "@/server/auth";
 import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
@@ -17,6 +18,9 @@ import { shareUrl } from "@/server/billing";
 import { INVOICE_STATUSES, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { FileActions } from "@/components/app/file-actions";
+import { WhatsAppComposer } from "@/components/app/whatsapp-composer";
+import { getSettings } from "@/server/settings";
+import { invoiceTemplates } from "@/lib/whatsapp";
 
 export default async function InvoiceDetail({ params }: PageProps<"/admin/factures/[id]">) {
   const user = await requirePermission("invoices.manage");
@@ -43,6 +47,21 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
   const draft = inv.status === "brouillon";
   const next = scheduleStatus(inv.schedule, inv.amountPaid, new Date().toISOString().slice(0, 10)).find((x) => x.status !== "payee");
   const nextDue = next ? Math.min(next.amount - next.covered, remaining) : null;
+  const settings = await getSettings();
+  const today = new Date().toISOString().slice(0, 10);
+  const waTemplates =
+    inv.shareToken && inv.status !== "annulee"
+      ? invoiceTemplates({
+          name: customer?.fullName,
+          number: inv.number,
+          total: inv.total,
+          paid: inv.amountPaid,
+          url: shareUrl(inv.shareToken),
+          dueAt: inv.dueAt,
+          overdue: !!inv.dueAt && inv.dueAt < today && remaining > 0,
+          waveLink: settings.finance.waveLink,
+        })
+      : null;
   return (
     <>
       {can(user.role, "data.correct") && <SuperAdminBar type="invoice" id={inv.id} what={`la facture ${inv.number} et ses paiements`} backToDraft={inv.status !== "brouillon"} />}
@@ -73,6 +92,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
         actions={
           <>
             <FileActions src={`/api/pdf/facture/${inv.id}`} title={isDraftNumber(inv.number) ? "Facture en brouillon" : `Facture ${inv.number}`} viewLabel="Voir le PDF" />
+            {waTemplates && <WhatsAppComposer kind="facture" id={inv.id} phone={customer?.phone ?? null} templates={waTemplates} initial={remaining > 0 && inv.sentAt ? "paiement" : "facture"} label={remaining > 0 ? "WhatsApp et paiement Wave" : "WhatsApp"} />}
             {draft && (
               <ConfirmActionButton action={issueInvoice} fields={{ id: inv.id }} confirm={`Émettre cette facture (${fcfa(inv.total)} TTC) ? ${isDraftNumber(inv.number) ? "Elle reçoit le prochain numéro officiel de la suite des factures. " : ""}Le client sera notifié. Une correction restera possible, avec son motif.`}>
                 Émettre la facture
@@ -86,6 +106,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
           </>
         }
       />
+      <NextStep user={user} id={inv.id} self={`/admin/factures/${inv.id}`} />
       {draft ? (
         <div className="space-y-4">
           <Card title="Modifier le brouillon">
@@ -170,7 +191,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
                   {inv.sentAt ? `Dernier envoi le ${fdate(inv.sentAt)}.` : "Pas encore envoyée."}{" "}
                   {customer?.userId ? "Le client la retrouve aussi dans son espace." : "Le client n'a pas de compte : le lien ci-dessous lui permet de télécharger le PDF."}
                 </p>
-                <InvoiceShare id={inv.id} url={shareUrl(inv.shareToken)} phone={customer?.phone ?? null} number={inv.number} emailed={!!inv.sentAt} />
+                <InvoiceShare id={inv.id} url={shareUrl(inv.shareToken)} phone={customer?.phone ?? null} emailed={!!inv.sentAt} templates={waTemplates ?? []} />
               </Card>
             )}
             {["emise", "partielle"].includes(inv.status) && (

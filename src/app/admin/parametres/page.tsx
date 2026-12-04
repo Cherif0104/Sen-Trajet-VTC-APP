@@ -7,6 +7,8 @@ import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { retryEmail, saveContentSection } from "@/server/actions/admin-content";
 import { getSettings } from "@/server/settings";
+import { getAccessSettings } from "@/server/access";
+import { saveAccessSettings } from "@/server/actions/access";
 import { fdatetime } from "@/lib/format";
 import { ROLE_PERMISSIONS, PERMISSION_LABELS } from "@/lib/permissions";
 import { roleLabel } from "@/lib/domain";
@@ -19,7 +21,7 @@ const EMAIL_LABELS = { envoye: "Envoyé", simule: "Simulé (Resend non configur�
 export default async function SettingsPage() {
   await requirePermission("settings.manage");
   const db = await getDb();
-  const [s, emails] = await Promise.all([getSettings(), db.select().from(schema.emailOutbox).orderBy(desc(schema.emailOutbox.createdAt)).limit(30)]);
+  const [s, access, emails] = await Promise.all([getSettings(), getAccessSettings(), db.select().from(schema.emailOutbox).orderBy(desc(schema.emailOutbox.createdAt)).limit(30)]);
   const checks: [string, boolean, string][] = [
     ["Base de données Postgres (production)", Boolean(process.env.DATABASE_URL), "Sans DATABASE_URL, une base locale PGlite est utilisée."],
     ["Envoi d'e-mails (Resend)", Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM), "Renseignez RESEND_API_KEY et EMAIL_FROM. En attendant, les e-mails sont journalisés ici sans être envoyés."],
@@ -55,12 +57,30 @@ export default async function SettingsPage() {
               <TextField name="quoteValidityDays" type="number" label="Validité des devis (jours)" defaultValue={s.finance.quoteValidityDays} />
             </div>
             <TextAreaField name="paymentTerms" label="Conditions de paiement par défaut" rows={3} defaultValue={s.finance.paymentTerms} hint="Pré-remplies sur les devis et factures. À valider par la direction." />
+            <TextField name="waveLink" type="url" label="Lien de paiement Wave (marchand)" defaultValue={s.finance.waveLink} hint="Joint aux demandes d'acompte et de paiement envoyées par WhatsApp. Laisser vide pour ne pas le proposer." />
             <div className="flex justify-end">
               <SubmitButton>Enregistrer</SubmitButton>
             </div>
           </ActionForm>
         </Card>
       </div>
+
+      <Card title="Accès aux espaces client, propriétaire et chauffeur" className="mt-6">
+        <ActionForm action={saveAccessSettings} className="grid gap-4 md:grid-cols-2">
+          <TextField name="domain" label="Domaine des identifiants" defaultValue={access.domain} hint="Identifiants proposés sous la forme prenom.nom@domaine. Ils servent à se connecter ; aucune boîte mail n'est créée." />
+          <TextField
+            name="defaultPassword"
+            label="Mot de passe initial"
+            type="password"
+            autoComplete="new-password"
+            placeholder={access.defaultPassword ? "Défini : laisser vide pour le conserver" : "Non défini"}
+            hint="Proposé à la création des accès. Chaque compte doit le remplacer à la première connexion. Conservé en base, hors du code."
+          />
+          <div className="flex justify-end md:col-span-2">
+            <SubmitButton>Enregistrer</SubmitButton>
+          </div>
+        </ActionForm>
+      </Card>
 
       <Card title="Rôles et permissions" className="mt-6">
         <div className="overflow-x-auto">

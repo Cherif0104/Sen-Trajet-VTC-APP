@@ -141,7 +141,9 @@ export const saveContentSection = adminAction("content.manage", async (user, fd)
       const quoteValidityDays = int(fd, "quoteValidityDays") ?? 15;
       if (taxRate < 0 || taxRate > 100) throw new UserError("Taux invalide.", { cause: "taxRate" });
       if (quoteValidityDays < 1 || quoteValidityDays > 365) throw new UserError("Durée invalide.", { cause: "quoteValidityDays" });
-      value = { taxRate, quoteValidityDays, paymentTerms: str(fd, "paymentTerms") ?? "" };
+      const waveLink = str(fd, "waveLink") ?? "";
+      if (waveLink && !/^https:\/\/pay\.wave\.com\//.test(waveLink)) throw new UserError("Le lien Wave doit commencer par https://pay.wave.com/", { cause: "waveLink" });
+      value = { taxRate, quoteValidityDays, paymentTerms: str(fd, "paymentTerms") ?? "", waveLink };
       break;
     }
     default:

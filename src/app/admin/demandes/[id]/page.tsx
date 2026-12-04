@@ -3,6 +3,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextAreaField } from "@/components/forms";
 import { Card, KeyValues, PageHeader, StatusBadge, Timeline } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
+import { NextStep } from "@/components/app/next-step";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { customerOptions, staffOptions } from "@/server/queries/admin";
@@ -64,6 +65,7 @@ export default async function AdminRequestDetail({ params }: PageProps<"/admin/d
           </>
         }
       />
+      <NextStep user={user} id={id} self={`/admin/demandes/${id}`} />
 
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">

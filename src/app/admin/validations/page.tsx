@@ -83,6 +83,14 @@ export default async function ApprovalsPage() {
                       </p>
                     )}
                     {advance?.reason && <p>Motif : {advance.reason}</p>}
+                    {typeof a.payload?.note === "string" && a.payload.note && <p className="rounded-lg bg-mist/60 p-3">{a.payload.note}</p>}
+                    {typeof a.payload?.href === "string" && (
+                      <a href={a.payload.href} className="inline-block font-medium text-gold underline">
+                        Ouvrir le document
+                      </a>
+                    )}
+                    {a.kind === "billing_request" && <p className="text-muted-foreground">En validant, la facture est créée en brouillon avec les acomptes déjà reçus : il ne reste qu&apos;à l&apos;émettre.</p>}
+                    {a.kind === "quote_validation" && <p className="text-muted-foreground">En validant, le devis est marqué « validé » à votre nom ; le demandeur peut alors l&apos;envoyer.</p>}
                     {changes && (
                       <ul className="rounded-lg bg-mist/60 p-3">
                         {Object.entries(changes).map(([k, v]) => (

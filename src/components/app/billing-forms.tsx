@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Check, Copy, Mail, MessageCircle, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, Mail, Plus, Trash2 } from "lucide-react";
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,8 @@ import { recordPayment } from "@/server/actions/admin-finance";
 import { PAYMENT_METHODS } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { scheduleStatus, splitSchedule, type Installment } from "@/lib/installments";
+import { WhatsAppComposer } from "@/components/app/whatsapp-composer";
+import type { WaTemplate } from "@/lib/whatsapp";
 
 const MODES = [
   { value: "ht", label: "Montant hors taxes (TVA ajoutée)" },
@@ -73,12 +75,9 @@ export function InvoiceMissionForm({
   );
 }
 
-export function InvoiceShare({ id, url, phone, number, emailed }: { id: string; url: string; phone: string | null; number: string; emailed: boolean }) {
+export function InvoiceShare({ id, url, phone, emailed, templates }: { id: string; url: string; phone: string | null; emailed: boolean; templates: WaTemplate[] }) {
   const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState(false);
-  const wa = phone ? phone.replace(/\D/g, "") : "";
-  const waIntl = wa.length === 9 ? `221${wa}` : wa.replace(/^00/, "");
-  const text = encodeURIComponent(`Bonjour, voici votre facture ${number} SENTRAJET PREMIUM : ${url}`);
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
@@ -114,14 +113,7 @@ export function InvoiceShare({ id, url, phone, number, emailed }: { id: string; 
         >
           <Mail /> {emailed ? "Renvoyer par e-mail" : "Envoyer par e-mail"}
         </Button>
-        <a
-          href={`https://wa.me/${waIntl}?text=${text}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:border-gold"
-        >
-          <MessageCircle className="size-4" /> {wa ? "Partager par WhatsApp" : "WhatsApp (choisir le contact)"}
-        </a>
+        <WhatsAppComposer kind="facture" id={id} phone={phone} templates={templates} label="Envoyer par WhatsApp" className="h-8" />
       </div>
       <ConfirmActionButton
         action={rotateShareLink}

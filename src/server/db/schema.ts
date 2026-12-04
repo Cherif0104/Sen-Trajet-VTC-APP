@@ -47,6 +47,8 @@ export const users = pgTable(
     address: text("address"),
     city: text("city"),
     status: text("status").notNull().default("actif"),
+    /** Accès créé par l'équipe avec un mot de passe initial : à remplacer à la première connexion. */
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -375,6 +377,10 @@ export const quotes = pgTable("quotes", {
   /** Acompte demandé à la commande, TTC : pourcentage du total (null si montant fixe) et montant. */
   depositPct: doublePrecision("deposit_pct"),
   depositAmount: integer("deposit_amount").notNull().default(0),
+  /** Lien envoyé au client (WhatsApp, e-mail) : seul un devis envoyé est servi. */
+  shareToken: text("share_token").unique().$defaultFn(() => crypto.randomUUID().replaceAll("-", "")),
+  validatedBy: uuid("validated_by").references(() => users.id, { onDelete: "set null" }),
+  validatedAt: timestamp("validated_at", { withTimezone: true }),
   /** Paramètres et résultat du simulateur tarifaire, pour comparer plus tard le devis au réel. */
   pricing: jsonb("pricing").$type<Record<string, unknown>>(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),

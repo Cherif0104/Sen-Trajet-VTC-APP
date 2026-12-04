@@ -50,10 +50,12 @@ import {
   Package,
   Eraser,
   Zap,
+  ListTodo,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { GlobalSearch } from "./global-search";
+import { CreateMenu } from "./create-menu";
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -98,11 +100,13 @@ const ICONS = {
   parcels: Package,
   corrections: Eraser,
   quick: Zap,
+  todo: ListTodo,
 } as const;
 export type IconName = keyof typeof ICONS;
 
 export type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean };
 export type NavSection = { title?: string; items: NavItem[] };
+export type QuickAction = { href: string; label: string; hint?: string };
 
 export function AppShell({
   sections,
@@ -114,6 +118,7 @@ export function AppShell({
   unread,
   mobileNav,
   search,
+  quickActions,
   children,
 }: {
   sections: NavSection[];
@@ -127,6 +132,8 @@ export function AppShell({
   mobileNav?: (NavItem & { primary?: boolean })[];
   /** Recherche globale (espace équipe) : pages du menu et dossiers accessibles. */
   search?: boolean;
+  /** Menu « Créer » de l'en-tête, repris dans la palette Ctrl K. */
+  quickActions?: QuickAction[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -205,7 +212,8 @@ export function AppShell({
             <Menu className="size-5" />
           </button>
           <div className="flex-1" />
-          {search && <GlobalSearch pages={sections.flatMap((sec) => sec.items.map(({ href, label }) => ({ href, label })))} />}
+          {quickActions && quickActions.length > 0 && <CreateMenu actions={quickActions} />}
+          {search && <GlobalSearch actions={quickActions} pages={sections.flatMap((sec) => sec.items.map(({ href, label }) => ({ href, label })))} />}
           <Link href={notificationsHref} className="relative inline-flex size-10 items-center justify-center rounded-full hover:bg-mist" aria-label={`Notifications${unread ? ` (${unread} non lues)` : ""}`}>
             <Bell className="size-5" />
             {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-gold ring-2 ring-white" />}

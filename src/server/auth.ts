@@ -56,6 +56,8 @@ export type CurrentUser = {
   role: Role;
   accountType: string;
   companyName: string | null;
+  /** Mot de passe initial communiqué par l'équipe : à remplacer avant d'utiliser l'espace. */
+  mustChangePassword: boolean;
 };
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -72,6 +74,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
       accountType: schema.users.accountType,
       companyName: schema.users.companyName,
       status: schema.users.status,
+      mustChangePassword: schema.users.mustChangePassword,
     })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
@@ -87,6 +90,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     role: u.role as Role,
     accountType: u.accountType,
     companyName: u.companyName,
+    mustChangePassword: u.mustChangePassword,
   };
 });
 
@@ -98,6 +102,7 @@ async function currentPath() {
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect(`/connexion?next=${encodeURIComponent(await currentPath())}`);
+  if (user.mustChangePassword) redirect(`/premiere-connexion?next=${encodeURIComponent(await currentPath())}`);
   return user;
 }
 
@@ -116,12 +121,12 @@ export async function requirePermission(permission: Permission): Promise<Current
 /** Variante pour les Server Actions : lève une erreur au lieu de rediriger. */
 export async function assertPermission(permission: Permission): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user || !can(user.role, permission)) throw new Error("Action non autorisée.");
+  if (!user || user.mustChangePassword || !can(user.role, permission)) throw new Error("Action non autorisée.");
   return user;
 }
 
 export async function assertRole(...roles: Role[]): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user || !roles.includes(user.role)) throw new Error("Action non autorisée.");
+  if (!user || user.mustChangePassword || !roles.includes(user.role)) throw new Error("Action non autorisée.");
   return user;
 }

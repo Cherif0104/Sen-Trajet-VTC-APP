@@ -85,6 +85,13 @@
       "when": 1796151102746,
       "tag": "0011_acomptes",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796404050482,
+      "tag": "0012_whatsapp_acces",
+      "breakpoints": true
     }
   ]
 }
