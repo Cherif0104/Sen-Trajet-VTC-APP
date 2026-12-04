@@ -370,7 +370,7 @@ export async function login(_prev: ActionState, fd: FormData): Promise<ActionSta
   await audit(u.id, "auth.login", "user", u.id);
   const home = homeFor(u.role);
   const safeNext = next.startsWith(`${home}/`) || next === home ? (/(\.\.|\\|\/\/|%2e|%2f|%5c)/i.test(next) ? home : next) : home;
-  redirect(safeNext);
+  redirect(u.mustChangePassword ? `/premiere-connexion?next=${encodeURIComponent(safeNext)}` : safeNext);
 }
 
 export async function logout() {

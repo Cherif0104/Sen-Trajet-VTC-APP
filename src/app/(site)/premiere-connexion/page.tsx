@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { FirstLoginForm } from "@/components/app/profile-forms";
 import { getCurrentUser } from "@/server/auth";
 import { homeFor } from "@/lib/permissions";
+import { postponeFirstPassword } from "@/server/actions/account";
+import { logout } from "@/server/actions/public";
 
 export const metadata: Metadata = { title: "Première connexion", robots: { index: false } };
 
@@ -24,6 +26,20 @@ export default async function FirstLoginPage({ searchParams }: PageProps<"/premi
           </p>
         </div>
         <FirstLoginForm next={next} />
+        <div className="space-y-3 border-t border-border pt-5 text-sm">
+          <form action={postponeFirstPassword}>
+            <input type="hidden" name="next" value={next} />
+            <button type="submit" className="w-full rounded-lg border border-border px-4 py-2.5 font-medium hover:bg-mist">
+              Plus tard : continuer avec le mot de passe reçu
+            </button>
+          </form>
+          <p className="text-xs text-muted-foreground">Le changement vous sera de nouveau proposé à la prochaine connexion. Le mot de passe reçu reste valable 14 jours.</p>
+          <form action={logout}>
+            <button type="submit" className="w-full text-center text-muted-foreground underline hover:text-foreground">
+              Se déconnecter
+            </button>
+          </form>
+        </div>
       </div>
     </section>
   );

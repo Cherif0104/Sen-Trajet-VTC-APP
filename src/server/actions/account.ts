@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db";
-import { assertRole, getCurrentUser, hashPassword, revokeOtherSessions, verifyPassword } from "../auth";
+import { assertRole, getCurrentUser, hashPassword, postponePasswordChange, revokeOtherSessions, verifyPassword } from "../auth";
+import { homeFor } from "@/lib/permissions";
 import { audit, markCustomerClient, notifyStaff } from "../core";
 import { myCustomerIds } from "../queries/client";
 import { fail, zodErrors, type ActionState } from "@/lib/action-state";
@@ -153,4 +155,16 @@ export async function submitTestimonial(_prev: ActionState, fd: FormData): Promi
   await notifyStaff(db, "content.manage", "Nouveau témoignage à valider", user.fullName, "/admin/temoignages");
   await audit(user.id, "testimonial.create", "testimonial", null);
   return { ok: true, message: "Merci ! Votre avis sera publié après validation par notre équipe." };
+}
+
+/** Garder le mot de passe provisoire pour l'instant : la demande revient à la prochaine connexion. */
+export async function postponeFirstPassword(fd: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/connexion");
+  const home = homeFor(user.role);
+  const next = String(fd.get("next") ?? "");
+  const safe = next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/premiere-connexion") ? next : home;
+  await postponePasswordChange(user.id);
+  await audit(user.id, "profile.password_postponed", "user", user.id);
+  redirect(safe);
 }

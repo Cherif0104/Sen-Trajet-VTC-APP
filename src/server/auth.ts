@@ -11,6 +11,8 @@ import type { Role } from "@/lib/domain";
 export { hashPassword, verifyPassword } from "./password";
 
 export const SESSION_COOKIE = "st_session";
+/** « Plus tard » sur la page de première connexion : vaut pour la session du navigateur seulement. */
+export const PASSWORD_LATER_COOKIE = "st_pw_later";
 const SESSION_DAYS = 30;
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -22,6 +24,7 @@ export async function createSession(userId: string) {
   const ua = (await headers()).get("user-agent")?.slice(0, 250) ?? null;
   await db.insert(schema.sessions).values({ id: hashToken(token), userId, expiresAt, userAgent: ua });
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, userId));
+  (await cookies()).delete(PASSWORD_LATER_COOKIE);
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -46,6 +49,17 @@ export async function destroySession() {
     await db.delete(schema.sessions).where(eq(schema.sessions.id, hashToken(token)));
   }
   jar.delete(SESSION_COOKIE);
+  jar.delete(PASSWORD_LATER_COOKIE);
+}
+
+/** Le mot de passe provisoire doit être changé avant d'entrer, sauf report choisi pour cette session. */
+export async function mustChangeNow(user: CurrentUser) {
+  if (!user.mustChangePassword) return false;
+  return (await cookies()).get(PASSWORD_LATER_COOKIE)?.value !== user.id;
+}
+
+export async function postponePasswordChange(userId: string) {
+  (await cookies()).set(PASSWORD_LATER_COOKIE, userId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
 }
 
 export type CurrentUser = {
@@ -102,7 +116,7 @@ async function currentPath() {
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect(`/connexion?next=${encodeURIComponent(await currentPath())}`);
-  if (user.mustChangePassword) redirect(`/premiere-connexion?next=${encodeURIComponent(await currentPath())}`);
+  if (await mustChangeNow(user)) redirect(`/premiere-connexion?next=${encodeURIComponent(await currentPath())}`);
   return user;
 }
 
@@ -121,12 +135,12 @@ export async function requirePermission(permission: Permission): Promise<Current
 /** Variante pour les Server Actions : lève une erreur au lieu de rediriger. */
 export async function assertPermission(permission: Permission): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user || user.mustChangePassword || !can(user.role, permission)) throw new Error("Action non autorisée.");
+  if (!user || (await mustChangeNow(user)) || !can(user.role, permission)) throw new Error("Action non autorisée.");
   return user;
 }
 
 export async function assertRole(...roles: Role[]): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user || user.mustChangePassword || !roles.includes(user.role)) throw new Error("Action non autorisée.");
+  if (!user || (await mustChangeNow(user)) || !roles.includes(user.role)) throw new Error("Action non autorisée.");
   return user;
 }
