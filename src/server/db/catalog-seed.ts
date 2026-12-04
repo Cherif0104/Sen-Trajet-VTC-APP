@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
-import { schema, type DB } from "./index";
+import * as schema from "./schema";
+import type { DB } from "./index";
 
 type Node = { slug: string; name: string; description: string; children: [string, string][] };
 
