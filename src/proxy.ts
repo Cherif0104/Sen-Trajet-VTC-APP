@@ -2,8 +2,21 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PROTECTED = ["/espace", "/proprietaire", "/chauffeur", "/admin"];
 
+// Une fois NEXT_PUBLIC_SITE_URL réglé sur le domaine, l'adresse *.vercel.app de production y redirige (une seule adresse indexée).
+const CANONICAL_HOST = (() => {
+  try {
+    return process.env.VERCEL_ENV === "production" && process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).host : null;
+  } catch {
+    return null;
+  }
+})();
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const host = request.headers.get("host");
+  if (CANONICAL_HOST && host && host !== CANONICAL_HOST && host.endsWith(".vercel.app") && (request.method === "GET" || request.method === "HEAD")) {
+    return NextResponse.redirect(`https://${CANONICAL_HOST}${pathname}${search}`, 308);
+  }
   const isProtected = PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   if (isProtected && !request.cookies.has("st_session")) {

@@ -11,6 +11,11 @@ const CATEGORY_FOR: Record<string, string | undefined> = {
   mission_terrain: "pick-up",
 };
 
+// Pages préparées à la première visite puis mises en cache (régénérées toutes les 10 minutes ou à chaque modification).
+export function generateStaticParams() {
+  return SERVICES.map((s) => ({ slug: s.slug }));
+}
+
 export async function generateMetadata({ params }: PageProps<"/prestations/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const s = SERVICES.find((x) => x.slug === slug);

@@ -12,6 +12,11 @@ import { getSettings } from "@/server/settings";
 
 const HERO = { ville: "/images/hero-sentrajet.webp", localite: "/images/mission-terrain.webp", international: "/images/interurbain.webp" } as Record<string, string>;
 
+// Pages préparées à la première visite puis mises en cache (régénérées toutes les 10 minutes ou à chaque modification).
+export function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: PageProps<"/destinations/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const d = await getPublishedDestination(slug);

@@ -32,7 +32,7 @@ export function SectionHeading({
 }) {
   return (
     <Reveal className={cn("max-w-2xl space-y-4", align === "center" && "mx-auto text-center [&_p:first-child]:justify-center")}>
-      {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
+      {eyebrow && <Eyebrow className={tone === "dark" ? "text-gold-deep" : undefined}>{eyebrow}</Eyebrow>}
       <h2 className={cn("font-display text-4xl leading-[1.05] font-semibold md:text-5xl", tone === "light" ? "text-white" : "text-ink")}>
         {title}
       </h2>
@@ -57,7 +57,7 @@ export function PageHero({
   return (
     <section className="relative isolate overflow-hidden bg-ink pt-[4.25rem] text-white">
       {image && (
-        <Image src={image} alt="" fill priority sizes="100vw" className="-z-10 object-cover opacity-45" />
+        <Image src={image} alt="" fill preload fetchPriority="high" sizes="100vw" className="-z-10 object-cover opacity-45" />
       )}
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink via-ink/85 to-ink/30" aria-hidden />
       <div className="container-page py-16 md:py-24">
@@ -82,7 +82,7 @@ export function PriceTag({ v, className }: { v: Pick<PublicVehicle, "priceDay" |
       </p>
     );
   }
-  return <p className={cn("text-sm font-semibold text-gold", className)}>Tarif sur devis</p>;
+  return <p className={cn("text-sm font-semibold text-gold-deep", className)}>Tarif sur devis</p>;
 }
 
 export function VehicleCard({ v, priority = false }: { v: PublicVehicle; priority?: boolean }) {
@@ -100,7 +100,7 @@ export function VehicleCard({ v, priority = false }: { v: PublicVehicle; priorit
             src={v.coverImage}
             alt={`${v.brand} ${v.model}`}
             fill
-            priority={priority}
+            preload={priority}
             sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
             className="object-cover transition-transform duration-700 group-hover:scale-105"
           />

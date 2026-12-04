@@ -23,16 +23,28 @@ const NAV = [
 export function SiteHeader({
   logoUrl,
   phone,
-  account,
 }: {
   logoUrl: string | null;
   phone: string;
-  account: { name: string; href: string } | null;
 }) {
   const pathname = usePathname();
+  const [account, setAccount] = useState<{ name: string; href: string } | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const overHero = pathname === "/";
+
+  // Les pages publiques sont mises en cache : le compte connecté se lit côté navigateur.
+  useEffect(() => {
+    if (!document.cookie.includes("st_signed=1")) return;
+    let alive = true;
+    fetch("/api/session", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => alive && setAccount(d?.account ?? null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);

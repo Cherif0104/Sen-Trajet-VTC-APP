@@ -25,7 +25,7 @@ export function HeroCarousel({ images }: { images: { src: string; alt: string }[
           exit={{ opacity: 0 }}
           transition={{ opacity: { duration: 1.4 }, scale: { duration: 7, ease: "linear" } }}
         >
-          <Image src={images[index].src} alt={images[index].alt} fill priority={index === 0} sizes="100vw" className="object-cover" />
+          <Image src={images[index].src} alt={images[index].alt} fill preload={index === 0} fetchPriority={index === 0 ? "high" : "auto"} sizes="100vw" className="object-cover" />
         </motion.div>
       </AnimatePresence>
       {images.length > 1 && (

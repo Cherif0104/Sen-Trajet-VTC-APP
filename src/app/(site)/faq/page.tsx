@@ -23,6 +23,7 @@ export default async function FaqPage() {
       <PageHero eyebrow="FAQ" title="Questions fréquentes" intro="Tout ce qu'il faut savoir avant de réserver ou de nous confier votre véhicule." />
       <section className="bg-white py-14 md:py-20">
         <div className="container-page max-w-3xl">
+          <h2 className="sr-only">Réponses aux questions fréquentes</h2>
           {faq.length > 0 ? (
             <Accordion className="divide-y divide-border rounded-2xl border border-border">
               {faq.map((f, i) => (

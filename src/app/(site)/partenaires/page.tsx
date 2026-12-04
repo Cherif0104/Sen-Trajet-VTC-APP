@@ -27,7 +27,7 @@ export default async function PartnersPage() {
                   )}
                   {p.sector && <span className="text-xs text-muted-foreground">{p.sector}</span>}
                   {p.website && (
-                    <a href={p.website} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-gold hover:underline">
+                    <a href={p.website} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-gold-deep hover:underline">
                       Site web
                     </a>
                   )}

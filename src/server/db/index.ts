@@ -13,7 +13,8 @@ async function createLocalDb(): Promise<DB> {
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
-  const dir = process.env.PGLITE_DIR ?? ".data/pglite";
+  // Pendant `next build`, plusieurs processus préparent les pages : une base en mémoire évite de verrouiller celle du serveur de dev.
+  const dir = process.env.PGLITE_DIR ?? (process.env.NEXT_PHASE === "phase-production-build" ? "memory" : ".data/pglite");
   if (dir !== "memory") (await import("node:fs")).mkdirSync(dir, { recursive: true });
   const client = new PGlite(dir === "memory" ? undefined : dir);
   const db = drizzle(client, { schema });

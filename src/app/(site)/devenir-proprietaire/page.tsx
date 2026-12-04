@@ -116,16 +116,16 @@ export default async function OwnerLandingPage() {
           <SectionHeading align="center" eyebrow="Le parcours" title="Sept étapes, en toute transparence" />
           <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map((s, i) => (
-              <Reveal key={s.title} delay={(i % 4) * 0.06}>
-                <li className="h-full rounded-2xl border border-border p-6">
+              <li key={s.title}>
+                <Reveal delay={(i % 4) * 0.06} className="h-full rounded-2xl border border-border p-6">
                   <div className="flex items-center justify-between">
                     <s.icon className="size-6 text-gold" />
                     <span className="font-display text-3xl font-semibold text-gold/30">0{i + 1}</span>
                   </div>
                   <h3 className="mt-4 font-semibold">{s.title}</h3>
                   <p className="mt-1.5 text-sm text-muted-foreground">{s.text}</p>
-                </li>
-              </Reveal>
+                </Reveal>
+              </li>
             ))}
           </ol>
         </div>

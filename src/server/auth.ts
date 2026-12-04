@@ -13,6 +13,8 @@ export { hashPassword, verifyPassword } from "./password";
 export const SESSION_COOKIE = "st_session";
 /** « Plus tard » sur la page de première connexion : vaut pour la session du navigateur seulement. */
 export const PASSWORD_LATER_COOKIE = "st_pw_later";
+/** Indice lisible par le navigateur (sans secret) : évite d'interroger /api/session pour les visiteurs anonymes. */
+const SIGNED_HINT_COOKIE = "st_signed";
 const SESSION_DAYS = 30;
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -25,6 +27,7 @@ export async function createSession(userId: string) {
   await db.insert(schema.sessions).values({ id: hashToken(token), userId, expiresAt, userAgent: ua });
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, userId));
   (await cookies()).delete(PASSWORD_LATER_COOKIE);
+  (await cookies()).set(SIGNED_HINT_COOKIE, "1", { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", expires: expiresAt });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -50,6 +53,7 @@ export async function destroySession() {
   }
   jar.delete(SESSION_COOKIE);
   jar.delete(PASSWORD_LATER_COOKIE);
+  jar.delete(SIGNED_HINT_COOKIE);
 }
 
 /** Le mot de passe provisoire doit être changé avant d'entrer, sauf report choisi pour cette session. */

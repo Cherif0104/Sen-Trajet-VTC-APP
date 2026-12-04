@@ -15,6 +15,8 @@
   --color-ink: #080808;
   --color-gold: #c99a32;
   --color-gold-light: #e7c46a;
+  /* Or lisible sur fond clair (contraste AA). */
+  --color-gold-deep: #8f6a1a;
   --color-mist: #f5f5f5;
   --color-graphite: #252525;
 

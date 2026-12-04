@@ -52,7 +52,7 @@ export default async function DestinationsPage() {
                           </span>
                         </span>
                         <span className="line-clamp-3 text-sm text-muted-foreground">{d.intro}</span>
-                        <span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-gold">
+                        <span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-gold-deep">
                           Découvrir <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
                         </span>
                       </Link>

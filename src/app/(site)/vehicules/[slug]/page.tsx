@@ -12,6 +12,11 @@ import { SITE_URL } from "@/lib/site";
 import { getPublishedVehicle } from "@/server/queries/catalog";
 import { getSettings } from "@/server/settings";
 
+// Pages préparées à la première visite puis mises en cache (régénérées toutes les 10 minutes ou à chaque modification).
+export function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: PageProps<"/vehicules/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const v = await getPublishedVehicle(slug);
@@ -87,7 +92,7 @@ export default async function VehiclePage({ params }: PageProps<"/vehicules/[slu
             <VehicleGallery images={images} title={title} />
             <div className="space-y-7">
               <div className="space-y-3">
-                {v.category && <p className="text-xs font-semibold tracking-[0.25em] text-gold uppercase">{v.category.name}</p>}
+                {v.category && <p className="text-xs font-semibold tracking-[0.25em] text-gold-deep uppercase">{v.category.name}</p>}
                 <h1 className="font-display text-5xl leading-none font-semibold">
                   {title}
                   {v.version && <span className="block pt-2 font-sans text-lg font-normal text-muted-foreground">{v.version}</span>}
@@ -122,7 +127,7 @@ export default async function VehiclePage({ params }: PageProps<"/vehicules/[slu
                   href={waLink(settings.company.whatsapp, `Bonjour SENTRAJET PREMIUM, je suis intéressé(e) par le véhicule ${title}. Est-il disponible ?`)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-[#25D366]/40 bg-[#25D366]/10 text-sm font-semibold text-[#128C4B] hover:bg-[#25D366]/20"
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-[#25D366]/40 bg-[#25D366]/10 text-sm font-semibold text-[#0b6b38] hover:bg-[#25D366]/20"
                 >
                   <MessageCircle className="size-4" /> WhatsApp
                 </a>

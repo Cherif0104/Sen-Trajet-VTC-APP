@@ -56,7 +56,7 @@ export default async function HomePage() {
         <div className="absolute inset-0 -z-0 bg-gradient-to-t from-ink via-ink/60 to-ink/10" aria-hidden />
         <div className="absolute inset-0 -z-0 bg-gradient-to-r from-ink/85 via-ink/30 to-transparent" aria-hidden />
         <div className="relative container-page pt-32 pb-20 md:pb-28">
-          <Reveal className="max-w-3xl space-y-7">
+          <div className="max-w-3xl space-y-7 animate-in fade-in slide-in-from-bottom-4 duration-700 motion-reduce:animate-none">
             <Eyebrow>Executive Chauffeur &amp; Mobility Services</Eyebrow>
             <h1 className="font-display text-5xl leading-[0.98] font-semibold text-balance sm:text-6xl md:text-7xl lg:text-[5.5rem]">
               {settings.hero.title.includes("notre engagement") ? (
@@ -83,7 +83,7 @@ export default async function HomePage() {
                 Devenir partenaire propriétaire <ArrowRight className="size-4" />
               </ButtonLink>
             </div>
-          </Reveal>
+          </div>
         </div>
       </section>
 
@@ -170,14 +170,14 @@ export default async function HomePage() {
               { icon: CalendarCheck2, title: "Confirmation", text: "Après votre accord, la réservation est confirmée et le chauffeur est planifié." },
               { icon: Route, title: "Votre trajet", text: "Votre chauffeur est à l'heure. Vous suivez vos demandes et documents depuis votre espace." },
             ].map((step, i) => (
-              <Reveal key={step.title} delay={i * 0.08}>
-                <li className="relative h-full rounded-2xl border border-border p-6">
+              <li key={step.title}>
+                <Reveal delay={i * 0.08} className="relative h-full rounded-2xl border border-border p-6">
                   <span className="absolute top-6 right-6 font-display text-4xl font-semibold text-gold/25">0{i + 1}</span>
                   <step.icon className="size-7 text-gold" />
                   <h3 className="mt-5 text-lg font-semibold">{step.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.text}</p>
-                </li>
-              </Reveal>
+                </Reveal>
+              </li>
             ))}
           </ol>
         </div>
@@ -260,7 +260,7 @@ export default async function HomePage() {
                 Confiez-le à SENTRAJET PREMIUM. Après étude et inspection, nous vous adressons une proposition de partenariat. Vous suivez ensuite
                 l&apos;exploitation, les contrats et les paiements depuis votre espace propriétaire.
               </p>
-              <p className="text-xs text-white/45">Aucun revenu n&apos;est garanti avant la signature d&apos;un contrat écrit.</p>
+              <p className="text-xs text-white/60">Aucun revenu n&apos;est garanti avant la signature d&apos;un contrat écrit.</p>
               <ButtonLink href="/devenir-proprietaire" className="h-12 px-6 text-base font-semibold">
                 Devenir partenaire propriétaire
               </ButtonLink>

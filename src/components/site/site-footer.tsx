@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { SERVICES } from "@/lib/domain";
@@ -17,8 +18,7 @@ export function SiteFooter({ settings }: { settings: SiteSettings }) {
       <div className="gold-hairline" />
       <div className="container-page grid gap-12 py-16 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
         <div className="space-y-5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-sentrajet-fond-sombre.png" alt="SENTRAJET PREMIUM — Executive Chauffeur & Mobility Services" className="h-28 w-auto" loading="lazy" />
+          <Image src="/brand/logo-sentrajet-fond-sombre.png" alt="SENTRAJET PREMIUM — Executive Chauffeur & Mobility Services" width={640} height={563} sizes="128px" className="h-28 w-auto" />
           <p className="max-w-xs text-sm leading-relaxed">
             Executive Chauffeur &amp; Mobility Services. Une marque de {company.legalName || "IMPULCIA AFRIQUE"}, au service de vos
             déplacements au Sénégal.
@@ -74,7 +74,7 @@ export function SiteFooter({ settings }: { settings: SiteSettings }) {
               <a href={telLink(company.phone)} className="flex items-center gap-3 hover:text-white">
                 <Phone className="size-4 text-gold" /> {company.phone}
               </a>
-              {company.otherPhones && <span className="mt-1 block pl-7 text-white/50">{company.otherPhones}</span>}
+              {company.otherPhones && <span className="mt-1 block pl-7 text-white/60">{company.otherPhones}</span>}
             </li>
             {company.email && (
               <li>
@@ -87,12 +87,12 @@ export function SiteFooter({ settings }: { settings: SiteSettings }) {
               <MapPin className="mt-0.5 size-4 text-gold" />
               <span>{[company.address, company.city, "Sénégal"].filter(Boolean).join(", ")}</span>
             </li>
-            {company.hours && <li className="text-white/50">{company.hours}</li>}
+            {company.hours && <li className="text-white/60">{company.hours}</li>}
           </ul>
         </div>
       </div>
       <div className="border-t border-white/10">
-        <div className="container-page flex flex-col gap-3 py-6 text-xs text-white/45 md:flex-row md:items-center md:justify-between">
+        <div className="container-page flex flex-col gap-3 py-6 text-xs text-white/60 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
             <p>
               © {new Date().getFullYear()} {company.legalName || "IMPULCIA AFRIQUE"} — SENTRAJET PREMIUM. Tous droits réservés.

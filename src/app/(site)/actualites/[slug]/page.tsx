@@ -9,6 +9,11 @@ import { fdate } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
 import { getPublishedPost } from "@/server/queries/publications";
 
+// Pages préparées à la première visite puis mises en cache (régénérées toutes les 10 minutes ou à chaque modification).
+export function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: PageProps<"/actualites/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const p = await getPublishedPost(slug);

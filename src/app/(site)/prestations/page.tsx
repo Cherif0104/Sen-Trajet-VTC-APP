@@ -31,7 +31,7 @@ export default function ServicesPage() {
                   <Image src={s.image} alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
                 </div>
                 <div className="space-y-5">
-                  <p className="text-xs font-semibold tracking-[0.3em] text-gold">0{i + 1}</p>
+                  <p className="text-xs font-semibold tracking-[0.3em] text-gold-deep">0{i + 1}</p>
                   <h2 className="font-display text-4xl font-semibold md:text-5xl">{s.title}</h2>
                   <p className="text-lg text-graphite/80">{s.short}</p>
                   <ul className="space-y-2.5">

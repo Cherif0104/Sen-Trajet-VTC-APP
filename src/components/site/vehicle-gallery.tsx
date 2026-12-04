@@ -16,7 +16,7 @@ export function VehicleGallery({ images, title }: { images: { url: string; alt: 
   return (
     <div className="space-y-3">
       <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-ink">
-        <Image key={images[i].url} src={images[i].url} alt={images[i].alt ?? title} fill priority sizes="(min-width: 1024px) 60vw, 100vw" className="animate-in fade-in object-cover duration-500" />
+        <Image key={images[i].url} src={images[i].url} alt={images[i].alt ?? title} fill preload={i === 0} fetchPriority={i === 0 ? "high" : "auto"} sizes="(min-width: 1024px) 60vw, 100vw" className="animate-in fade-in object-cover duration-500" />
         {images.length > 1 && (
           <>
             <button type="button" onClick={() => go(-1)} aria-label="Image précédente" className="absolute top-1/2 left-3 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-ink/70 text-white backdrop-blur hover:bg-ink">

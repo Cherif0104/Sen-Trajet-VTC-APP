@@ -4,7 +4,7 @@ import { SITE_URL } from "@/lib/site";
 import { listPublishedVehicles } from "@/server/queries/catalog";
 import { listPublishedDestinations, listPublishedPosts } from "@/server/queries/publications";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();

@@ -24,7 +24,6 @@ export const metadata: Metadata = {
     type: "website",
     locale: "fr_SN",
     siteName: "SENTRAJET PREMIUM",
-    images: [{ url: "/images/hero-sentrajet.webp", width: 1280, height: 720, alt: "SENTRAJET PREMIUM" }],
   },
   twitter: { card: "summary_large_image" },
   appleWebApp: { capable: true, title: "SENTRAJET", statusBarStyle: "black-translucent" },
