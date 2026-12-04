@@ -56,6 +56,8 @@ import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { GlobalSearch } from "./global-search";
 import { CreateMenu } from "./create-menu";
+import { QuickSheet } from "./quick-sheet";
+import type { QuickAction } from "./quick-actions";
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -106,7 +108,7 @@ export type IconName = keyof typeof ICONS;
 
 export type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean };
 export type NavSection = { title?: string; items: NavItem[] };
-export type QuickAction = { href: string; label: string; hint?: string };
+export type { QuickAction } from "./quick-actions";
 
 export function AppShell({
   sections,
@@ -138,11 +140,14 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [lastPath, setLastPath] = useState(pathname);
   if (lastPath !== pathname) {
     setLastPath(pathname);
     setOpen(false);
+    setQuickOpen(false);
   }
+  const quickSheet = !!mobileNav && !!quickActions?.length;
 
   const isActive = (item: NavItem) =>
     item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -208,11 +213,16 @@ export function AppShell({
       )}
       <div className="lg:pl-64">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-white/90 px-4 backdrop-blur md:px-8">
-          <button type="button" onClick={() => setOpen(true)} className="inline-flex size-10 items-center justify-center rounded-md lg:hidden" aria-label="Ouvrir le menu">
+          <button type="button" onClick={() => setOpen(true)} className={cn("inline-flex size-10 items-center justify-center rounded-md lg:hidden", mobileNav && "hidden")} aria-label="Ouvrir le menu">
             <Menu className="size-5" />
           </button>
+          {mobileNav && <Logo logoUrl={logoUrl} tone="dark" href={mobileNav[0]?.href ?? "/"} className="lg:hidden" />}
           <div className="flex-1" />
-          {quickActions && quickActions.length > 0 && <CreateMenu actions={quickActions} />}
+          {quickActions && quickActions.length > 0 && (
+            <div className={cn(mobileNav && "hidden lg:block")}>
+              <CreateMenu actions={quickActions.filter((a) => a.group !== "Suivre")} />
+            </div>
+          )}
           {search && <GlobalSearch actions={quickActions} pages={sections.flatMap((sec) => sec.items.map(({ href, label }) => ({ href, label })))} />}
           <Link href={notificationsHref} className="relative inline-flex size-10 items-center justify-center rounded-full hover:bg-mist" aria-label={`Notifications${unread ? ` (${unread} non lues)` : ""}`}>
             <Bell className="size-5" />
@@ -246,6 +256,20 @@ export function AppShell({
               const active = isActive(item);
               return (
                 <li key={item.href}>
+                  {item.primary && quickSheet ? (
+                    <button
+                      type="button"
+                      onClick={() => setQuickOpen(true)}
+                      aria-haspopup="dialog"
+                      aria-expanded={quickOpen}
+                      className="relative flex h-16 w-full flex-col items-center justify-center gap-1 text-[0.68rem]"
+                    >
+                      <span className={cn("-mt-6 inline-flex size-13 items-center justify-center rounded-full bg-gold text-ink shadow-lg ring-4 ring-white transition-transform", quickOpen && "rotate-45")}>
+                        <Plus className="size-6" />
+                      </span>
+                      <span className="font-semibold text-ink">{item.label}</span>
+                    </button>
+                  ) : (
                   <Link href={item.href} aria-current={active ? "page" : undefined} className="relative flex h-16 flex-col items-center justify-center gap-1 text-[0.68rem]">
                     {item.primary ? (
                       <span className="-mt-6 inline-flex size-12 items-center justify-center rounded-full bg-gold text-ink shadow-lg ring-4 ring-white">
@@ -255,8 +279,13 @@ export function AppShell({
                       <Icon className={cn("size-5", active ? "text-gold" : "text-muted-foreground")} />
                     )}
                     <span className={cn("truncate", active ? "font-semibold text-ink" : "text-muted-foreground")}>{item.label}</span>
-                    {item.badge ? <span className="absolute top-2 right-[calc(50%-1.25rem)] size-2 rounded-full bg-gold" /> : null}
+                    {item.badge ? (
+                      <span className="absolute top-1.5 left-1/2 ml-1 min-w-4 rounded-full bg-gold px-1 py-px text-center text-[0.6rem] leading-tight font-bold text-ink ring-2 ring-white">
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    ) : null}
                   </Link>
+                  )}
                 </li>
               );
             })}
@@ -269,6 +298,7 @@ export function AppShell({
           </ul>
         </nav>
       )}
+      {quickSheet && <QuickSheet open={quickOpen} onOpenChange={setQuickOpen} actions={quickActions!} search={search} />}
     </div>
   );
 }

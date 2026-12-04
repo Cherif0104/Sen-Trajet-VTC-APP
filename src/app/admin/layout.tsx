@@ -115,7 +115,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const mobile = [
     { href: "/admin", label: "Accueil", icon: "dashboard" as const, exact: true, perm: "dashboard.view" as Permission },
     { href: "/admin/missions", label: "Trajets", icon: "missions" as const, perm: "missions.manage" as Permission },
-    { href: "/admin/saisie", label: "Saisir", icon: "quick" as const, primary: true, perm: "self.service" as Permission },
+    { href: "/admin/saisie", label: "Rapide", icon: "quick" as const, primary: true, perm: "self.service" as Permission },
     can(user.role, "missions.manage")
       ? { href: "/admin/colis", label: "Colis", icon: "parcels" as const, perm: "missions.manage" as Permission }
       : { href: "/admin/moi", label: "Mon dossier", icon: "user" as const, perm: "self.service" as Permission },
@@ -124,19 +124,26 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     .filter((i) => can(user.role, i.perm))
     .map((i) => ({ href: i.href, label: i.label, icon: i.icon, exact: i.exact, primary: i.primary, badge: i.badge }));
 
+  const field = can(user.role, "missions.manage");
   const quick: (QuickAction & { perm: Permission })[] = [
-    { href: "/admin/devis/nouveau", label: "Devis", hint: "Devis détaillé", perm: "quotes.manage" },
-    { href: "/admin/devis/express", label: "Devis express", hint: "Trajet simple en une minute", perm: "quotes.manage" },
-    { href: "/admin/factures/nouvelle", label: "Facture", hint: "Créée en brouillon", perm: "invoices.manage" },
-    { href: "/admin/missions/nouvelle", label: "Mission", hint: "Trajet, location, mise à disposition", perm: "missions.manage" },
-    { href: "/admin/clients/nouveau", label: "Client", hint: "Particulier ou entreprise", perm: "customers.manage" },
-    { href: "/admin/vehicules/nouveau", label: "Véhicule", perm: "vehicles.manage" },
-    { href: "/admin/chauffeurs/nouveau", label: "Chauffeur", perm: "drivers.manage" },
-    { href: "/admin/proprietaires/nouveau", label: "Propriétaire", perm: "owners.manage" },
-    { href: "/admin/contrats/nouveau", label: "Contrat", perm: "contracts.manage" },
-    { href: "/admin/saisie", label: "Dépense ou encaissement", hint: "Saisie rapide", perm: "self.service" },
+    { href: "/admin/saisie?t=recette", label: "Recette de trajet", icon: "revenue", group: "Saisir", perm: "missions.manage" },
+    { href: "/admin/saisie?t=depense-trajet", label: "Dépense de trajet", icon: "fuel", group: "Saisir", perm: "missions.manage" },
+    { href: "/admin/saisie?t=colis", label: "Colis", icon: "parcel", group: "Saisir", perm: "missions.manage" },
+    { href: "/admin/saisie?t=depense", label: "Dépense", hint: "Hors trajet, avec preuve", icon: "expense", group: "Saisir", perm: field ? "missions.manage" : "self.service" },
+    { href: "/admin/devis/express", label: "Devis express", hint: "Trajet simple en une minute", icon: "express", perm: "quotes.manage" },
+    { href: "/admin/devis/nouveau", label: "Devis", hint: "Devis détaillé", icon: "quote", perm: "quotes.manage" },
+    { href: "/admin/factures/nouvelle", label: "Facture", hint: "Créée en brouillon", icon: "invoice", perm: "invoices.manage" },
+    { href: "/admin/missions/nouvelle", label: "Mission", hint: "Trajet, location, mise à disposition", icon: "mission", perm: "missions.manage" },
+    { href: "/admin/clients/nouveau", label: "Client", hint: "Son accès à l'espace est créé avec", icon: "customer", perm: "customers.manage" },
+    { href: "/admin/vehicules/nouveau", label: "Véhicule", icon: "car", perm: "vehicles.manage" },
+    { href: "/admin/chauffeurs/nouveau", label: "Chauffeur", icon: "driver", perm: "drivers.manage" },
+    { href: "/admin/proprietaires/nouveau", label: "Propriétaire", icon: "owner", perm: "owners.manage" },
+    { href: "/admin/contrats/nouveau", label: "Contrat", icon: "contract", perm: "contracts.manage" },
+    { href: "/admin/a-traiter", label: "À traiter", icon: "todo", group: "Suivre", badge: c.todo, perm: "dashboard.view" },
+    { href: "/admin/validations", label: "Validations", icon: "approvals", group: "Suivre", badge: c.approvals, perm: "dashboard.view" },
+    { href: "/admin/moi", label: "Congé ou avance", icon: "leave", group: "Suivre", perm: "self.service" },
   ];
-  const quickActions = quick.filter((a) => can(user.role, a.perm)).map(({ href, label, hint }) => ({ href, label, hint }));
+  const quickActions = quick.filter((a) => can(user.role, a.perm)).map(({ perm: _perm, ...a }) => a);
 
   return (
     <AppShell

@@ -41,8 +41,9 @@ export default async function AdminDashboard() {
             {steps.slice(0, 6).map((s) => (
               <li key={s.key}>
                 <Link href={s.href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-mist/50 md:px-5">
-                  <span className="w-24 shrink-0 text-xs font-medium tracking-wide text-muted-foreground uppercase">{s.group}</span>
+                  <span className="hidden w-24 shrink-0 text-xs font-medium tracking-wide text-muted-foreground uppercase sm:block">{s.group}</span>
                   <span className="min-w-0 flex-1">
+                    <span className="block text-[0.65rem] font-semibold tracking-wide text-gold uppercase sm:hidden">{s.group}</span>
                     <span className="block truncate text-sm font-medium">{s.title}</span>
                     <span className={`block truncate text-xs ${s.late ? "text-red-700" : "text-muted-foreground"}`}>{s.detail}</span>
                   </span>
