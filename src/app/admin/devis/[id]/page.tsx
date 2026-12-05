@@ -21,6 +21,10 @@ import { WhatsAppComposer } from "@/components/app/whatsapp-composer";
 import { getSettings } from "@/server/settings";
 import { quoteTemplates } from "@/lib/whatsapp";
 import { SITE_URL } from "@/lib/site";
+import { NegotiationCard, NegotiationThread } from "@/components/app/negotiation";
+import { PaymentRequestsCard } from "@/components/app/payment-requests";
+import { dueOf } from "@/server/payments";
+import { paymentRequestsFor } from "@/server/queries/payments";
 
 export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[id]">) {
   const user = await requirePermission("quotes.manage");
@@ -45,6 +49,8 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
       .then((r) => r[0]),
     db.select().from(schema.payments).where(eq(schema.payments.quoteId, q.id)).orderBy(asc(schema.payments.paidAt)),
   ]);
+  const [due, payRequests] = await Promise.all([dueOf(db, { quoteId: q.id }), paymentRequestsFor({ quoteId: q.id, alsoInvoiceId: invoice?.id })]);
+  const paymentCard = <PaymentRequestsCard due={due} rows={payRequests} docRef={due?.doc === "facture" ? { invoiceId: due.id } : { quoteId: q.id }} canRequest={can(user.role, "quotes.manage")} canConfirm={can(user.role, "invoices.manage")} />;
   const depositCard = (
     <QuoteDeposit quoteId={q.id} total={q.total} pct={q.depositPct} amount={q.depositAmount} deposits={deposits} canRecord={can(user.role, "invoices.manage")} invoiceNumber={invoice?.number ?? null} />
   );
@@ -241,6 +247,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
             {express && <ExpressCard p={express} />}
           {circuit && <CircuitCard p={circuit} />}
             {depositCard}
+            {q.status !== "refuse" && q.status !== "expire" && paymentCard}
             {agentCard}
             <DocNotesForm action={saveQuoteNotes} id={q.id} notes={q.notes} title="Conditions et remarques" hint="Modifiables à tout moment : le PDF du devis est mis à jour dès l'enregistrement." />
             <RevisionsCard revisions={q.revisions} />
@@ -254,8 +261,10 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
                 ]}
               />
             </Card>
-            <Card title="Réponse du client">
-              {q.status === "envoye" ? (
+            <Card title={q.status === "negociation" ? "Négociation en cours" : "Réponse du client"}>
+              {q.status === "negociation" ? (
+                <NegotiationCard quote={q} expired={expired} validityDays={settings.finance.quoteValidityDays} />
+              ) : q.status === "envoye" ? (
                 <>
                   <p className="mb-3 text-sm text-muted-foreground">
                     {expired ? "La date de validité est dépassée : le devis ne peut plus être accepté. Dupliquez-le pour envoyer une offre à jour." : "Le client peut répondre depuis son espace. Si la réponse arrive par téléphone ou e-mail, enregistrez-la ici."}
@@ -273,11 +282,17 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
                       Expiré
                     </ConfirmActionButton>
                   </div>
+                  <div className="mt-4">
+                    <NegotiationCard quote={q} expired={expired} validityDays={settings.finance.quoteValidityDays} />
+                  </div>
                 </>
               ) : (
-                <p className="text-sm text-muted-foreground">
-                  Réponse enregistrée{q.respondedAt ? ` le ${fdatetime(q.respondedAt)}` : ""}. Vous pouvez encore modifier le devis ci-contre, ou le dupliquer en nouveau brouillon.
-                </p>
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Réponse enregistrée{q.respondedAt ? ` le ${fdatetime(q.respondedAt)}` : ""}. Vous pouvez encore modifier le devis ci-contre, ou le dupliquer en nouveau brouillon.
+                  </p>
+                  <NegotiationThread steps={q.negotiation} />
+                </div>
               )}
               <div className="mt-4 border-t border-border pt-4">
                 <ConfirmActionButton action={duplicateQuote} fields={{ id: q.id }} confirm="Créer un nouveau brouillon à partir de ce devis ?" variant="ghost">

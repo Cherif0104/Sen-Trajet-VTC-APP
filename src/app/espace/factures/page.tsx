@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DataTable, EmptyState, PageHeader, StatusBadge } from "@/components/app/ui";
 import { requireRole } from "@/server/auth";
 import { myInvoices } from "@/server/queries/client";
@@ -26,14 +27,23 @@ export default async function MyInvoicesPage() {
         rows={rows.map(({ invoice: inv }) => ({
           key: inv.id,
           cells: {
-            number: <span className="whitespace-nowrap font-mono text-xs font-medium">{inv.number}</span>,
+            number: (
+              <Link href={`/espace/factures/${inv.id}`} className="whitespace-nowrap font-mono text-xs font-medium hover:text-gold">
+                {inv.number}
+              </Link>
+            ),
             date: fdate(inv.issuedAt),
             due: fdate(inv.dueAt),
             total: fcfa(inv.total),
             rest: <span className="font-medium">{fcfa(Math.max(inv.total - inv.amountPaid, 0))}</span>,
             status: <StatusBadge list={INVOICE_STATUSES} value={inv.status} />,
             pdf: (
-              <FileActions src={`/api/pdf/facture/${inv.id}`} title={`Facture ${inv.number}`} size="sm" />
+              <div className="flex justify-end gap-2">
+                <Link href={`/espace/factures/${inv.id}`} className="self-center text-xs font-semibold text-gold hover:underline">
+                  {inv.status === "payee" ? "Reçus" : "Payer"}
+                </Link>
+                <FileActions src={`/api/pdf/facture/${inv.id}`} title={`Facture ${inv.number}`} size="sm" />
+              </div>
             ),
           },
         }))}

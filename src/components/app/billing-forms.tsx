@@ -1,5 +1,6 @@
 "use client";
 
+import { FileInput } from "@/components/file-input";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Check, Copy, Mail, Plus, Trash2 } from "lucide-react";
@@ -164,6 +165,7 @@ export function InvoicePayment({ id, total, paid, nextDue }: { id: string; total
             <SelectField name="method" label="Moyen" options={PAYMENT_METHODS} defaultValue="virement" />
             <TextField name="reference" label="Référence (facultatif)" className="sm:col-span-2" />
           </div>
+          <FileInput name="proof" label="Justificatif (facultatif)" hint="Capture Wave, reçu, avis de virement." />
           <SubmitButton className="w-full">Marquer comme payée</SubmitButton>
         </ActionForm>
       ) : (
@@ -176,6 +178,7 @@ export function InvoicePayment({ id, total, paid, nextDue }: { id: string; total
             <SelectField name="method" label="Moyen" options={PAYMENT_METHODS} defaultValue="virement" />
             <TextField name="reference" label="Référence (facultatif)" />
           </div>
+          <FileInput name="proof" label="Justificatif (facultatif)" hint="Capture Wave, reçu, avis de virement." />
           <SubmitButton className="w-full">Enregistrer le paiement</SubmitButton>
         </ActionForm>
       )}

@@ -16,7 +16,7 @@ export async function markQuoteSent(
   userId: string,
   ctx: { customer?: { userId: string | null } | null; request?: typeof schema.requests.$inferSelect | null; channel?: string },
 ) {
-  const resend = q.status === "envoye";
+  const resend = q.status === "envoye" || q.status === "negociation";
   const r = ctx.request;
   await tx.update(schema.quotes).set({ status: "envoye", sentAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, q.id));
   if (!resend && r && ["nouvelle", "en_attente", "verification", "devis_envoye"].includes(r.status)) {
@@ -29,7 +29,7 @@ export async function markQuoteSent(
       byUserId: userId,
     });
   }
-  if (!resend) await notifyUser(tx, ctx.customer?.userId ?? r?.userId, `Nouveau devis ${q.number}`, `Montant : ${fcfa(q.total)} TTC`, "/espace/devis");
+  if (!resend) await notifyUser(tx, ctx.customer?.userId ?? r?.userId, `Nouveau devis ${q.number}`, `Montant : ${fcfa(q.total)} TTC`, `/espace/devis/${q.id}`);
 }
 
 /** Facture en brouillon établie à partir d'un devis accepté, acomptes reportés. Ne crée rien si une facture active existe. */

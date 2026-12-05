@@ -6,7 +6,9 @@ import { getDb, schema } from "../db";
 import { audit } from "../core";
 import { assertPeriodOpen } from "../accounting";
 import { adminAction, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
-import { depositOf, parseDepositInput, quoteDepositsReceived } from "../deposits";
+import { depositOf, parseDepositInput } from "../deposits";
+import { readProof } from "../proof";
+import { recordIncoming, storeProofFile } from "../payments";
 import { PAYMENT_METHODS } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 
@@ -39,27 +41,23 @@ export const recordQuoteDeposit = adminAction("invoices.manage", async (user, fd
   const amount = int(fd, "amount");
   if (!amount || amount <= 0) throw new UserError("Montant invalide.", { cause: "amount" });
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
-  if (paidAt > todayIso()) throw new UserError("La date de versement ne peut pas être future.", { cause: "paidAt" });
   const method = oneOf(fd, "method", PAYMENT_METHODS);
+  const proof = readProof(fd, method, { required: false });
   const db = await getDb();
-  await assertPeriodOpen(db, paidAt);
   await db.transaction(async (tx) => {
-    const [q] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId));
-    if (!q) throw new UserError("Devis introuvable.");
-    if (q.status === "refuse" || q.status === "expire") throw new UserError("Ce devis est refusé ou expiré : dupliquez-le avant d'enregistrer un acompte.");
     const [inv] = await tx
       .select({ number: schema.invoices.number })
       .from(schema.invoices)
       .where(and(eq(schema.invoices.quoteId, quoteId), ne(schema.invoices.status, "annulee")))
       .limit(1);
     if (inv) throw new UserError(`La facture ${inv.number} existe déjà : enregistrez le versement sur la facture.`);
-    const received = await quoteDepositsReceived(tx, quoteId);
-    if (received + amount > q.total) throw new UserError(`Le total des acomptes dépasserait le montant du devis : il reste ${fcfa(Math.max(q.total - received, 0))}.`, { cause: "amount" });
-    await tx.insert(schema.payments).values({ direction: "encaissement", quoteId, amount, method, reference: str(fd, "reference"), paidAt, notes: str(fd, "notes") ?? `Acompte sur devis ${q.number}`, createdBy: user.id });
+    const out = await recordIncoming(tx, { quoteId, amount, method, reference: [proof.reference, proof.proofUrl].filter(Boolean).join(" · ") || null, paidAt, notes: str(fd, "notes"), userId: user.id });
+    const fileId = await storeProofFile(tx, proof.file, "payment", out.paymentId, user.id);
+    if (fileId) await tx.update(schema.payments).set({ proofFileId: fileId }).where(eq(schema.payments.id, out.paymentId));
   });
   await audit(user.id, "quote.deposit_received", "quote", quoteId, { amount, method });
   refresh(quoteId);
-  return { ok: true, message: "Acompte enregistré. Il sera déduit de la facture." };
+  return { ok: true, message: "Acompte enregistré. Il sera déduit de la facture et le reçu est disponible." };
 });
 
 export const deleteQuoteDeposit = buttonAction("invoices.manage", async (user, fd) => {

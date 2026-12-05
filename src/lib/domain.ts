@@ -174,6 +174,7 @@ export const requestStatusLabel = (v: string) => labelOf(REQUEST_STATUSES, v);
 export const QUOTE_STATUSES = [
   { value: "brouillon", label: "Brouillon", tone: "muted" },
   { value: "envoye", label: "Envoyé", tone: "info" },
+  { value: "negociation", label: "Contre-proposition du client", tone: "warning" },
   { value: "accepte", label: "Accepté", tone: "success" },
   { value: "refuse", label: "Refusé", tone: "danger" },
   { value: "expire", label: "Expiré", tone: "muted" },
@@ -198,6 +199,33 @@ export const PAYMENT_METHODS = [
   { value: "carte", label: "Carte bancaire" },
 ] as const;
 export const paymentMethodLabel = (v: string) => labelOf(PAYMENT_METHODS, v);
+
+/** Ce que couvre une demande de paiement adressée au client. */
+export const PAYMENT_REQUEST_KINDS = [
+  { value: "acompte", label: "Acompte" },
+  { value: "solde", label: "Solde" },
+  { value: "echeance", label: "Échéance" },
+] as const;
+export const paymentRequestKindLabel = (v: string) => labelOf(PAYMENT_REQUEST_KINDS, v);
+export const PAYMENT_REQUEST_STATUSES = [
+  { value: "demandee", label: "Demandé au client", tone: "info" },
+  { value: "declaree", label: "Paiement déclaré, à vérifier", tone: "warning" },
+  { value: "confirmee", label: "Paiement reçu", tone: "success" },
+  { value: "rejetee", label: "Non reçu", tone: "danger" },
+  { value: "annulee", label: "Remplacée", tone: "muted" },
+] as const;
+
+/** Nature d'un mouvement : encaissement client ou décaissement vers un propriétaire partenaire. */
+export const PAYMENT_CATEGORIES = [
+  { value: "acompte", label: "Acompte" },
+  { value: "solde", label: "Solde" },
+  { value: "echeance", label: "Échéance" },
+  { value: "reversement", label: "Reversement" },
+  { value: "avance", label: "Avance sur reversement" },
+  { value: "caution", label: "Caution ou dépôt de garantie" },
+] as const;
+export const OWNER_PAYOUT_CATEGORIES = PAYMENT_CATEGORIES.filter((c) => ["reversement", "avance", "caution"].includes(c.value));
+export const paymentCategoryLabel = (v: string | null | undefined) => (v ? labelOf(PAYMENT_CATEGORIES, v) : "");
 
 export const EXPENSE_CATEGORIES = [
   { value: "carburant", label: "Carburant" },
@@ -461,9 +489,9 @@ export const PAYABLE_STATUSES = [
 ] as const;
 
 export const VEHICLE_OWNERSHIP = [
-  { value: "propre", label: "Propriété de l'entreprise" },
-  { value: "location_fournisseur", label: "Loué auprès d'un fournisseur" },
-  { value: "proprietaire_partenaire", label: "Confié par un propriétaire partenaire" },
+  { value: "propre", label: "Propriété de SENTRAJET PREMIUM" },
+  { value: "location_fournisseur", label: "Loueur indépendant (société de location)" },
+  { value: "proprietaire_partenaire", label: "Propriétaire partenaire (particulier ou entreprise)" },
 ] as const;
 export const vehicleOwnershipLabel = (v: string) => labelOf(VEHICLE_OWNERSHIP, v);
 

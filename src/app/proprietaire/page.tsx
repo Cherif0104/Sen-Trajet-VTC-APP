@@ -6,6 +6,8 @@ import { requireRole } from "@/server/auth";
 import { getOwnerForUser, ownerContracts, ownerPayments, ownerSubmissionsList, ownerVehicles } from "@/server/queries/owner";
 import { SUBMISSION_STATUSES } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
+import { PartnerFleet } from "@/components/app/partner-fleet";
+import { partnerFleet } from "@/server/queries/partners";
 
 const STEPS = ["soumis", "en_revue", "inspection", "proposition", "contrat", "integre", "suivi"];
 
@@ -13,11 +15,12 @@ export default async function OwnerDashboard() {
   const user = await requireRole("proprietaire");
   const owner = await getOwnerForUser(user.id);
   if (!owner) return <EmptyState title="Profil propriétaire introuvable" text="Contactez l'équipe SENTRAJET PREMIUM." />;
-  const [subs, contracts, payments, vehicles] = await Promise.all([
+  const [subs, contracts, payments, vehicles, fleet] = await Promise.all([
     ownerSubmissionsList(owner.id),
     ownerContracts(owner.id),
     ownerPayments(owner.id),
     ownerVehicles(owner.id),
+    partnerFleet({ ownerId: owner.id }),
   ]);
   const totalPaid = payments.reduce((s, p) => s + p.payment.amount, 0);
   const active = subs.filter((s) => !["refuse"].includes(s.status));
@@ -39,6 +42,12 @@ export default async function OwnerDashboard() {
         <StatCard label="Contrats" value={contracts.length} href="/proprietaire/contrats" icon={<FileSignature className="size-4 text-gold" />} />
         <StatCard label="Paiements reçus" value={fcfa(totalPaid)} href="/proprietaire/paiements" icon={<Wallet className="size-4 text-gold" />} />
       </div>
+
+      {fleet.length > 0 && (
+        <div className="mt-6">
+          <PartnerFleet rows={fleet} />
+        </div>
+      )}
 
       <div className="mt-6 space-y-4">
         <h2 className="text-sm font-semibold">Mes dossiers</h2>

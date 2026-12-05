@@ -343,3 +343,109 @@ export async function renderSummaryPdf(input: {
 }
 
 export const formatMoney = money;
+
+export type ReceiptInput = {
+  number: string;
+  issuedOn: string;
+  client: { name: string; company?: string | null; phone?: string | null; email?: string | null };
+  amount: number;
+  paidOn: string;
+  method: string;
+  reference?: string | null;
+  purpose: string;
+  docLabel: string;
+  docTotal: number;
+  paidToDate: number;
+  settled: boolean;
+  settings: SiteSettings;
+  logo?: Uint8Array | null;
+  stamp?: Uint8Array | null;
+};
+
+/** Reçu d'un encaissement : montant en chiffres et en lettres, objet, cumul réglé et reste à payer. */
+export async function renderReceiptPdf(input: ReceiptInput): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(`Reçu ${input.number}`);
+  pdf.setAuthor(`SENTRAJET PREMIUM — ${input.settings.company.legalName}`);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const italic = await pdf.embedFont(StandardFonts.HelveticaOblique);
+  const logo = input.logo ? await pdf.embedPng(input.logo).catch(() => null) : null;
+  const stamp = input.settings.documents.applyStamp && input.stamp ? await pdf.embedPng(input.stamp).catch(() => null) : null;
+  const c = input.settings.company;
+  const [width, height] = A4;
+  const M = 42;
+  const page = pdf.addPage(A4);
+  const right = (text: string, x: number, yy: number, size: number, f: PDFFont, color = INK) => {
+    const s = t(text);
+    page.drawText(s, { x: x - f.widthOfTextAtSize(s, size), y: yy, size, font: f, color });
+  };
+  const top = height - 36;
+  if (logo) {
+    const h = 70;
+    page.drawImage(logo, { x: M, y: top - h, width: (logo.width / logo.height) * h, height: h });
+  } else {
+    page.drawText("SENTRAJET", { x: M, y: top - 30, size: 24, font: bold, color: INK });
+    page.drawText("PREMIUM", { x: M, y: top - 46, size: 9, font: bold, color: GOLD });
+  }
+  right("REÇU", width - M, top - 26, 28, bold);
+  right(`N° ${input.number}`, width - M, top - 46, 12, bold, GOLD);
+  right(`Édité le ${input.issuedOn}`, width - M, top - 62, 9, font, GREY);
+  let y = top - 88;
+  page.drawRectangle({ x: M, y, width: width - 2 * M, height: 1.6, color: GOLD });
+  y -= 30;
+
+  const who = [input.client.company, input.client.name].filter(Boolean).join(" — ");
+  const sentence = `SENTRAJET PREMIUM (${c.legalName}) reconnaît avoir reçu de ${who} la somme de ${numberToFrenchWords(input.amount)} francs CFA (${money(input.amount)}), le ${input.paidOn}, par ${input.method}${input.reference ? ` (réf. ${input.reference})` : ""}.`;
+  for (const l of wrap(sentence, font, 11, width - 2 * M)) {
+    page.drawText(l, { x: M, y, size: 11, font, color: INK });
+    y -= 16;
+  }
+  y -= 10;
+  page.drawText(t("Objet du versement"), { x: M, y, size: 8, font: bold, color: GOLD });
+  y -= 15;
+  for (const l of wrap(input.purpose, bold, 11, width - 2 * M)) {
+    page.drawText(l, { x: M, y, size: 11, font: bold, color: INK });
+    y -= 15;
+  }
+  y -= 18;
+
+  const rows: [string, string][] = [
+    [`Montant TTC ${input.docLabel}`, money(input.docTotal)],
+    ["Montant de ce versement", money(input.amount)],
+    ["Total réglé à ce jour", money(input.paidToDate)],
+    ["Reste à payer", money(Math.max(input.docTotal - input.paidToDate, 0))],
+  ];
+  const boxW = 300;
+  const bx = width - M - boxW;
+  page.drawRectangle({ x: bx, y: y - rows.length * 20 - 10, width: boxW, height: rows.length * 20 + 22, color: LIGHT });
+  y -= 6;
+  rows.forEach(([k, v], i) => {
+    const strong = i === rows.length - 1;
+    page.drawText(t(k), { x: bx + 12, y, size: 9.5, font: strong ? bold : font, color: strong ? INK : GREY });
+    right(v, width - M - 12, y, 9.5, strong ? bold : font);
+    y -= 20;
+  });
+  y -= 24;
+  if (input.settled) {
+    const label = "SOLDÉ — MERCI DE VOTRE CONFIANCE";
+    page.drawRectangle({ x: M, y: y - 8, width: width - 2 * M, height: 26, color: INK });
+    page.drawText(t(label), { x: (width - bold.widthOfTextAtSize(t(label), 11)) / 2, y, size: 11, font: bold, color: GOLD });
+    y -= 40;
+  }
+  page.drawText(t("Ce reçu atteste l'encaissement effectif du montant indiqué. Il ne remplace pas la facture, qui reste la pièce comptable de la prestation."), { x: M, y, size: 7.8, font: italic, color: GREY });
+  y -= 36;
+  const sigW = 196;
+  const sx = width - M - sigW;
+  page.drawText("Pour SENTRAJET PREMIUM", { x: sx, y, size: 8.5, font: bold, color: GREY });
+  page.drawText(t([c.representativeTitle, c.representative].filter(Boolean).join(" — ")), { x: sx, y: y - 12, size: 7.8, font, color: INK });
+  if (stamp) {
+    const w = 120;
+    page.drawImage(stamp, { x: sx + (sigW - w) / 2, y: y - 24 - (stamp.height / stamp.width) * w, width: w, height: (stamp.height / stamp.width) * w });
+  }
+  const legal = wrap(legalLine(c), font, 6.8, width - 2 * M);
+  page.drawRectangle({ x: M, y: 58, width: width - 2 * M, height: 1, color: GOLD });
+  legal.slice(0, 3).forEach((l, j) => page.drawText(l, { x: (width - font.widthOfTextAtSize(l, 6.8)) / 2, y: 46 - j * 9, size: 6.8, font, color: GREY }));
+  page.drawText(t(`Reçu ${input.number}`), { x: M, y: 18, size: 7, font, color: GREY });
+  return pdf.save();
+}

@@ -6,6 +6,7 @@ import { getDb, schema } from "../db";
 import { assertRole } from "../auth";
 import { audit, notifyStaff } from "../core";
 import { bumpVehicleMileage } from "../missions";
+import { requireBalanceOnStart } from "../payments";
 
 export async function driverUpdateMission(fd: FormData): Promise<{ ok: boolean; message?: string }> {
   const user = await assertRole("chauffeur");
@@ -29,6 +30,7 @@ export async function driverUpdateMission(fd: FormData): Promise<{ ok: boolean; 
     await db.update(schema.missions).set({ status: "en_cours", mileageStart: km ?? m.mileageStart, updatedAt: new Date() }).where(eq(schema.missions.id, m.id));
     await bumpVehicleMileage(db, m.vehicleId, km);
     await db.update(schema.parcels).set({ status: "en_transit", updatedAt: new Date() }).where(and(eq(schema.parcels.missionId, m.id), eq(schema.parcels.status, "enregistre")));
+    await db.transaction((tx) => requireBalanceOnStart(tx, m, user.id));
   } else if (step === "finish" && m.status === "en_cours") {
     if (km && m.mileageStart && km < m.mileageStart) return { ok: false, message: "Le kilométrage d'arrivée est inférieur au départ." };
     await db.update(schema.missions).set({ status: "terminee", mileageEnd: km ?? m.mileageEnd, updatedAt: new Date() }).where(eq(schema.missions.id, m.id));

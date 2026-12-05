@@ -37,7 +37,7 @@ export async function nextSteps(user: CurrentUser): Promise<Step[]> {
       .select({ q: schema.quotes, fullName: schema.customers.fullName, companyName: schema.customers.companyName })
       .from(schema.quotes)
       .leftJoin(schema.customers, eq(schema.customers.id, schema.quotes.customerId))
-      .where(inArray(schema.quotes.status, ["brouillon", "envoye", "accepte"]))
+      .where(inArray(schema.quotes.status, ["brouillon", "envoye", "negociation", "accepte"]))
       .orderBy(asc(schema.quotes.createdAt));
     const ids = quotes.map((r) => r.q.id);
     const [invoiced, deposits] = ids.length
@@ -63,11 +63,35 @@ export async function nextSteps(user: CurrentUser): Promise<Step[]> {
         const expired = !!q.validUntil && q.validUntil < today;
         steps.push({ key: `qr:${q.id}`, group: "Devis", title: `${q.number} · ${name}`, detail: expired ? `Validité dépassée le ${fdate(q.validUntil!)}` : q.validUntil && q.validUntil <= soon ? `Expire le ${fdate(q.validUntil)}` : `Sans réponse depuis le ${fdate(q.sentAt!)}`, href: `/admin/devis/${q.id}`, cta: expired ? "Dupliquer ou clore" : "Relancer sur WhatsApp", late: expired });
       }
+      const lastStep = q.negotiation.at(-1);
+      if (q.status === "negociation" && lastStep?.side === "client" && can(user.role, "quotes.manage"))
+        steps.push({ key: `qn:${q.id}`, group: "Devis", title: `${q.number} · ${name}`, detail: `Le client propose ${fcfa(lastStep.amount)} au lieu de ${fcfa(lastStep.previousTotal)}`, href: `/admin/devis/${q.id}`, cta: "Accepter ou contre-proposer", late: true });
       const due = q.depositAmount - (received.get(q.id) ?? 0);
-      if ((q.status === "envoye" || q.status === "accepte") && due > 0)
+      if ((q.status === "envoye" || q.status === "negociation" || q.status === "accepte") && due > 0)
         steps.push({ key: `qa:${q.id}`, group: "Acomptes", title: `${q.number} · ${name}`, detail: `Acompte attendu : ${fcfa(due)}`, href: `/admin/devis/${q.id}`, cta: "Demander par WhatsApp" });
       if (q.status === "accepte" && can(user.role, "invoices.manage"))
         steps.push({ key: `qi:${q.id}`, group: "Facturation", title: `${q.number} · ${name}`, detail: `Devis accepté de ${fcfa(q.total)} TTC, pas encore facturé`, href: `/admin/factures/nouvelle?devis=${q.id}`, cta: "Établir la facture" });
+    }
+  }
+
+  if (can(user.role, "invoices.manage") || can(user.role, "quotes.manage")) {
+    const pr = schema.paymentRequests;
+    const open = await db
+      .select({ r: pr, quoteNumber: schema.quotes.number, invoiceNumber: schema.invoices.number, fullName: schema.customers.fullName, companyName: schema.customers.companyName })
+      .from(pr)
+      .leftJoin(schema.quotes, eq(schema.quotes.id, pr.quoteId))
+      .leftJoin(schema.invoices, eq(schema.invoices.id, pr.invoiceId))
+      .leftJoin(schema.customers, eq(schema.customers.id, pr.customerId))
+      .where(inArray(pr.status, ["declaree", "demandee"]))
+      .orderBy(asc(pr.createdAt))
+      .limit(40);
+    for (const { r, quoteNumber, invoiceNumber, ...c } of open) {
+      const href = r.invoiceId ? `/admin/factures/${r.invoiceId}` : `/admin/devis/${r.quoteId}`;
+      const doc = invoiceNumber ?? quoteNumber ?? "";
+      if (r.status === "declaree" && can(user.role, "invoices.manage"))
+        steps.push({ key: `pd:${r.id}`, group: "Encaissements", title: `${doc} · ${who(c)}`, detail: `Paiement de ${fcfa(r.declaredAmount ?? r.amount)} déclaré par le client, justificatif joint`, href, cta: "Vérifier et confirmer", late: true });
+      else if (r.status === "demandee" && r.kind === "solde")
+        steps.push({ key: `ps:${r.id}`, group: "Encaissements", title: `${doc} · ${who(c)}`, detail: `Solde de ${fcfa(r.amount)} demandé le ${fdate(r.createdAt)}, pas encore réglé`, href, cta: "Relancer", late: r.createdAt < new Date(Date.now() - 86_400_000) });
     }
   }
 

@@ -15,6 +15,8 @@ import { getDb, schema } from "@/server/db";
 import { CUSTOMER_STATUSES, DOC_TYPES, INVOICE_STATUSES, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { paymentRequestsOfCustomers, paymentsOfCustomers } from "@/server/queries/payments";
+import { PAYMENT_REQUEST_STATUSES, paymentCategoryLabel, paymentMethodLabel, paymentRequestKindLabel } from "@/lib/domain";
 
 const CUSTOMER_DOCS = DOC_TYPES.filter((d) => ["piece_identite", "contrat", "attestation", "facture", "autre"].includes(d.value));
 
@@ -41,6 +43,9 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
       .where(eq(schema.invoices.customerId, id)),
   ]);
   const t = totals[0] ?? { billed: 0, paid: 0 };
+  const canMoney = can(user.role, "invoices.manage") || can(user.role, "quotes.manage");
+  const [payRequests, payments] = canMoney ? await Promise.all([paymentRequestsOfCustomers([c.id]), paymentsOfCustomers([c.id])]) : [[], []];
+  const docHref = (x: { quoteId: string | null; invoiceId: string | null }) => (x.invoiceId ? `/admin/factures/${x.invoiceId}` : `/admin/devis/${x.quoteId}`);
   return (
     <>
       <PageHeader
@@ -110,6 +115,46 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
               items={missions.map((m) => ({ id: m.id, href: `/admin/missions/${m.id}`, title: `${fdate(m.startAt)} · ${[m.pickup, m.destination].filter(Boolean).join(" → ") || m.reference}`, meta: m.reference, badge: <StatusBadge list={MISSION_STATUSES} value={m.status} /> }))}
             />
           </Card>
+          {canMoney && (
+            <Card title="Paiements">
+              {payRequests.some((x) => x.r.status === "declaree" || x.r.status === "demandee") && (
+                <ul className="mb-4 space-y-2 text-sm">
+                  {payRequests
+                    .filter((x) => x.r.status === "declaree" || x.r.status === "demandee")
+                    .map(({ r, quoteNumber, invoiceNumber }) => (
+                      <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-mist px-3 py-2">
+                        <Link href={docHref(r)} className="hover:text-gold">
+                          {paymentRequestKindLabel(r.kind)} {fcfa(r.declaredAmount ?? r.amount)} · <span className="font-mono text-xs">{invoiceNumber ?? quoteNumber}</span>
+                        </Link>
+                        <StatusBadge list={PAYMENT_REQUEST_STATUSES} value={r.status} />
+                      </li>
+                    ))}
+                </ul>
+              )}
+              {payments.length ? (
+                <ul className="-my-2 divide-y divide-border text-sm">
+                  {payments.slice(0, 20).map(({ p, quoteNumber, invoiceNumber }) => (
+                    <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span>
+                        {fdate(p.paidAt)} · {paymentCategoryLabel(p.category) || "Règlement"} · {paymentMethodLabel(p.method)}
+                        <Link href={docHref(p)} className="ml-1 font-mono text-xs text-muted-foreground hover:text-gold">
+                          {invoiceNumber ?? quoteNumber}
+                        </Link>
+                      </span>
+                      <span className="flex items-center gap-3">
+                        <span className="font-medium">{fcfa(p.amount)}</span>
+                        <a href={`/api/recu/${p.id}`} target="_blank" rel="noreferrer" className="text-xs text-gold hover:underline">
+                          Reçu
+                        </a>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">Aucun encaissement pour ce client.</p>
+              )}
+            </Card>
+          )}
           <Card title="Factures">
             <SimpleList
               empty="Aucune facture."

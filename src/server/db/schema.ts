@@ -27,6 +27,8 @@ const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull(
 
 export type VehicleVideo = { url: string; title?: string | null };
 export type LineItem = { label: string; quantity: number; unitPrice: number };
+/** Une étape de la négociation d'un devis : proposition du client ou contre-proposition de l'agence (montant TTC). */
+export type NegotiationStep = { at: string; side: "client" | "agence"; byName: string | null; amount: number; previousTotal: number; message: string | null };
 /** Version précédente d'un devis ou d'une facture modifié après envoi. */
 export type DocRevision = { at: string; by: string | null; byName: string | null; reason: string | null; previous: { items: LineItem[]; subtotal: number; discountAmount: number; taxRate: number; total: number; notes: string | null } };
 
@@ -478,6 +480,7 @@ export const quotes = pgTable("quotes", {
   discountAmount: integer("discount_amount").notNull().default(0),
   discountLabel: text("discount_label"),
   revisions: jsonb("revisions").$type<DocRevision[]>().notNull().default([]),
+  negotiation: jsonb("negotiation").$type<NegotiationStep[]>().notNull().default([]),
   /** Acompte demandé à la commande, TTC : pourcentage du total (null si montant fixe) et montant. */
   depositPct: doublePrecision("deposit_pct"),
   depositAmount: integer("deposit_amount").notNull().default(0),
@@ -752,9 +755,47 @@ export const payments = pgTable("payments", {
   reference: text("reference"),
   paidAt: date("paid_at").notNull(),
   notes: text("notes"),
+  /** Nature : acompte, solde, échéance (client) ; avance, reversement, caution (propriétaire). */
+  category: text("category"),
+  proofFileId: uuid("proof_file_id").references(() => files.id, { onDelete: "set null" }),
+  /** Numéro du reçu, attribué à la première édition et définitif ensuite. */
+  receiptNumber: text("receipt_number").unique(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
+
+/**
+ * Demande de paiement adressée au client (acompte, solde, échéance) et déclaration de paiement du
+ * client avec son justificatif. Rien n'est encaissé tant que l'équipe n'a pas confirmé la réception.
+ */
+export const paymentRequests = pgTable(
+  "payment_requests",
+  {
+    id: id(),
+    quoteId: uuid("quote_id").references(() => quotes.id, { onDelete: "cascade" }),
+    invoiceId: uuid("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(),
+    amount: integer("amount").notNull(),
+    /** demandee → declaree → confirmee | rejetee ; annulee si une nouvelle demande la remplace. */
+    status: text("status").notNull().default("demandee"),
+    message: text("message"),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    declaredAt: timestamp("declared_at", { withTimezone: true }),
+    declaredBy: uuid("declared_by").references(() => users.id, { onDelete: "set null" }),
+    declaredAmount: integer("declared_amount"),
+    method: text("method"),
+    transactionRef: text("transaction_ref"),
+    paidOn: date("paid_on"),
+    proofFileId: uuid("proof_file_id").references(() => files.id, { onDelete: "set null" }),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("payment_requests_quote_idx").on(t.quoteId), index("payment_requests_invoice_idx").on(t.invoiceId), index("payment_requests_status_idx").on(t.status)],
+);
 
 export const suppliers = pgTable("suppliers", {
   id: id(),

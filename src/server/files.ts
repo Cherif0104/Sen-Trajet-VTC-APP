@@ -53,6 +53,7 @@ const ENTITY_PERMISSION: Record<string, Permission> = {
   supplier: "suppliers.manage",
   stamp: "settings.manage",
   payment: "finance.manage",
+  payment_request: "invoices.manage",
   customer: "customers.manage",
   employee: "hr.manage",
   leave: "hr.manage",
@@ -97,6 +98,10 @@ export async function canReadFile(user: CurrentUser | null, file: { isPublic: bo
         .where(and(eq(schema.ownerSubmissions.id, file.entityId), eq(schema.ownerSubmissions.ownerId, owner.id)))
         .limit(1);
       return !!s;
+    }
+    if (file.entityType === "payment") {
+      const [p] = await db.select({ id: schema.payments.id }).from(schema.payments).where(and(eq(schema.payments.id, file.entityId), eq(schema.payments.ownerId, owner.id))).limit(1);
+      return !!p;
     }
     if (file.entityType === "contract") {
       const [c] = await db

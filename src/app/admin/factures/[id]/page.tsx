@@ -16,12 +16,16 @@ import { DocNotesForm, DocTotals, RevisionsCard } from "@/components/app/doc-ext
 import { InvoicePayment, InvoiceSchedule, InvoiceShare } from "@/components/app/billing-forms";
 import { scheduleStatus } from "@/lib/installments";
 import { shareUrl } from "@/server/billing";
-import { INVOICE_STATUSES, paymentMethodLabel } from "@/lib/domain";
+import { INVOICE_STATUSES, paymentCategoryLabel, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { FileActions } from "@/components/app/file-actions";
 import { WhatsAppComposer } from "@/components/app/whatsapp-composer";
 import { getSettings } from "@/server/settings";
 import { invoiceTemplates } from "@/lib/whatsapp";
+import { PaymentRequestsCard } from "@/components/app/payment-requests";
+import { FileLink } from "@/components/app/file-actions";
+import { dueOf } from "@/server/payments";
+import { paymentRequestsFor } from "@/server/queries/payments";
 
 export default async function InvoiceDetail({ params }: PageProps<"/admin/factures/[id]">) {
   const user = await requirePermission("invoices.manage");
@@ -44,6 +48,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
           .where(eq(schema.missionRevenues.missionId, inv.missionId))
       : Promise.resolve([]),
   ]);
+  const [due, payRequests] = await Promise.all([dueOf(db, { invoiceId: inv.id }), paymentRequestsFor({ invoiceId: inv.id, alsoQuoteId: inv.quoteId })]);
   const remaining = inv.total - inv.amountPaid;
   const draft = inv.status === "brouillon";
   const next = scheduleStatus(inv.schedule, inv.amountPaid, new Date().toISOString().slice(0, 10)).find((x) => x.status !== "payee");
@@ -202,6 +207,9 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
                 <InvoicePayment id={inv.id} total={inv.total} paid={inv.amountPaid} nextDue={nextDue} />
               </Card>
             )}
+            {inv.status !== "annulee" && (payRequests.length > 0 || due) && (
+              <PaymentRequestsCard due={due} rows={payRequests} docRef={{ invoiceId: inv.id }} canRequest={can(user.role, "quotes.manage")} canConfirm={can(user.role, "invoices.manage")} />
+            )}
             {inv.status !== "annulee" && (inv.status !== "payee" || inv.schedule.length > 0) && (
               <Card title="Échéancier de paiement">
                 <InvoiceSchedule id={inv.id} total={inv.total} paid={inv.amountPaid} schedule={inv.schedule} editable={inv.status !== "payee"} />
@@ -222,10 +230,23 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
                     </li>
                   ))}
                   {payments.map((p) => (
-                    <li key={p.id} className="flex items-center justify-between py-2.5">
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
                       <span>
                         {fdate(p.paidAt)} · {paymentMethodLabel(p.method)}
+                        {p.category && ` · ${paymentCategoryLabel(p.category)}`}
                         {p.reference && <span className="block text-xs text-muted-foreground">{p.reference}</span>}
+                        <span className="mt-0.5 flex gap-3 text-xs">
+                          {p.direction === "encaissement" && (
+                            <a href={`/api/recu/${p.id}`} target="_blank" rel="noreferrer" className="text-gold hover:underline">
+                              Reçu{p.receiptNumber ? ` ${p.receiptNumber}` : ""}
+                            </a>
+                          )}
+                          {p.proofFileId && (
+                            <FileLink src={`/api/files/${p.proofFileId}`} title="Justificatif" className="text-gold hover:underline">
+                              Justificatif
+                            </FileLink>
+                          )}
+                        </span>
                       </span>
                       <span className="font-medium">{fcfa(p.amount)}</span>
                     </li>

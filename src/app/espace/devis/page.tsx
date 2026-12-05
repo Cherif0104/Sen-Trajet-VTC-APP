@@ -28,7 +28,11 @@ export default async function MyQuotesPage() {
         rows={rows.map(({ quote: q, reference }) => ({
           key: q.id,
           cells: {
-            number: <span className="whitespace-nowrap font-mono text-xs font-medium">{q.number}</span>,
+            number: (
+              <Link href={`/espace/devis/${q.id}`} className="whitespace-nowrap font-mono text-xs font-medium hover:text-gold">
+                {q.number}
+              </Link>
+            ),
             ref: q.requestId ? (
               <Link href={`/espace/demandes/${q.requestId}`} className="whitespace-nowrap font-mono text-xs hover:text-gold">
                 {reference}
@@ -42,6 +46,9 @@ export default async function MyQuotesPage() {
             actions: (
               <div className="flex justify-end gap-2">
                 <FileActions src={`/api/pdf/devis/${q.id}`} title={`Devis ${q.number}`} size="sm" />
+                <Link href={`/espace/devis/${q.id}`} className="self-center text-xs font-semibold text-gold hover:underline">
+                  {q.status === "accepte" ? "Paiement" : q.status === "envoye" ? "Négocier" : "Ouvrir"}
+                </Link>
                 {q.status === "envoye" && (q.validUntil && q.validUntil < today ? <span className="self-center text-xs text-muted-foreground">Validité dépassée : contactez-nous pour une offre à jour.</span> : <QuoteActions quoteId={q.id} />)}
               </div>
             ),

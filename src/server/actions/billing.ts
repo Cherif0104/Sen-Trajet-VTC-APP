@@ -9,6 +9,8 @@ import { assertPeriodOpen } from "@/server/accounting";
 import { deliverInvoice, invoiceOfMission, invoicePaid, newShareToken, revalidateInvoice, statusForPaid, syncInvoice } from "@/server/billing";
 import { UserError, adminAction, buttonAction, bool, int, oneOf, req, str } from "@/server/admin/util";
 import { splitSchedule } from "@/lib/installments";
+import { readProof } from "@/server/proof";
+import { storeProofFile } from "@/server/payments";
 import { PAYMENT_METHODS, missionKindLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 
@@ -108,6 +110,7 @@ export const markInvoicePaid = adminAction("invoices.manage", async (user, fd) =
   const paidAt = str(fd, "paidAt") ?? today();
   if (paidAt > today()) throw new UserError("La date de paiement ne peut pas être future.", { cause: "paidAt" });
   const method = oneOf(fd, "method", PAYMENT_METHODS, "virement");
+  const proof = readProof(fd, method, { required: false });
   const db = await getDb();
   await assertPeriodOpen(db, paidAt);
   const amount = await db.transaction(async (tx) => {
@@ -118,7 +121,12 @@ export const markInvoicePaid = adminAction("invoices.manage", async (user, fd) =
       await syncInvoice(tx, id);
       return 0;
     }
-    await tx.insert(schema.payments).values({ direction: "encaissement", invoiceId: id, amount: rest, method, reference: str(fd, "reference"), paidAt, notes: "Solde de la facture", createdBy: user.id });
+    const [p] = await tx
+      .insert(schema.payments)
+      .values({ direction: "encaissement", invoiceId: id, amount: rest, method, reference: [proof.reference, proof.proofUrl].filter(Boolean).join(" · ") || null, paidAt, notes: "Solde de la facture", category: "solde", createdBy: user.id })
+      .returning({ id: schema.payments.id });
+    const fileId = await storeProofFile(tx, proof.file, "payment", p.id, user.id);
+    if (fileId) await tx.update(schema.payments).set({ proofFileId: fileId }).where(eq(schema.payments.id, p.id));
     await syncInvoice(tx, id);
     return rest;
   });

@@ -90,7 +90,7 @@ export async function deliverInvoice(invoiceId: string, opts: { email: boolean }
   }
   const [c] = inv.customerId ? await conn.select().from(schema.customers).where(eq(schema.customers.id, inv.customerId)) : [];
   await markCustomerClient(conn, inv.customerId);
-  await notifyUser(conn, c?.userId, `Facture ${inv.number}`, `${fcfa(inv.total)} TTC${inv.dueAt ? `, échéance ${fdate(inv.dueAt)}` : ""}`, "/espace/factures");
+  await notifyUser(conn, c?.userId, `Facture ${inv.number}`, `${fcfa(inv.total)} TTC${inv.dueAt ? `, échéance ${fdate(inv.dueAt)}` : ""}`, `/espace/factures/${inv.id}`);
   const url = shareUrl(token);
   let emailed = false;
   if (opts.email && c?.email) {

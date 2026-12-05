@@ -5,6 +5,8 @@ import { ActionForm, SelectField, SubmitButton, TextField } from "@/components/f
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { Card } from "@/components/app/ui";
 import { deleteQuoteDeposit, recordQuoteDeposit, saveQuoteDeposit } from "@/server/actions/deposits";
+import { FileInput } from "@/components/file-input";
+import { FileLink } from "@/components/app/file-actions";
 import { PAYMENT_METHODS, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 
@@ -15,7 +17,7 @@ const KINDS = [
   { value: "montant", label: "Montant fixe" },
 ];
 
-type Deposit = { id: string; amount: number; paidAt: string; method: string; reference: string | null; invoiceId: string | null };
+type Deposit = { id: string; amount: number; paidAt: string; method: string; reference: string | null; invoiceId: string | null; proofFileId?: string | null };
 
 /** Acompte demandé (condition du devis) et acomptes déjà versés par le client. */
 export function QuoteDeposit({
@@ -78,6 +80,14 @@ export function QuoteDeposit({
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="font-medium">{fcfa(d.amount)}</span>
+                  {d.proofFileId && (
+                    <FileLink src={`/api/files/${d.proofFileId}`} title="Justificatif" className="text-xs text-gold hover:underline">
+                      Preuve
+                    </FileLink>
+                  )}
+                  <a href={`/api/recu/${d.id}`} target="_blank" rel="noreferrer" className="text-xs text-gold hover:underline">
+                    Reçu
+                  </a>
                   {canRecord && !d.invoiceId && (
                     <ConfirmActionButton action={deleteQuoteDeposit} fields={{ id: d.id }} confirm={`Supprimer l'acompte de ${fcfa(d.amount)} du ${fdate(d.paidAt)} ?`} variant="ghost" size="sm" className="text-destructive">
                       Supprimer
@@ -108,7 +118,8 @@ export function QuoteDeposit({
                   <SelectField name="method" label="Moyen" options={PAYMENT_METHODS} defaultValue="wave" />
                   <TextField name="reference" label="Référence (facultatif)" />
                 </div>
-                <p className="text-xs text-muted-foreground">Il figure sur le PDF du devis et sera déduit automatiquement de la facture.</p>
+                <FileInput name="proof" label="Justificatif (facultatif)" hint="Capture Wave, reçu signé, avis de virement. Photo ou PDF, 3,5 Mo maximum." />
+                <p className="text-xs text-muted-foreground">Il figure sur le PDF du devis, sera déduit automatiquement de la facture, et le client peut télécharger son reçu.</p>
                 <SubmitButton className="w-full">Enregistrer l&apos;acompte</SubmitButton>
               </ActionForm>
             </details>

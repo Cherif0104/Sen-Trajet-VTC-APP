@@ -14,9 +14,10 @@ import { emailLayout } from "../email";
 import { storeFile, validateFile } from "../files";
 import { employeeOfUser, openApproval } from "../approvals";
 import { readProof, storeExpenseProof } from "../proof";
+import { recordIncoming, storeProofFile } from "../payments";
 import { can } from "@/lib/permissions";
 import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
-import { CONTRACT_EVENT_KINDS, CONTRACT_STATUSES, CONTRACT_TYPES, EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/domain";
+import { CONTRACT_EVENT_KINDS, CONTRACT_STATUSES, CONTRACT_TYPES, EXPENSE_CATEGORIES, OWNER_PAYOUT_CATEGORIES, PAYMENT_METHODS, paymentCategoryLabel } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
 
@@ -238,20 +239,16 @@ export const recordPayment = adminAction("invoices.manage", async (user, fd) => 
   const amount = int(fd, "amount");
   if (!amount || amount <= 0) throw new UserError("Montant invalide.", { cause: "amount" });
   const paidAt = dateOrNull(fd, "paidAt") ?? todayIso();
-  if (paidAt > todayIso()) throw new UserError("La date de paiement ne peut pas être future.", { cause: "paidAt" });
-  await assertPeriodOpen(db, paidAt);
   const method = oneOf(fd, "method", PAYMENT_METHODS);
+  const proof = readProof(fd, method, { required: false });
   await db.transaction(async (tx) => {
-    const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
-    if (!inv || !["emise", "partielle"].includes(inv.status)) throw new UserError("La facture doit être émise pour enregistrer un paiement.");
-    const remaining = inv.total - (await invoicePaid(tx, inv));
-    if (amount > remaining) throw new UserError(remaining > 0 ? `Le montant dépasse le reste à payer (${fcfa(remaining)}).` : "Cette facture est déjà entièrement réglée.", { cause: "amount" });
-    await tx.insert(schema.payments).values({ direction: "encaissement", invoiceId, amount, method, reference: str(fd, "reference"), paidAt, notes: str(fd, "notes"), createdBy: user.id });
-    await syncInvoice(tx, invoiceId);
+    const out = await recordIncoming(tx, { invoiceId, amount, method, reference: [proof.reference, proof.proofUrl].filter(Boolean).join(" · ") || null, paidAt, notes: str(fd, "notes"), userId: user.id });
+    const fileId = await storeProofFile(tx, proof.file, "payment", out.paymentId, user.id);
+    if (fileId) await tx.update(schema.payments).set({ proofFileId: fileId }).where(eq(schema.payments.id, out.paymentId));
   });
   await audit(user.id, "payment.record", "invoice", invoiceId, { amount, method });
   revalidateInvoice(invoiceId);
-  return { ok: true, message: "Paiement enregistré." };
+  return { ok: true, message: "Paiement enregistré. Le reçu est disponible." };
 });
 
 /* ───────── Reversements propriétaires & dépenses ───────── */
@@ -265,6 +262,7 @@ export const recordOwnerPayout = adminAction("finance.manage", async (user, fd) 
   if (paidAt > todayIso()) throw new UserError("La date de paiement ne peut pas être future.", { cause: "paidAt" });
   await assertPeriodOpen(db, paidAt);
   const method = oneOf(fd, "method", PAYMENT_METHODS);
+  const category = oneOf(fd, "category", OWNER_PAYOUT_CATEGORIES, "reversement");
   const proof = readProof(fd, method);
   const [o] = await db.select().from(schema.owners).where(eq(schema.owners.id, ownerId));
   if (!o) throw new UserError("Propriétaire introuvable.", { cause: "ownerId" });
@@ -280,19 +278,21 @@ export const recordOwnerPayout = adminAction("finance.manage", async (user, fd) 
         reference: [proof.reference, proof.proofUrl].filter(Boolean).join(" · ") || null,
         paidAt,
         notes: str(fd, "notes"),
+        category,
         createdBy: user.id,
       })
       .returning({ id: schema.payments.id });
     if (proof.file) {
       const fileId = await storeFile(tx, proof.file, { entityType: "payment", entityId: p.id, uploadedBy: user.id });
-      await tx.insert(schema.documents).values({ fileId, entityType: "payment", entityId: p.id, docType: "facture", label: "Preuve de reversement", status: "valide", uploadedBy: user.id });
+      await tx.insert(schema.documents).values({ fileId, entityType: "payment", entityId: p.id, docType: "facture", label: `Preuve : ${paymentCategoryLabel(category).toLowerCase()}`, status: "valide", uploadedBy: user.id });
+      await tx.update(schema.payments).set({ proofFileId: fileId }).where(eq(schema.payments.id, p.id));
     }
   });
-  await notifyUser(db, o.userId, "Reversement enregistré", `${fcfa(amount)} le ${paidAt}`, "/proprietaire/paiements");
-  await audit(user.id, "payout.record", "owner", ownerId, { amount });
+  await notifyUser(db, o.userId, `${paymentCategoryLabel(category)} enregistré${category === "avance" || category === "caution" ? "e" : ""}`, `${fcfa(amount)} le ${paidAt}`, "/proprietaire/paiements");
+  await audit(user.id, "payout.record", "owner", ownerId, { amount, category });
   revalidatePath("/admin/finances");
   revalidatePath("/admin/comptabilite");
-  return { ok: true, message: "Reversement enregistré avec sa preuve." };
+  return { ok: true, message: `${paymentCategoryLabel(category)} enregistré${category === "avance" || category === "caution" ? "e" : ""} avec sa preuve. Le propriétaire le voit dans son espace.` };
 });
 
 /** Toute dépense part en validation N+1 et n'est comptée qu'une fois validée, avec sa preuve. */

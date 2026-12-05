@@ -1,5 +1,6 @@
 import "server-only";
-import { assertPermission, type CurrentUser } from "../auth";
+import { assertPermission, assertRole, type CurrentUser } from "../auth";
+import type { Role } from "@/lib/domain";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { Permission } from "@/lib/permissions";
 
@@ -77,6 +78,24 @@ export function adminAction(permission: Permission, fn: (user: CurrentUser, fd: 
       if (isDuplicate(e)) return fail(fd, DUPLICATE_MESSAGE);
       console.error(e);
       return fail(fd, "Une erreur est survenue. Réessayez ou contactez l'administrateur.");
+    }
+  };
+}
+
+/** Même enveloppe pour les espaces client et propriétaire : le rôle est vérifié côté serveur. */
+export function roleAction(roles: Role[], fn: (user: CurrentUser, fd: FormData) => Promise<ActionState | void>) {
+  return async (_prev: ActionState, fd: FormData): Promise<ActionState> => {
+    const user = await assertRole(...roles);
+    try {
+      return (await fn(user, fd)) ?? { ok: true, message: "Enregistré." };
+    } catch (e) {
+      if (e instanceof UserError) {
+        const field = typeof e.cause === "string" ? e.cause : undefined;
+        return fail(fd, e.message, field ? { [field]: e.message } : undefined);
+      }
+      if (isDuplicate(e)) return fail(fd, DUPLICATE_MESSAGE);
+      console.error(e);
+      return fail(fd, "Une erreur est survenue. Réessayez ou contactez-nous.");
     }
   };
 }

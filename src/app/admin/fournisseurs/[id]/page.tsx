@@ -11,12 +11,15 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { addPayable, deleteSupplier, saveSupplier, uploadSupplierDocument } from "@/server/actions/admin-suppliers";
-import { CONTRACT_STATUSES, PAYABLE_KINDS, SUPPLIER_CATEGORIES, expenseCategoryLabel, supplierCategoryLabel, vehicleOwnershipLabel } from "@/lib/domain";
+import { CONTRACT_STATUSES, PAYABLE_KINDS, SUPPLIER_CATEGORIES, expenseCategoryLabel, supplierCategoryLabel } from "@/lib/domain";
 import { fcfa, fdate, isoDayFromNow } from "@/lib/format";
 import { FileLink } from "@/components/app/file-actions";
+import { PartnerFleet } from "@/components/app/partner-fleet";
+import { partnerFleet } from "@/server/queries/partners";
+import { can } from "@/lib/permissions";
 
 export default async function SupplierDetail({ params }: PageProps<"/admin/fournisseurs/[id]">) {
-  await requirePermission("suppliers.manage");
+  const user = await requirePermission("suppliers.manage");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const db = await getDb();
@@ -32,10 +35,7 @@ export default async function SupplierDetail({ params }: PageProps<"/admin/fourn
       .from(schema.documents)
       .where(and(eq(schema.documents.entityType, "supplier"), eq(schema.documents.entityId, id)))
       .orderBy(desc(schema.documents.createdAt)),
-    db
-      .select({ id: schema.vehicles.id, brand: schema.vehicles.brand, model: schema.vehicles.model, plate: schema.vehicles.plate, ownership: schema.vehicles.ownership })
-      .from(schema.vehicles)
-      .where(eq(schema.vehicles.supplierId, id)),
+    partnerFleet({ supplierId: id }),
   ]);
   const penalty = contracts.find((c) => c.latePenaltyPerDay)?.latePenaltyPerDay ?? null;
 
@@ -70,6 +70,8 @@ export default async function SupplierDetail({ params }: PageProps<"/admin/fourn
               </ActionForm>
             </details>
           </Card>
+
+          {vehicles.length > 0 && <PartnerFleet rows={vehicles} internal={can(user.role, "finance.manage")} newContractHref={can(user.role, "contracts.manage") ? (v, t) => `/admin/contrats/nouveau?fournisseur=${s.id}&vehicule=${v}&type=${t}` : undefined} />}
 
           <Card title="Contrats">
             {contracts.length === 0 ? (
@@ -140,21 +142,6 @@ export default async function SupplierDetail({ params }: PageProps<"/admin/fourn
               </div>
             </ActionForm>
           </Card>
-
-          {vehicles.length > 0 && (
-            <Card title="Véhicules fournis">
-              <ul className="space-y-2 text-sm">
-                {vehicles.map((v) => (
-                  <li key={v.id}>
-                    <Link href={`/admin/vehicules/${v.id}`} className="font-medium hover:text-gold">
-                      {v.brand} {v.model} {v.plate ? `· ${v.plate}` : ""}
-                    </Link>
-                    <span className="block text-xs text-muted-foreground">{vehicleOwnershipLabel(v.ownership)}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
 
           <Card title="Documents">
             {docs.length > 0 && (

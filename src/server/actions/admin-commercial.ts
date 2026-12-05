@@ -16,6 +16,7 @@ import { emailLayout } from "../email";
 import { getSettings } from "../settings";
 import { adminAction, buttonAction, datetimeOrNull, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
 import { bumpVehicleMileage } from "../missions";
+import { requireBalanceOnStart } from "../payments";
 import { MISSION_KINDS, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, requestStatusLabel } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
@@ -156,8 +157,8 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   const db = await getDb();
   const id = String(fd.get("id"));
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
-  if (!q || (q.status !== "brouillon" && q.status !== "envoye")) throw new UserError("Ce devis ne peut pas être envoyé.");
-  const resend = q.status === "envoye";
+  if (!q || !["brouillon", "envoye", "negociation"].includes(q.status)) throw new UserError("Ce devis ne peut pas être envoyé.");
+  const resend = q.status !== "brouillon";
   const [c] = q.customerId ? await db.select().from(schema.customers).where(eq(schema.customers.id, q.customerId)) : [];
   const r = q.requestId ? (await db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)))[0] : undefined;
   const email = c?.email ?? r?.email;
@@ -176,10 +177,10 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
       `Bonjour ${c?.fullName ?? r?.contactName ?? ""},`,
       `${resend ? "Suite à nos échanges, voici notre proposition mise à jour, pour un montant de" : "Nous avons le plaisir de vous adresser notre proposition pour un montant de"} ${fcfa(q.total)} TTC${q.validUntil ? `, valable jusqu'au ${q.validUntil}` : ""}.`,
       hasAccount
-        ? "Vous pouvez le consulter, le télécharger en PDF et l'accepter depuis votre espace client."
+        ? "Vous pouvez le consulter, le télécharger en PDF, l'accepter ou proposer un autre montant depuis votre espace client."
         : "Répondez à ce message ou contactez-nous par téléphone pour le valider.",
       ...accessLines(access, "Votre espace client").filter(Boolean),
-    ], hasAccount ? { label: "Voir mon devis", url: `${SITE_URL}/espace/devis` } : undefined),
+    ], hasAccount ? { label: "Voir mon devis", url: `${SITE_URL}/espace/devis/${q.id}` } : undefined),
   );
   await audit(user.id, "quote.send", "quote", id);
   revalidatePath(`/admin/devis/${id}`);
@@ -193,11 +194,12 @@ export const setQuoteStatus = buttonAction("quotes.manage", async (user, fd) => 
   if (!QUOTE_STATUSES.some((s) => s.value === status) || status === "brouillon") throw new UserError("Statut invalide.");
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
   if (!q || q.status === "brouillon") throw new UserError("Envoyez le devis avant de changer son statut.");
-  if (q.status !== "envoye") throw new UserError("La réponse du client est déjà enregistrée. Pour reprendre l'offre, dupliquez le devis en nouveau brouillon.");
+  if (q.status === "negociation" && status === "accepte") throw new UserError("Le client a fait une contre-proposition : acceptez-la ou répondez par une contre-proposition.");
+  if (q.status !== "envoye" && q.status !== "negociation") throw new UserError("La réponse du client est déjà enregistrée. Pour reprendre l'offre, dupliquez le devis en nouveau brouillon.");
   if (status === "accepte" && q.validUntil && q.validUntil < new Date().toISOString().slice(0, 10))
     throw new UserError("Ce devis a dépassé sa date de validité : dupliquez-le pour envoyer une offre à jour.");
   await db.transaction(async (tx) => {
-    const done = await tx.update(schema.quotes).set({ status, respondedAt: new Date(), updatedAt: new Date() }).where(and(eq(schema.quotes.id, id), eq(schema.quotes.status, "envoye"))).returning({ id: schema.quotes.id });
+    const done = await tx.update(schema.quotes).set({ status, respondedAt: new Date(), updatedAt: new Date() }).where(and(eq(schema.quotes.id, id), eq(schema.quotes.status, q.status))).returning({ id: schema.quotes.id });
     if (!done.length) throw new UserError("Le devis vient de recevoir une réponse : rechargez la page.");
     if (status === "accepte") await markCustomerClient(tx, q.customerId);
     if (status === "accepte" && q.requestId) {
@@ -361,8 +363,19 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
     const [d] = await db.select({ userId: schema.drivers.userId }).from(schema.drivers).where(eq(schema.drivers.id, data.driverId));
     if (d?.userId) await notifyUser(db, d.userId, id ? "Mission mise à jour" : "Nouvelle mission assignée", data.pickup ?? undefined, "/chauffeur");
   }
+  let balance: Awaited<ReturnType<typeof requireBalanceOnStart>> = null;
+  if (status === "en_cours" && cur?.status !== "en_cours" && missionId) {
+    const [m] = await db.select().from(schema.missions).where(eq(schema.missions.id, missionId));
+    if (m) balance = await db.transaction((tx) => requireBalanceOnStart(tx, m, user.id));
+  }
   revalidatePath("/admin/missions");
-  const message = conflictsWarn.length ? `Mission enregistrée. Attention : chevauchement avec ${conflictsWarn.join(", ")}.` : "Mission enregistrée.";
+  const message = [
+    "Mission enregistrée.",
+    conflictsWarn.length ? `Attention : chevauchement avec ${conflictsWarn.join(", ")}.` : "",
+    balance ? `Prestation commencée : solde de ${fcfa(balance.rest)} demandé au client (${balance.doc} ${balance.number}).` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return { ok: true, message, redirectTo: id ? undefined : `/admin/missions/${missionId}` };
 });
 
