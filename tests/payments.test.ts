@@ -4,7 +4,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 
 import { eq } from "drizzle-orm";
 import { getDb, schema, type DB } from "@/server/db";
-import { dueOf, recordIncoming } from "@/server/payments";
+import { dueOf, recordIncoming, requireBalanceOnStart } from "@/server/payments";
 import { renderReceiptPdf } from "@/server/pdf";
 import { discountForTarget } from "@/lib/negotiation";
 import { computeDocTotals } from "@/lib/totals";
@@ -79,5 +79,18 @@ describe("acompte, solde et reçu", () => {
       settings: DEFAULT_SETTINGS,
     });
     expect(Buffer.from(pdf.slice(0, 5)).toString()).toBe("%PDF-");
+  });
+
+  it("au démarrage de la prestation, le solde complet est demandé une seule fois", async () => {
+    const stamp = Date.now();
+    const [r] = await db.insert(schema.requests).values({ reference: `DEM-TEST-${stamp}`, serviceType: "location", contactName: "Client test", email: "test@example.com", phone: "770000000" }).returning();
+    await db.update(schema.quotes).set({ requestId: r.id }).where(eq(schema.quotes.id, quoteId));
+    const [m] = await db.insert(schema.missions).values({ reference: `MIS-TEST-${stamp}`, requestId: r.id }).returning();
+    const due = await db.transaction((tx) => requireBalanceOnStart(tx, m, user.id));
+    expect(due).toMatchObject({ rest: 200_900 });
+    await db.transaction((tx) => requireBalanceOnStart(tx, m, user.id));
+    const asks = await db.select().from(schema.paymentRequests).where(eq(schema.paymentRequests.quoteId, quoteId));
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({ kind: "solde", amount: 200_900, status: "demandee" });
   });
 });

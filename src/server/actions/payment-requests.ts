@@ -147,6 +147,7 @@ export const declarePayment = roleAction(["client"], async (user, fd) => {
   const paidOn = dateOrNull(fd, "paidOn") ?? todayIso();
   if (paidOn > todayIso()) throw new UserError("La date de paiement ne peut pas être future.", { cause: "paidOn" });
   const proof = readProof(fd, method);
+  const kind = amount >= due.rest ? "solde" : ((await dueOf(db, ref))?.kind ?? due.kind);
   const docRef = due.doc === "facture" ? { invoiceId: due.id } : { quoteId: due.id };
   const docCond = due.doc === "facture" ? eq(schema.paymentRequests.invoiceId, due.id) : eq(schema.paymentRequests.quoteId, due.id);
   await db.transaction(async (tx) => {
@@ -155,8 +156,8 @@ export const declarePayment = roleAction(["client"], async (user, fd) => {
     const [open] = await tx.select().from(schema.paymentRequests).where(and(docCond, inArray(schema.paymentRequests.status, [...OPEN_REQUEST]))).limit(1);
     const declared = { status: "declaree", declaredAt: new Date(), declaredBy: user.id, declaredAmount: amount, method, transactionRef: [proof.reference, proof.proofUrl].filter(Boolean).join(" · ") || null, paidOn };
     const [row] = open
-      ? await tx.update(schema.paymentRequests).set(declared).where(eq(schema.paymentRequests.id, open.id)).returning({ id: schema.paymentRequests.id })
-      : await tx.insert(schema.paymentRequests).values({ ...docRef, customerId: due.customerId, kind: amount >= due.rest ? "solde" : due.kind, amount, ...declared }).returning({ id: schema.paymentRequests.id });
+      ? await tx.update(schema.paymentRequests).set({ ...declared, kind: open.kind === "solde" ? "solde" : kind }).where(eq(schema.paymentRequests.id, open.id)).returning({ id: schema.paymentRequests.id })
+      : await tx.insert(schema.paymentRequests).values({ ...docRef, customerId: due.customerId, kind, amount, ...declared }).returning({ id: schema.paymentRequests.id });
     const fileId = await storeProofFile(tx, proof.file, "payment_request", row.id, user.id);
     if (fileId) await tx.update(schema.paymentRequests).set({ proofFileId: fileId }).where(eq(schema.paymentRequests.id, row.id));
     await notifyStaff(tx, "invoices.manage", `Paiement déclaré : ${fcfa(amount)}`, `${user.fullName} · ${due.doc} ${due.number} — à vérifier puis confirmer`, due.doc === "facture" ? `/admin/factures/${due.id}` : `/admin/devis/${due.id}`);

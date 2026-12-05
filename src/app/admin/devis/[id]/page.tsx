@@ -243,24 +243,6 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
             )}
           </Card>
           <div className="space-y-6">
-            {sim?.result && <SimulationCard sim={sim} />}
-            {express && <ExpressCard p={express} />}
-          {circuit && <CircuitCard p={circuit} />}
-            {depositCard}
-            {q.status !== "refuse" && q.status !== "expire" && paymentCard}
-            {agentCard}
-            <DocNotesForm action={saveQuoteNotes} id={q.id} notes={q.notes} title="Conditions et remarques" hint="Modifiables à tout moment : le PDF du devis est mis à jour dès l'enregistrement." />
-            <RevisionsCard revisions={q.revisions} />
-            <Card title="Client">
-              <KeyValues
-                className="sm:grid-cols-1"
-                items={[
-                  ["Client", customer ? <a key="c" href={`/admin/clients/${customer.id}`} className="text-gold hover:underline">{customer.companyName ?? customer.fullName}</a> : "—"],
-                  ["E-mail", customer?.email ?? request?.email],
-                  ["Validité", q.validUntil ? fdate(q.validUntil) : null],
-                ]}
-              />
-            </Card>
             <Card title={q.status === "negociation" ? "Négociation en cours" : "Réponse du client"}>
               {q.status === "negociation" ? (
                 <NegotiationCard quote={q} expired={expired} validityDays={settings.finance.quoteValidityDays} />
@@ -304,6 +286,24 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
                   </ConfirmActionButton>
                 )}
               </div>
+            </Card>
+            {sim?.result && <SimulationCard sim={sim} />}
+            {express && <ExpressCard p={express} />}
+            {circuit && <CircuitCard p={circuit} />}
+            {depositCard}
+            {q.status !== "refuse" && q.status !== "expire" && paymentCard}
+            {agentCard}
+            <DocNotesForm action={saveQuoteNotes} id={q.id} notes={q.notes} title="Conditions et remarques" hint="Modifiables à tout moment : le PDF du devis est mis à jour dès l'enregistrement." />
+            <RevisionsCard revisions={q.revisions} />
+            <Card title="Client">
+              <KeyValues
+                className="sm:grid-cols-1"
+                items={[
+                  ["Client", customer ? <a key="c" href={`/admin/clients/${customer.id}`} className="text-gold hover:underline">{customer.companyName ?? customer.fullName}</a> : "—"],
+                  ["E-mail", customer?.email ?? request?.email],
+                  ["Validité", q.validUntil ? fdate(q.validUntil) : null],
+                ]}
+              />
             </Card>
           </div>
         </div>
