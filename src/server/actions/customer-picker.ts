@@ -40,8 +40,7 @@ export async function searchCustomers(query: string): Promise<CustomerOption[]> 
     ? and(...words.map((w) => or(ilike(c.fullName, `%${w}%`), ilike(c.companyName, `%${w}%`), ilike(c.email, `%${w}%`))!))
     : undefined;
   const byPhone: SQL | undefined = digits.length >= 3 ? sql`regexp_replace(coalesce(${c.phone}, ''), '[^0-9]', '', 'g') like ${`%${digits.length > 9 ? digits.slice(-9) : digits}%`}` : undefined;
-  const where = byText && byPhone ? or(byText, byPhone) : (byText ?? byPhone);
-  if (!where) return [];
+  const where = byText && byPhone ? or(byText, byPhone) : (byText ?? byPhone ?? or(ilike(c.fullName, `%${q}%`), ilike(c.companyName, `%${q}%`), ilike(c.email, `%${q}%`)));
   const starts = `${q.toLowerCase()}%`;
   const rows = await db
     .select(columns)

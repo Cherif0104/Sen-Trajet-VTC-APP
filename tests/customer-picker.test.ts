@@ -30,6 +30,11 @@ describe("sélecteur de client", () => {
     }
   });
 
+  it("ne renvoie pas une liste vide pour une saisie courte", async () => {
+    await db.insert(schema.customers).values({ fullName: "Garage 78 Picker", phone: "+221 33 800 11 22", status: "prospect" });
+    expect((await searchCustomers("78")).map((o) => o.label)).toContain("Garage 78 Picker");
+  });
+
   it("trouve par nom, société et e-mail, mots dans le désordre", async () => {
     for (const q of ["fall awa", "Baobab", "awa.picker@", "Picker Baobab"]) {
       const r = await searchCustomers(q);
