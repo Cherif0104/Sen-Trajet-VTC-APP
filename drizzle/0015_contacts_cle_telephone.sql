@@ -1,0 +1,2 @@
+ALTER TABLE "customers" ADD COLUMN "phone_key" text GENERATED ALWAYS AS (case when length(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')) >= 9 then right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9) end) STORED;--> statement-breakpoint
+CREATE INDEX "customers_phone_key_idx" ON "customers" USING btree ("phone_key");

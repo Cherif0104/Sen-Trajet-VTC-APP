@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { autoSpaceAccess } from "../access";
 import { getDb, schema } from "../db";
 import { audit, notifyUser, queueEmail } from "../core";
+import { findCustomer } from "../customers";
 import { emailLayout } from "../email";
 import { adminAction, buttonAction, dateOrNull, oneOf, req, str, UserError } from "../admin/util";
 import { ACCOUNT_TYPES, DOC_STATUSES, MESSAGE_STATUSES, OWNER_STATUSES, SUBMISSION_STATUSES, submissionStatusLabel } from "@/lib/domain";
@@ -34,15 +35,16 @@ export const saveCustomer = adminAction("customers.manage", async (user, fd) => 
     notes: str(fd, "notes"),
     updatedAt: new Date(),
   };
+  const dup = await findCustomer(db, { email, phone: data.phone }, id);
+  if (dup) {
+    const same = email && dup.email === email ? "cet e-mail" : "ce numéro de téléphone";
+    throw new UserError(`${dup.companyName ?? dup.fullName} a déjà une fiche avec ${same} : une personne ne doit avoir qu'une fiche. Ouvrez-la depuis la liste des clients.`, { cause: email && dup.email === email ? "email" : "phone" });
+  }
   if (id) {
     await db.update(schema.customers).set(data).where(eq(schema.customers.id, id));
     await audit(user.id, "customer.update", "customer", id);
     revalidatePath(`/admin/clients/${id}`);
     return { ok: true, message: "Fiche client enregistrée." };
-  }
-  if (email) {
-    const [dup] = await db.select({ id: schema.customers.id }).from(schema.customers).where(eq(schema.customers.email, email)).limit(1);
-    if (dup) throw new UserError("Un client existe déjà avec cet e-mail.", { cause: "email" });
   }
   const [row] = await db.insert(schema.customers).values({ ...data, source: "back_office" }).returning({ id: schema.customers.id });
   await audit(user.id, "customer.create", "customer", row.id);

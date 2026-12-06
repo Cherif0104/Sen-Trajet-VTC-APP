@@ -40,7 +40,15 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
   ]);
   return (
     <>
-      <PageHeader title="Clients (CRM)" description={`${total} client(s)`} actions={<ButtonLink href="/admin/clients/nouveau">Nouveau client</ButtonLink>} />
+      <PageHeader title="Clients (CRM)" description={`${total} client(s)`} actions={
+          <>
+            <ButtonLink href="/admin/clients/import" variant="outline">
+              Importer des contacts
+            </ButtonLink>
+            <ButtonLink href="/admin/clients/nouveau">Nouveau client</ButtonLink>
+          </>
+        }
+      />
       <FilterBar action="/admin/clients" q={q} placeholder="Nom, structure, e-mail, téléphone…">
         <FilterSelect name="type" value={type} options={ACCOUNT_TYPES} placeholder="Tous les types" />
         <FilterSelect name="status" value={status} options={CUSTOMER_STATUSES} placeholder="Prospects et clients" />

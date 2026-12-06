@@ -7,6 +7,7 @@ import { sendQueuedEmail } from "./email";
 import { STAFF_ROLES } from "@/lib/domain";
 import { can, type Permission } from "@/lib/permissions";
 import { DRAFT_PREFIX } from "@/lib/file-names";
+import { findCustomer } from "./customers";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 type Conn = DB | Tx;
@@ -118,15 +119,20 @@ export async function linkCustomer(
   },
 ): Promise<string> {
   const email = input.email.toLowerCase();
-  const existing = input.userId
+  let existing = input.userId
     ? await conn.select().from(schema.customers).where(eq(schema.customers.userId, input.userId)).limit(1)
     : await conn.select().from(schema.customers).where(eq(schema.customers.email, email)).limit(1);
+  if (!existing[0]) {
+    const byPhone = await findCustomer(conn, { phone: input.phone });
+    if (byPhone && (!byPhone.userId || byPhone.userId === input.userId)) existing = [byPhone];
+  }
   if (existing[0]) {
     const c = existing[0];
     await conn
       .update(schema.customers)
       .set({
         phone: c.phone ?? input.phone,
+        email: c.email ?? email,
         companyName: c.companyName ?? input.companyName ?? null,
         userId: c.userId ?? input.userId ?? null,
         updatedAt: new Date(),

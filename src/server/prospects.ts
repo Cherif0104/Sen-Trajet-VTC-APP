@@ -1,5 +1,6 @@
 import "server-only";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { findCustomer } from "@/server/customers";
 import { getDb, schema } from "@/server/db";
 import { UserError, oneOf, str } from "@/server/admin/util";
 import { ACCOUNT_TYPES } from "@/lib/domain";
@@ -15,9 +16,14 @@ export async function prospectFrom(fd: FormData, source: string): Promise<string
   if (!phone && !email) throw new UserError("Indiquez au moins un téléphone ou un e-mail pour recontacter le prospect.", { cause: "phone" });
   if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new UserError("E-mail invalide.", { cause: "email" });
   const db = await getDb();
-  const conds = [email ? eq(schema.customers.email, email) : undefined, phone ? eq(schema.customers.phone, phone) : undefined].filter((c) => c !== undefined);
-  const [found] = await db.select({ id: schema.customers.id }).from(schema.customers).where(or(...conds)).limit(1);
-  if (found) return found.id;
+  const found = await findCustomer(db, { email, phone });
+  if (found) {
+    await db
+      .update(schema.customers)
+      .set({ email: found.email ?? email, phone: found.phone ?? phone, companyName: found.companyName ?? str(fd, "companyName"), updatedAt: new Date() })
+      .where(eq(schema.customers.id, found.id));
+    return found.id;
+  }
   const [c] = await db
     .insert(schema.customers)
     .values({

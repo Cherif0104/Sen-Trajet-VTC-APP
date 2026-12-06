@@ -392,6 +392,10 @@ export const customers = pgTable(
     companyName: text("company_name"),
     email: text("email"),
     phone: text("phone"),
+    /** 9 derniers chiffres du téléphone, pour reconnaître une même personne quel que soit le format saisi. */
+    phoneKey: text("phone_key").generatedAlwaysAs(
+      sql`case when length(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')) >= 9 then right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9) end`,
+    ),
     city: text("city"),
     address: text("address"),
     source: text("source").notNull().default("site"),
@@ -402,7 +406,7 @@ export const customers = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("customers_email_idx").on(t.email), index("customers_phone_idx").on(t.phone)],
+  (t) => [index("customers_email_idx").on(t.email), index("customers_phone_idx").on(t.phone), index("customers_phone_key_idx").on(t.phoneKey)],
 );
 
 export const requests = pgTable(

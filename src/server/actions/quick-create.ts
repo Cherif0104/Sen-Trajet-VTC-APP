@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, or } from "drizzle-orm";
 import { assertPermission } from "@/server/auth";
 import { autoSpaceAccess } from "../access";
 import { getDb, schema } from "@/server/db";
 import { audit } from "@/server/core";
+import { findCustomer } from "@/server/customers";
 import { UserError, int, oneOf, str } from "@/server/admin/util";
 import { ACCOUNT_TYPES, SUPPLIER_CATEGORIES, VEHICLE_OWNERSHIP } from "@/lib/domain";
 import { QUICK_KINDS, type QuickKind } from "@/lib/quick-create";
@@ -27,8 +27,7 @@ export async function quickCreate(kind: QuickKind, fd: FormData): Promise<Result
       const companyName = str(fd, "companyName");
       if (!fullName) throw new UserError("Indiquez le nom du client.");
       if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new UserError("E-mail invalide.");
-      const conds = [email ? eq(schema.customers.email, email) : undefined, phone ? eq(schema.customers.phone, phone) : undefined].filter((c) => c !== undefined);
-      const [found] = conds.length ? await db.select().from(schema.customers).where(or(...conds)).limit(1) : [];
+      const found = await findCustomer(db, { email, phone });
       if (found) return { ok: true, existed: true, option: { value: found.id, label: [found.companyName, found.fullName, found.email].filter(Boolean).join(" · ") } };
       const [c] = await db
         .insert(schema.customers)
