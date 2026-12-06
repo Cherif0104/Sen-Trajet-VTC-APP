@@ -6,11 +6,12 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { NextStep } from "@/components/app/next-step";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { customerOptions, staffOptions } from "@/server/queries/admin";
+import { staffOptions } from "@/server/queries/admin";
 import { attachRequestToCustomer, changeRequestStatus, updateRequestInternal } from "@/server/actions/admin-commercial";
 import { accountTypeLabel, INVOICE_STATUSES, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, requestStatusLabel, serviceLabel } from "@/lib/domain";
 import { fcfa, fdate, fdatetime, telLink, waLink } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { CustomerField } from "@/components/app/customer-field";
 
 export default async function AdminRequestDetail({ params }: PageProps<"/admin/demandes/[id]">) {
   const user = await requirePermission("requests.manage");
@@ -20,7 +21,7 @@ export default async function AdminRequestDetail({ params }: PageProps<"/admin/d
   const [r] = await db.select().from(schema.requests).where(eq(schema.requests.id, id)).limit(1);
   if (!r) notFound();
 
-  const [history, quotes, missions, invoices, staff, customers, vehicle, category, customer] = await Promise.all([
+  const [history, quotes, missions, invoices, staff, vehicle, category, customer] = await Promise.all([
     db
       .select({ h: schema.requestHistory, by: schema.users.fullName })
       .from(schema.requestHistory)
@@ -31,7 +32,6 @@ export default async function AdminRequestDetail({ params }: PageProps<"/admin/d
     db.select().from(schema.missions).where(eq(schema.missions.requestId, id)).orderBy(asc(schema.missions.startAt)),
     db.select().from(schema.invoices).where(eq(schema.invoices.requestId, id)).orderBy(asc(schema.invoices.createdAt)),
     staffOptions(),
-    customerOptions(),
     r.vehicleId ? db.select().from(schema.vehicles).where(eq(schema.vehicles.id, r.vehicleId)).then((x) => x[0]) : undefined,
     r.categoryId ? db.select().from(schema.categories).where(eq(schema.categories.id, r.categoryId)).then((x) => x[0]) : undefined,
     r.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, r.customerId)).then((x) => x[0]) : undefined,
@@ -110,7 +110,7 @@ export default async function AdminRequestDetail({ params }: PageProps<"/admin/d
             <ActionForm action={attachRequestToCustomer} className="mt-5 flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-end">
               <input type="hidden" name="id" value={r.id} />
               <div className="min-w-0 flex-1">
-                <SelectField name="customerId" create="client" label="Rattacher à une autre fiche client" options={customers} placeholder="Choisir un client" defaultValue={r.customerId ?? ""} />
+                <CustomerField label="Rattacher à une autre fiche client" defaultValue={r.customerId} />
               </div>
               <SubmitButton variant="outline">Rattacher</SubmitButton>
             </ActionForm>

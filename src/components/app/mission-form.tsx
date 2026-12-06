@@ -1,6 +1,7 @@
 import { ActionForm, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { saveMission } from "@/server/actions/admin-commercial";
 import { MISSION_KINDS, MISSION_STATUSES } from "@/lib/domain";
+import { CustomerField } from "@/components/app/customer-field";
 
 type Opt = { value: string; label: string };
 const local = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 16) : "");
@@ -30,7 +31,7 @@ export function MissionForm({
     mileageEnd: number | null;
     notes: string | null;
   };
-  options: { customers: Opt[]; vehicles: Opt[]; drivers: Opt[]; contracts?: Opt[] };
+  options: { vehicles: Opt[]; drivers: Opt[]; contracts?: Opt[] };
   defaults?: Partial<{ kind: string; requestId: string; customerId: string; vehicleId: string; driverId: string; startAt: string; endAt: string; pickup: string; destination: string; notes: string; expectedRevenue: number }>;
 }) {
   return (
@@ -40,7 +41,7 @@ export function MissionForm({
       <div className="grid gap-4 md:grid-cols-2">
         <SelectField name="kind" label="Type d'exploitation" options={MISSION_KINDS} defaultValue={mission?.kind ?? defaults.kind ?? "location"} />
         <SelectField name="contractId" label="Contrat de mise à disposition" options={options.contracts ?? []} placeholder="Aucun (hors contrat)" defaultValue={mission?.contractId ?? ""} hint="Pour les missions d'entreprise : le client du contrat est repris." />
-        <SelectField name="customerId" create="client" label="Client" hint="Facultatif pour un voyage commercial sans réservation." options={options.customers} placeholder="Aucun client lié" defaultValue={mission?.customerId ?? defaults.customerId ?? ""} />
+        <CustomerField label="Client" hint="Facultatif pour un voyage commercial sans réservation." defaultValue={mission?.customerId ?? defaults.customerId} />
         <SelectField name="status" label="Statut" options={MISSION_STATUSES} defaultValue={mission?.status ?? "planifiee"} />
         <TextField name="startAt" type="datetime-local" label="Début (heure de Dakar)" required defaultValue={local(mission?.startAt) || defaults.startAt} />
         <TextField name="endAt" type="datetime-local" label="Fin prévue" defaultValue={local(mission?.endAt) || defaults.endAt} />

@@ -118,6 +118,7 @@ export const saveQuote = adminAction("quotes.manage", async (user, fd) => {
     if (!data.customerId) throw new UserError("Sélectionnez un client.", { cause: "customerId" });
     const revision = revisionOf(q, user, str(fd, "reason"));
     await db.update(schema.quotes).set({ ...data, revisions: [...q.revisions, revision] }).where(eq(schema.quotes.id, id));
+    if (q.status === "accepte") await markCustomerClient(db, data.customerId);
     await audit(user.id, "quote.revise", "quote", id, { reason: revision.reason, before: q.total, after: data.total });
     revalidatePath(`/admin/devis/${id}`);
     revalidatePath("/espace", "layout");

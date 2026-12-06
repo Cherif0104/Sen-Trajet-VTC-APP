@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { ArrowDown, ArrowUp, ExternalLink, Star } from "lucide-react";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { Card, PageHeader, StatusBadge } from "@/components/app/ui";
@@ -13,7 +13,7 @@ import { can } from "@/lib/permissions";
 import { RelatedLinks } from "@/components/app/related-links";
 import { closedMissionResults } from "@/server/missions";
 import { getDb, schema } from "@/server/db";
-import { customerOptions, ownerOptions, supplierOptions } from "@/server/queries/admin";
+import { ownerOptions, supplierOptions } from "@/server/queries/admin";
 import { vehicleFormOptions } from "@/server/queries/catalog-admin";
 import { availabilityFor } from "@/server/availability";
 import { availabilityLabel, isBookable, reviewSummary, UNAVAILABILITY_REASONS, unavailabilityReasonLabel, VEHICLE_VIEWS } from "@/lib/catalog";
@@ -30,6 +30,7 @@ import {
 } from "@/server/actions/admin-fleet";
 import { CONTRACT_FOR_OWNERSHIP, CONTRACT_STATUSES, contractTypeLabel, vehicleOwnershipLabel, MAINTENANCE_STATUSES, maintenanceTypeLabel, MISSION_STATUSES, PUBLICATION_STATUSES } from "@/lib/domain";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
+import { CustomerField } from "@/components/app/customer-field";
 
 export default async function VehicleDetail({ params }: PageProps<"/admin/vehicules/[id]">) {
   const user = await requirePermission("vehicles.manage");
@@ -38,7 +39,7 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
   const db = await getDb();
   const [v] = await db.select().from(schema.vehicles).where(eq(schema.vehicles.id, id)).limit(1);
   if (!v) notFound();
-  const [{ categories, features }, owners, vf, images, maint, missions, suppliers, profile, results, unavail, customers, reviews, avail] = await Promise.all([
+  const [{ categories, features }, owners, vf, images, maint, missions, suppliers, profile, results, unavail, reviews, avail] = await Promise.all([
     vehicleFormOptions(),
     ownerOptions(),
     db.select({ id: schema.vehicleFeatures.featureId }).from(schema.vehicleFeatures).where(eq(schema.vehicleFeatures.vehicleId, id)),
@@ -49,10 +50,13 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
     db.select({ id: schema.pricingProfiles.id }).from(schema.pricingProfiles).where(eq(schema.pricingProfiles.vehicleId, id)).then((x) => x[0]),
     closedMissionResults({ vehicleId: id }),
     db.select().from(schema.vehicleUnavailability).where(eq(schema.vehicleUnavailability.vehicleId, id)).orderBy(desc(schema.vehicleUnavailability.startDate)).limit(20),
-    customerOptions(),
     db.select().from(schema.vehicleReviews).where(eq(schema.vehicleReviews.vehicleId, id)),
     availabilityFor([v]).then((m) => m.get(v.id) ?? "sur_reservation"),
   ]);
+  const linked = [...new Set(unavail.map((u) => u.customerId).filter((x): x is string => !!x))];
+  const customerNames = new Map(
+    (linked.length ? await db.select({ id: schema.customers.id, fullName: schema.customers.fullName, companyName: schema.customers.companyName }).from(schema.customers).where(inArray(schema.customers.id, linked)) : []).map((c) => [c.id, c.companyName ?? c.fullName]),
+  );
   const today = new Date().toISOString().slice(0, 10);
   const summary = reviewSummary(reviews.filter((r) => r.status === "publie"));
   const pendingReviews = reviews.filter((r) => r.status === "en_attente").length;
@@ -242,7 +246,7 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
                       {u.endDate !== u.startDate ? ` → ${fdate(u.endDate)}` : ""}
                       <span className="block text-xs text-muted-foreground">
                         {unavailabilityReasonLabel(u.reason)}
-                        {u.customerId ? ` · ${customers.find((c) => c.value === u.customerId)?.label ?? "client"}` : ""}
+                        {u.customerId ? ` · ${customerNames.get(u.customerId) ?? "client"}` : ""}
                         {u.note ? ` · ${u.note}` : ""}
                       </span>
                     </span>
@@ -262,7 +266,7 @@ export default async function VehicleDetail({ params }: PageProps<"/admin/vehicu
                   <TextField name="endDate" type="date" label="Au" />
                 </div>
                 <SelectField name="reason" label="Motif" options={UNAVAILABILITY_REASONS} defaultValue="maintenance" />
-                <SelectField name="customerId" label="Client professionnel (si affecté)" options={customers} placeholder="—" />
+                <CustomerField label="Client professionnel (si affecté)" create={false} />
                 <TextField name="note" label="Note interne" />
                 <SubmitButton size="sm" variant="outline" pendingLabel="…">
                   Enregistrer la période

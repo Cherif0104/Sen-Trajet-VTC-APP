@@ -3,7 +3,6 @@ import { InvoiceForm } from "@/components/app/invoice-form";
 import { Card, PageHeader } from "@/components/app/ui";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { customerOptions } from "@/server/queries/admin";
 import { getSettings } from "@/server/settings";
 import { serviceLabel } from "@/lib/domain";
 import { fdate, isoDayFromNow } from "@/lib/format";
@@ -18,9 +17,8 @@ export default async function NewInvoice({ searchParams }: PageProps<"/admin/fac
   const db = await getDb();
   const quoteId = uuid(sp.devis);
   const requestIdParam = uuid(sp.demande);
-  const [settings, customers, quote] = await Promise.all([
+  const [settings, quote] = await Promise.all([
     getSettings(),
-    customerOptions(),
     quoteId ? db.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId)).then((r) => r[0]) : undefined,
   ]);
   const requestId = quote?.requestId ?? requestIdParam;
@@ -37,7 +35,6 @@ export default async function NewInvoice({ searchParams }: PageProps<"/admin/fac
       />
       <Card>
         <InvoiceForm
-          customers={customers}
           defaults={{
             quoteId: quote?.id,
             requestId: request?.id,

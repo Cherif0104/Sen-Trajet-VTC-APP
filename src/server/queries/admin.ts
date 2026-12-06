@@ -189,16 +189,6 @@ export async function staffOptions() {
     .orderBy(asc(schema.users.fullName));
 }
 
-export async function customerOptions() {
-  const db = await getDb();
-  const rows = await db
-    .select({ id: schema.customers.id, fullName: schema.customers.fullName, companyName: schema.customers.companyName, email: schema.customers.email })
-    .from(schema.customers)
-    .orderBy(asc(schema.customers.fullName))
-    .limit(1000);
-  return rows.map((r) => ({ value: r.id, label: [r.companyName, r.fullName, r.email].filter(Boolean).join(" · ") }));
-}
-
 export async function vehicleOptions(includeArchived = false) {
   const db = await getDb();
   const rows = await db

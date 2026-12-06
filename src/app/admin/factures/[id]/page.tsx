@@ -10,7 +10,6 @@ import { requirePermission } from "@/server/auth";
 import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
-import { customerOptions } from "@/server/queries/admin";
 import { cancelInvoice, deleteDraftInvoice, issueInvoice, saveInvoiceNotes } from "@/server/actions/admin-finance";
 import { DocNotesForm, DocTotals, RevisionsCard } from "@/components/app/doc-extras";
 import { InvoicePayment, InvoiceSchedule, InvoiceShare } from "@/components/app/billing-forms";
@@ -34,10 +33,9 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
   const db = await getDb();
   const [inv] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id)).limit(1);
   if (!inv) notFound();
-  const [customer, payments, customers, quote, request, mission, collected] = await Promise.all([
+  const [customer, payments, quote, request, mission, collected] = await Promise.all([
     inv.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, inv.customerId)).then((r) => r[0]) : undefined,
     db.select().from(schema.payments).where(eq(schema.payments.invoiceId, id)).orderBy(desc(schema.payments.paidAt)),
-    inv.status !== "annulee" ? customerOptions() : Promise.resolve([]),
     inv.quoteId ? db.select({ id: schema.quotes.id, number: schema.quotes.number }).from(schema.quotes).where(eq(schema.quotes.id, inv.quoteId)).then((r) => r[0]) : undefined,
     inv.requestId ? db.select({ id: schema.requests.id, reference: schema.requests.reference }).from(schema.requests).where(eq(schema.requests.id, inv.requestId)).then((r) => r[0]) : undefined,
     inv.missionId ? db.select({ id: schema.missions.id, reference: schema.missions.reference }).from(schema.missions).where(eq(schema.missions.id, inv.missionId)).then((r) => r[0]) : undefined,
@@ -118,7 +116,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
       {draft ? (
         <div className="space-y-4">
           <Card title="Modifier le brouillon">
-            <InvoiceForm invoice={inv} customers={customers} defaults={{ taxRate: inv.taxRate }} />
+            <InvoiceForm invoice={inv} defaults={{ taxRate: inv.taxRate }} />
           </Card>
           {payments.length > 0 && (
             <Card title="Acomptes déjà reçus">
@@ -176,7 +174,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
                   Le numéro reste le même ; la version précédente et le motif sont gardés dans l&apos;historique. Le PDF et le lien du client sont mis à jour aussitôt.
                   {inv.amountPaid > 0 ? ` Le nouveau total ne peut pas être inférieur aux ${fcfa(inv.amountPaid)} déjà réglés.` : ""}
                 </p>
-                <InvoiceForm invoice={inv} customers={customers} defaults={{ taxRate: inv.taxRate }} />
+                <InvoiceForm invoice={inv} defaults={{ taxRate: inv.taxRate }} />
               </details>
             )}
           </Card>

@@ -19,6 +19,7 @@ import {
 import { ACCOUNT_TYPES } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { simulate, type PricingProfile } from "@/lib/pricing";
+import { CustomerField } from "@/components/app/customer-field";
 
 type Profile = PricingProfile & { notes?: string | null; dayPriceDakar?: number | null; dayPriceOutside?: number | null };
 
@@ -149,7 +150,6 @@ export function PricingProfileForm({
 }
 
 type Vehicle = { id: string; label: string; profile: Profile | null };
-type Customer = { value: string; label: string };
 
 const ROUNDING = [
   { value: "0", label: "Aucun arrondi" },
@@ -160,13 +160,11 @@ const ROUNDING = [
 
 export function QuoteSimulator({
   vehicles,
-  customers,
   taxRate,
   initialVehicleId,
   initialCustomerId,
 }: {
   vehicles: Vehicle[];
-  customers: Customer[];
   taxRate: number;
   initialVehicleId?: string;
   initialCustomerId?: string;
@@ -432,13 +430,7 @@ export function QuoteSimulator({
             </Button>
           </div>
           {existing ? (
-            <SelectField
-              name="customerId"
-              label="Client ou prospect"
-              options={customers}
-              placeholder="Choisir"
-              defaultValue={initialCustomerId ?? ""}
-            />
+            <CustomerField label="Client ou prospect" create={false} defaultValue={initialCustomerId} />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField name="fullName" label="Nom et prénom" required />

@@ -3,6 +3,7 @@ import { ActionForm, CheckboxField, SelectField, SubmitButton, TextAreaField, Te
 import { saveContract } from "@/server/actions/admin-finance";
 import { CONTRACT_STATUSES, CONTRACT_TYPES } from "@/lib/domain";
 import type { schema } from "@/server/db";
+import { CustomerField } from "@/components/app/customer-field";
 
 type Opt = { value: string; label: string };
 
@@ -12,7 +13,7 @@ export function ContractForm({
   defaults = {},
 }: {
   contract?: typeof schema.contracts.$inferSelect;
-  options: { customers: Opt[]; owners: Opt[]; vehicles: Opt[]; suppliers: Opt[]; employees: Opt[] };
+  options: { owners: Opt[]; vehicles: Opt[]; suppliers: Opt[]; employees: Opt[] };
   defaults?: { type?: string; ownerId?: string; customerId?: string; supplierId?: string; vehicleId?: string; employeeId?: string };
 }) {
   const c = contract;
@@ -23,7 +24,7 @@ export function ContractForm({
         <SelectField name="type" label="Type de contrat" options={CONTRACT_TYPES} defaultValue={c?.type ?? defaults.type ?? "client"} />
         <SelectField name="status" label="Statut" options={CONTRACT_STATUSES} defaultValue={c?.status ?? "brouillon"} />
         <TextField name="title" label="Intitulé" required defaultValue={c?.title} placeholder="Ex. Contrat de mise à disposition — Toyota Hiace" className="sm:col-span-2" />
-        <SelectField name="customerId" create="client" label="Client (contrat client ou corporate)" options={options.customers} placeholder="—" defaultValue={c?.customerId ?? defaults.customerId ?? ""} />
+        <CustomerField label="Client (contrat client ou corporate)" defaultValue={c?.customerId ?? defaults.customerId} />
         <SelectField name="ownerId" create="proprietaire" label="Propriétaire (partenariat)" options={options.owners} placeholder="—" defaultValue={c?.ownerId ?? defaults.ownerId ?? ""} />
         <SelectField name="supplierId" create="fournisseur" label="Fournisseur (location, ou vendeur pour une acquisition)" options={options.suppliers} placeholder="—" defaultValue={c?.supplierId ?? defaults.supplierId ?? ""} />
         <SelectField name="employeeId" label="Salarié (contrat de travail)" options={options.employees} placeholder="—" defaultValue={c?.employeeId ?? defaults.employeeId ?? ""} />

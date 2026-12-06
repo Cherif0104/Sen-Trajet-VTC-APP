@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ClipboardPaste, History, Sparkles, Store } from "lucide-react";
 import { ActionForm, FormField, SelectField, SubmitButton, TextAreaField, TextField, useFormState } from "@/components/forms";
@@ -17,6 +17,8 @@ import { routeKey } from "@/lib/mission-result";
 import { cn } from "@/lib/utils";
 import { PartnerClause } from "@/components/app/partner-clause";
 import type { PriceHistory } from "@/server/queries/market";
+import { CustomerField } from "@/components/app/customer-field";
+import { matchCustomer, type CustomerOption } from "@/server/actions/customer-picker";
 
 export function MarketRateForm({ rate, onDone }: { rate?: MarketRate & { notes?: string | null }; onDone?: () => void }) {
   return (
@@ -48,7 +50,6 @@ export function MarketRateForm({ rate, onDone }: { rate?: MarketRate & { notes?:
 }
 
 type Vehicle = { id: string; label: string; profile: (PricingProfile & { dayPriceDakar?: number | null; dayPriceOutside?: number | null }) | null };
-type Customer = { id: string; name: string; phone: string | null; email: string | null; type: string };
 
 type Fields = {
   fullName: string;
@@ -126,7 +127,7 @@ function fromParsed(p: ParsedRequest, vehicles: Vehicle[]): Fields {
   };
 }
 
-type ExpressProps = { rates: MarketRate[]; history: PriceHistory; vehicles: Vehicle[]; customers: Customer[]; taxRate: number; partnerClause: string; canSaveDefaults: boolean };
+type ExpressProps = { rates: MarketRate[]; history: PriceHistory; vehicles: Vehicle[]; taxRate: number; partnerClause: string; canSaveDefaults: boolean };
 
 export function ExpressQuote(props: ExpressProps) {
   return (
@@ -136,7 +137,7 @@ export function ExpressQuote(props: ExpressProps) {
   );
 }
 
-function ExpressBody({ rates, history, vehicles, customers, taxRate, partnerClause, canSaveDefaults }: ExpressProps) {
+function ExpressBody({ rates, history, vehicles, taxRate, partnerClause, canSaveDefaults }: ExpressProps) {
   const state = useFormState();
   const [message, setMessage] = useState("");
   const [f, setF] = useState<Fields>(EMPTY);
@@ -150,6 +151,28 @@ function ExpressBody({ rates, history, vehicles, customers, taxRate, partnerClau
   const [deposit, setDeposit] = useState("0");
   const [fuel, setFuel] = useState("");
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setF((x) => ({ ...x, [k]: v }));
+  const [existing, setExisting] = useState<{ key: string; option: CustomerOption | null }>({ key: "", option: null });
+  const [chosen, setChosen] = useState<CustomerOption | null>(null);
+  const phoneDigits = digits(f.phone);
+  const email = f.email.trim().toLowerCase();
+  const lookup = { phone: phoneDigits.length >= 9 ? phoneDigits : "", email: /^\S+@\S+\.\S+$/.test(email) ? email : "" };
+  const lookupKey = lookup.phone || lookup.email ? `${lookup.phone}|${lookup.email}` : "";
+  const match = lookupKey && existing.key === lookupKey ? existing.option : null;
+
+  useEffect(() => {
+    if (!lookupKey) return;
+    const [phone, mail] = lookupKey.split("|");
+    let alive = true;
+    const t = setTimeout(() => {
+      matchCustomer({ phone, email: mail })
+        .then((option) => alive && setExisting({ key: lookupKey, option }))
+        .catch(() => alive && setExisting({ key: lookupKey, option: null }));
+    }, 300);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [lookupKey]);
 
   const analyse = (text = message) => {
     if (!text.trim()) return;
@@ -211,8 +234,6 @@ function ExpressBody({ rates, history, vehicles, customers, taxRate, partnerClau
   const placesAvg = placesHere.length ? Math.round(placesHere.reduce((s, h) => s + h.unitPrice * h.quantity, 0) / placesHere.reduce((s, h) => s + h.quantity, 0)) : null;
   const pastQuotes = f.origin || f.destination ? history.quotes.filter((q) => q.service === f.service && [key, reverse].includes(routeKey(q.origin, q.destination))).slice(0, 5) : [];
 
-  const match = customers.find((c) => (digits(f.phone).length >= 9 && digits(c.phone) === digits(f.phone)) || (f.email && c.email?.toLowerCase() === f.email.toLowerCase()));
-
   const pick = (r: MarketRate) => {
     setRateId(r.id);
     setDiscount(null);
@@ -253,16 +274,21 @@ function ExpressBody({ rates, history, vehicles, customers, taxRate, partnerClau
         <h2 className="font-semibold">2. Vérifiez la fiche</h2>
         {f.relayedBy && <p className="mt-1 text-sm text-muted-foreground">Message transmis par {f.relayedBy}.</p>}
         <input type="hidden" name="relayedBy" value={f.relayedBy} />
-        {match ? (
+        <CustomerField name="customerPick" label="Fiche existante (facultatif)" hint="Cherchez par nom, société ou téléphone si le client est déjà dans le carnet." create={false} className="mt-4 max-w-xl" onChange={setChosen} />
+        {(chosen ?? match) && <input type="hidden" name="customerId" value={(chosen ?? match)!.value} />}
+        {chosen ? (
           <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
-            Client déjà enregistré : <strong>{match.name}</strong>. Le devis lui sera rattaché.
-            <input type="hidden" name="customerId" value={match.id} />
+            Le devis sera rattaché à la fiche <strong>{chosen.label}</strong> ({chosen.status === "client" ? "client" : "prospect"}).
+          </p>
+        ) : match ? (
+          <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+            {match.status === "client" ? "Client" : "Prospect"} déjà enregistré : <strong>{match.label}</strong>. Le devis lui sera rattaché.
           </p>
         ) : (
           analysed && f.fullName && <p className="mt-3 rounded-lg bg-mist p-3 text-sm">Nouveau contact : il sera enregistré comme prospect.</p>
         )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Nom du client" name="fullName" value={f.fullName} onChange={(v) => set("fullName", v)} required error={state?.errors?.fullName} />
+          <Field label="Nom du client" name="fullName" value={f.fullName} onChange={(v) => set("fullName", v)} required={!chosen} error={state?.errors?.fullName} />
           <Field label="Téléphone" name="phone" value={f.phone} onChange={(v) => set("phone", v)} inputMode="tel" error={state?.errors?.phone} />
           <Field label="E-mail" name="email" value={f.email} onChange={(v) => set("email", v)} inputMode="email" error={state?.errors?.email} />
           <Field label="Adresse" name="address" value={f.address} onChange={(v) => set("address", v)} />

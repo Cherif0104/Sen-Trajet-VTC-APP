@@ -2,7 +2,7 @@ import { PageHeader } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { CircuitCalculator } from "@/components/app/circuit-calculator";
 import { requirePermission } from "@/server/auth";
-import { customerOptions, supplierOptions } from "@/server/queries/admin";
+import { supplierOptions } from "@/server/queries/admin";
 import { pricingVehicles } from "@/server/queries/pricing";
 import { getSettings } from "@/server/settings";
 import { can } from "@/lib/permissions";
@@ -11,7 +11,7 @@ export const metadata = { title: "Circuits et groupes" };
 
 export default async function CircuitPage() {
   const user = await requirePermission("quotes.manage");
-  const [vehicles, customers, suppliers, settings] = await Promise.all([pricingVehicles(), customerOptions(), supplierOptions(), getSettings()]);
+  const [vehicles, suppliers, settings] = await Promise.all([pricingVehicles(), supplierOptions(), getSettings()]);
   return (
     <>
       <PageHeader
@@ -27,7 +27,6 @@ export default async function CircuitPage() {
       <CircuitCalculator
         vehicles={vehicles.map((v) => ({ id: v.id, label: `${v.brand} ${v.model}`, seats: v.seats, profile: v.profile }))}
         suppliers={suppliers}
-        customers={customers}
         defaults={settings.pricing}
         taxRate={settings.finance.taxRate}
         canSaveDefaults={can(user.role, "finance.manage")}

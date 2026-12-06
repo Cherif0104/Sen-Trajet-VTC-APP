@@ -1,17 +1,16 @@
-import { ActionForm, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
+import { ActionForm, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { LineItemsEditor } from "@/components/app/line-items-editor";
 import { saveQuote } from "@/server/actions/admin-commercial";
 import type { LineItem } from "@/server/db/schema";
+import { CustomerField } from "@/components/app/customer-field";
 
 export function QuoteForm({
   quote,
   requestId,
-  customers,
   defaults,
 }: {
   quote?: { id: string; customerId: string | null; items: LineItem[]; taxRate: number; discountPct?: number | null; discountAmount?: number; discountLabel?: string | null; status?: string; validUntil: string | null; notes: string | null };
   requestId?: string;
-  customers: { value: string; label: string }[];
   defaults: { customerId?: string | null; items?: LineItem[]; taxRate: number; discount?: { pct: number | null; amount: number; label: string | null } | null; validUntil: string; notes?: string };
 }) {
   const revising = !!quote?.status && quote.status !== "brouillon";
@@ -20,7 +19,7 @@ export function QuoteForm({
       {quote && <input type="hidden" name="id" value={quote.id} />}
       {requestId && <input type="hidden" name="requestId" value={requestId} />}
       <div className="grid gap-4 md:grid-cols-2">
-        <SelectField name="customerId" create="client" label="Client" required options={customers} placeholder="Choisir un client" defaultValue={quote?.customerId ?? defaults.customerId ?? ""} />
+        <CustomerField label="Client ou prospect" required hint="Le prospect devient client dès que le devis est accepté." defaultValue={quote?.customerId ?? defaults.customerId} />
         <TextField name="validUntil" type="date" label="Valable jusqu'au" defaultValue={quote?.validUntil ?? defaults.validUntil} />
       </div>
       <LineItemsEditor

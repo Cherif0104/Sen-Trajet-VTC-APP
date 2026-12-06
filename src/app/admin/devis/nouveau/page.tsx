@@ -3,7 +3,6 @@ import { QuoteForm } from "@/components/app/quote-form";
 import { Card, PageHeader } from "@/components/app/ui";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { customerOptions } from "@/server/queries/admin";
 import { getSettings } from "@/server/settings";
 import { serviceLabel } from "@/lib/domain";
 import { fdate, isoDayFromNow } from "@/lib/format";
@@ -16,9 +15,8 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/admin/d
   const requestId = typeof sp.demande === "string" && /^[0-9a-f-]{36}$/.test(sp.demande) ? sp.demande : undefined;
   const preCustomer = typeof sp.client === "string" ? sp.client : undefined;
   const db = await getDb();
-  const [settings, customers, request] = await Promise.all([
+  const [settings, request] = await Promise.all([
     getSettings(),
-    customerOptions(),
     requestId ? db.select().from(schema.requests).where(eq(schema.requests.id, requestId)).then((r) => r[0]) : undefined,
   ]);
   const validUntil = isoDayFromNow(settings.finance.quoteValidityDays);
@@ -36,7 +34,6 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/admin/d
       <Card>
         <QuoteForm
           requestId={request?.id}
-          customers={customers}
           defaults={{
             customerId: request?.customerId ?? preCustomer,
             items: label ? [{ label, quantity: 1, unitPrice: 0 }] : [],

@@ -15,7 +15,7 @@ import { SuperAdminBar } from "@/components/app/super-admin-bar";
 import { can } from "@/lib/permissions";
 import { getDb, schema } from "@/server/db";
 import { closedMissionResults, kmOf, missionOperations, missionParcels } from "@/server/missions";
-import { customerOptions, driverOptions, serviceContractOptions, vehicleOptions } from "@/server/queries/admin";
+import { driverOptions, serviceContractOptions, vehicleOptions } from "@/server/queries/admin";
 import { MISSION_KINDS, MISSION_STATUSES } from "@/lib/domain";
 import { missionResult, routeKey } from "@/lib/mission-result";
 import { fcfa, fdate, fdatetime } from "@/lib/format";
@@ -27,8 +27,7 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
   const db = await getDb();
   const [m] = await db.select().from(schema.missions).where(eq(schema.missions.id, id)).limit(1);
   if (!m) notFound();
-  const [customers, vehicles, drivers, contracts, ops, r, closer, contract, parcels, invoice] = await Promise.all([
-    customerOptions(),
+  const [vehicles, drivers, contracts, ops, r, closer, contract, parcels, invoice] = await Promise.all([
     vehicleOptions(true),
     driverOptions(),
     serviceContractOptions(),
@@ -164,7 +163,7 @@ export default async function MissionDetail({ params }: PageProps<"/admin/missio
         )}
         <Card title="Fiche de mission">
           {open ? (
-            <MissionForm mission={m} options={{ customers, vehicles, drivers, contracts }} />
+            <MissionForm mission={m} options={{ vehicles, drivers, contracts }} />
           ) : (
             <p className="text-sm text-muted-foreground">Mission clôturée : la fiche n&apos;est plus modifiable.</p>
           )}

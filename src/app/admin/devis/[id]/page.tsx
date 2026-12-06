@@ -8,7 +8,7 @@ import { NextStep } from "@/components/app/next-step";
 import { accessReminder, autoSpaceAccess } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { agentOptions, customerOptions } from "@/server/queries/admin";
+import { agentOptions } from "@/server/queries/admin";
 import { AgentRequest } from "@/components/app/agent-request";
 import { deleteQuote, duplicateQuote, saveQuoteNotes, sendQuote, setQuoteStatus } from "@/server/actions/admin-commercial";
 import { DocNotesForm, DocTotals, RevisionsCard } from "@/components/app/doc-extras";
@@ -33,7 +33,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
   const db = await getDb();
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id)).limit(1);
   if (!q) notFound();
-  const [customer, request, invoice, customers, mission, deposits] = await Promise.all([
+  const [customer, request, invoice, mission, deposits] = await Promise.all([
     q.customerId ? db.select().from(schema.customers).where(eq(schema.customers.id, q.customerId)).then((r) => r[0]) : undefined,
     q.requestId ? db.select().from(schema.requests).where(eq(schema.requests.id, q.requestId)).then((r) => r[0]) : undefined,
     db
@@ -41,7 +41,6 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
       .from(schema.invoices)
       .where(and(eq(schema.invoices.quoteId, q.id), ne(schema.invoices.status, "annulee")))
       .then((r) => r[0]),
-    customerOptions(),
     db
       .select({ id: schema.missions.id, reference: schema.missions.reference })
       .from(schema.missions)
@@ -185,7 +184,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
           {express && <ExpressCard p={express} />}
           {circuit && <CircuitCard p={circuit} />}
           <Card title="Modifier le brouillon">
-            <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
+            <QuoteForm quote={q} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
           </Card>
           {depositCard}
           {agentCard}
@@ -238,7 +237,7 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
               <details className="mt-5 rounded-xl border border-border p-3 open:pb-4">
                 <summary className="cursor-pointer text-sm font-semibold">Modifier le devis (lignes, remise, client, validité)</summary>
                 <p className="mt-2 mb-4 text-xs text-muted-foreground">La version précédente est gardée dans l&apos;historique. Renvoyez ensuite le devis pour que le client reçoive la nouvelle version.</p>
-                <QuoteForm quote={q} customers={customers} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
+                <QuoteForm quote={q} defaults={{ taxRate: q.taxRate, validUntil: q.validUntil ?? "" }} />
               </details>
             )}
           </Card>

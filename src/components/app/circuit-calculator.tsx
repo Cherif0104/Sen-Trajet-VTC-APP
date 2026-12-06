@@ -13,6 +13,7 @@ import { ACCOUNT_TYPES } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PartnerClause } from "@/components/app/partner-clause";
+import { CustomerField } from "@/components/app/customer-field";
 
 type Profile = {
   vehicleCostPerDay: number;
@@ -81,7 +82,6 @@ function toVehicleOption(o: Option, vehicles: Vehicle[]): VehicleOption | null {
 export function CircuitCalculator(props: {
   vehicles: Vehicle[];
   suppliers: { value: string; label: string }[];
-  customers: { value: string; label: string }[];
   defaults: { fuelPricePerLiter: number | null; driverNight: number | null; partnerClause: string };
   taxRate: number;
   canSaveDefaults: boolean;
@@ -93,7 +93,7 @@ export function CircuitCalculator(props: {
   );
 }
 
-function CircuitBody({ vehicles, suppliers, customers, defaults, taxRate, canSaveDefaults }: Parameters<typeof CircuitCalculator>[0]) {
+function CircuitBody({ vehicles, suppliers, defaults, taxRate, canSaveDefaults }: Parameters<typeof CircuitCalculator>[0]) {
   const state = useFormState();
   const priced = vehicles.filter((v) => v.profile && v.seats);
   const [routes, setRoutes] = useState<RouteRow[]>(() => [newRoute(["Dakar", "", "Dakar"])]);
@@ -544,7 +544,7 @@ function CircuitBody({ vehicles, suppliers, customers, defaults, taxRate, canSav
             </Button>
           </div>
           {existing ? (
-            <SelectField name="customerId" create="client" label="Client ou prospect" options={customers} placeholder="Choisir" />
+            <CustomerField label="Client ou prospect" create={false} />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField name="fullName" label="Nom et prénom" required />

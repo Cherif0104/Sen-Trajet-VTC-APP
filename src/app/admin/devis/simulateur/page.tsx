@@ -2,7 +2,6 @@ import { PageHeader } from "@/components/app/ui";
 import { ButtonLink } from "@/components/ui/button-link";
 import { QuoteSimulator } from "@/components/app/pricing-forms";
 import { requirePermission } from "@/server/auth";
-import { customerOptions } from "@/server/queries/admin";
 import { pricingVehicles } from "@/server/queries/pricing";
 import { getSettings } from "@/server/settings";
 
@@ -12,7 +11,7 @@ export default async function QuoteSimulatorPage({ searchParams }: PageProps<"/a
   await requirePermission("quotes.manage");
   const sp = await searchParams;
   const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : undefined);
-  const [vehicles, customers, settings] = await Promise.all([pricingVehicles(), customerOptions(), getSettings()]);
+  const [vehicles, settings] = await Promise.all([pricingVehicles(), getSettings()]);
   return (
     <>
       <PageHeader
@@ -30,7 +29,7 @@ export default async function QuoteSimulatorPage({ searchParams }: PageProps<"/a
           </>
         }
       />
-      <QuoteSimulator vehicles={vehicles.map((v) => ({ id: v.id, label: v.label, profile: v.profile }))} customers={customers} taxRate={settings.finance.taxRate} initialVehicleId={uuid(sp.vehicule)} initialCustomerId={uuid(sp.client)} />
+      <QuoteSimulator vehicles={vehicles.map((v) => ({ id: v.id, label: v.label, profile: v.profile }))} taxRate={settings.finance.taxRate} initialVehicleId={uuid(sp.vehicule)} initialCustomerId={uuid(sp.client)} />
     </>
   );
 }

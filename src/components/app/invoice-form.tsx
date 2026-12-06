@@ -1,15 +1,14 @@
-import { ActionForm, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
+import { ActionForm, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { LineItemsEditor } from "@/components/app/line-items-editor";
 import { saveInvoice } from "@/server/actions/admin-finance";
 import type { LineItem } from "@/server/db/schema";
+import { CustomerField } from "@/components/app/customer-field";
 
 export function InvoiceForm({
   invoice,
-  customers,
   defaults,
 }: {
   invoice?: { id: string; customerId: string | null; items: LineItem[]; taxRate: number; discountPct?: number | null; discountAmount?: number; discountLabel?: string | null; status?: string; dueAt: string | null; notes: string | null };
-  customers: { value: string; label: string }[];
   defaults: { customerId?: string | null; items?: LineItem[]; taxRate: number; discount?: { pct: number | null; amount: number; label: string | null } | null; dueAt?: string; notes?: string; quoteId?: string; requestId?: string };
 }) {
   const revising = !!invoice?.status && invoice.status !== "brouillon";
@@ -19,7 +18,7 @@ export function InvoiceForm({
       {defaults.quoteId && <input type="hidden" name="quoteId" value={defaults.quoteId} />}
       {defaults.requestId && <input type="hidden" name="requestId" value={defaults.requestId} />}
       <div className="grid gap-4 md:grid-cols-2">
-        <SelectField name="customerId" create="client" label="Client facturé" required options={customers} placeholder="Choisir un client" defaultValue={invoice?.customerId ?? defaults.customerId ?? ""} />
+        <CustomerField label="Client facturé" required defaultValue={invoice?.customerId ?? defaults.customerId} />
         <TextField name="dueAt" type="date" label="Date d'échéance" defaultValue={invoice?.dueAt ?? defaults.dueAt} />
       </div>
       <LineItemsEditor

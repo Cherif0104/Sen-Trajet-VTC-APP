@@ -12,7 +12,7 @@ import { ContractEventForm } from "@/components/app/contract-event-form";
 import { employeeOptions } from "@/server/queries/hr";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { customerOptions, ownerOptions, supplierOptions, vehicleOptions } from "@/server/queries/admin";
+import { ownerOptions, supplierOptions, vehicleOptions } from "@/server/queries/admin";
 import { payablesSituation } from "@/lib/schedule";
 import { scheduleAlerts } from "@/lib/contracts";
 import { CONTRACT_STATUSES, contractEventKindLabel } from "@/lib/domain";
@@ -28,8 +28,7 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
   if (!c) notFound();
   const payables =
     c.type === "fournisseur" ? await db.select().from(schema.payables).where(eq(schema.payables.contractId, c.id)).orderBy(asc(schema.payables.dueDate), asc(schema.payables.kind)) : [];
-  const [customers, owners, vehicles, suppliers, employees, events] = await Promise.all([
-    customerOptions(),
+  const [owners, vehicles, suppliers, employees, events] = await Promise.all([
     ownerOptions(),
     vehicleOptions(true),
     supplierOptions(),
@@ -86,7 +85,7 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
       )}
       <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <Card>
-          <ContractForm contract={c} options={{ customers, owners, vehicles, suppliers, employees }} />
+          <ContractForm contract={c} options={{ owners, vehicles, suppliers, employees }} />
         </Card>
         <Card title="Suivi du contrat">
           {events.length === 0 ? (
