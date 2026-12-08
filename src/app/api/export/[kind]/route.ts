@@ -30,7 +30,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/export/[kind]">)
       ...period,
       sections: [
         { title: "Chiffre d'affaires facture", rows: [["Total HT", formatMoney(t.billedHt)], ["TVA collectee", formatMoney(t.billedTax)], ["Total TTC", formatMoney(t.billedTtc)], ["Nombre de factures", String(r.invoices.length)]] },
-        { title: "Tresorerie", rows: [["Encaissements", formatMoney(t.cashIn)], ["Reversements proprietaires", formatMoney(t.payouts)], ["Depenses TTC", formatMoney(t.expTtc)], ["Solde", formatMoney(t.net)]] },
+        { title: "Tresorerie", rows: [["Encaissements (dont recettes de trajet)", formatMoney(t.cashIn + t.tripIn)], ["Reversements proprietaires", formatMoney(t.payouts)], ["Depenses payees TTC (dont sans justificatif)", formatMoney(t.expTtc)], ["Solde", formatMoney(t.net)]] },
         { title: "TVA (indicatif)", rows: [["TVA collectee", formatMoney(t.billedTax)], ["TVA deductible", formatMoney(t.expTax)], ["Solde", formatMoney(t.vatBalance)]] },
         { title: "Depenses par categorie", rows: r.byCategory.length ? r.byCategory.map(([c, a]) => [expenseCategoryLabel(c), formatMoney(a)] as [string, string]) : [["Aucune depense", "-"]] },
       ],

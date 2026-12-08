@@ -31,7 +31,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   ]);
   const c = { requests, messages, submissions, testimonials, overduePayables, approvals, todo, reviews };
 
-  type Item = NavSection["items"][number] & { perm: Permission };
+  type Item = NavSection["items"][number] & { perm: Permission | Permission[] };
+  const allowed = (perm: Permission | Permission[]) => (Array.isArray(perm) ? perm : [perm]).some((p) => can(user.role, p));
   const sections: { title?: string; items: Item[] }[] = [
     {
       items: [
@@ -50,9 +51,11 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         { href: "/admin/devis/express", label: "Devis express", icon: "quick", perm: "quotes.manage" },
         { href: "/admin/devis/simulateur", label: "Simulateur de devis", icon: "profit", perm: "quotes.manage" },
         { href: "/admin/devis/circuit", label: "Circuits et groupes", icon: "destinations", perm: "quotes.manage" },
+        { href: "/admin/devis/marche", label: "Prix du marché", icon: "reports", perm: "quotes.manage" },
+        { href: "/admin/devis/tarifs", label: "Paramètres tarifaires", icon: "settings", perm: "quotes.manage" },
         { href: "/admin/missions", label: "Missions et trajets", icon: "missions", perm: "missions.manage" },
         { href: "/admin/colis", label: "Colis", icon: "parcels", perm: "missions.manage" },
-        { href: "/admin/rentabilite", label: "Rentabilité", icon: "profit", perm: "missions.manage" },
+        { href: "/admin/rentabilite", label: "Rentabilité", icon: "profit", perm: ["missions.manage", "reports.view"] },
         { href: "/admin/clients", label: "Clients (CRM)", icon: "customers", perm: "customers.manage" },
         { href: "/admin/messages", label: "Messages", icon: "inbox", badge: c?.messages, perm: "messages.manage" },
       ],
@@ -97,7 +100,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         { href: "/admin/contenu", label: "Contenus du site", icon: "content", perm: "content.manage" },
         { href: "/admin/actualites", label: "Actualités & annonces", icon: "news", perm: "content.manage" },
         { href: "/admin/destinations", label: "Destinations (SEO)", icon: "destinations", perm: "content.manage" },
-        { href: "/admin/partenaires", label: "Partenaires", icon: "partners", perm: "content.manage" },
+        { href: "/admin/partenaires", label: "Logos partenaires (site)", icon: "partners", perm: "content.manage" },
         { href: "/admin/temoignages", label: "Témoignages", icon: "testimonials", badge: c?.testimonials, perm: "content.manage" },
       ],
     },
@@ -113,7 +116,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   ];
 
   const visible: NavSection[] = sections
-    .map((s) => ({ title: s.title, items: s.items.filter((i) => can(user.role, i.perm)).map((i) => ({ href: i.href, label: i.label, icon: i.icon, badge: i.badge, exact: i.exact })) }))
+    .map((s) => ({ title: s.title, items: s.items.filter((i) => allowed(i.perm)).map((i) => ({ href: i.href, label: i.label, icon: i.icon, badge: i.badge, exact: i.exact })) }))
     .filter((s) => s.items.length > 0);
 
   const mobile = [

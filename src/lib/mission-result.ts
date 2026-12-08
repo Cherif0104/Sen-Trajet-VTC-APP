@@ -2,14 +2,15 @@ export type RevenueLine = { kind: string; amount: number };
 export type ExpenseLine = { category: string; amountTtc: number; status: string };
 
 /**
- * Bilan d'une mission à partir des opérations saisies. Les dépenses déclarées sans justificatif
- * sont comptées (l'argent est sorti) mais isolées pour pouvoir être régularisées ; les dépenses
- * rejetées sont exclues.
+ * Bilan d'une mission à partir des opérations saisies, avec la règle commune à toute la plateforme :
+ * l'argent sorti = dépenses validées + dépenses sans justificatif (isolées pour régularisation).
+ * Les dépenses en attente de validation sont présentées à part ; les dépenses rejetées sont exclues.
  */
 export function missionResult(revenues: RevenueLine[], expenses: ExpenseLine[], km: number | null) {
   const byRevenue: Record<string, number> = {};
   for (const r of revenues) byRevenue[r.kind] = (byRevenue[r.kind] ?? 0) + r.amount;
-  const counted = expenses.filter((e) => e.status !== "rejetee");
+  const counted = expenses.filter((e) => e.status === "validee" || e.status === "sans_justificatif");
+  const pending = expenses.filter((e) => e.status === "a_valider").reduce((s, e) => s + e.amountTtc, 0);
   const byExpense: Record<string, number> = {};
   for (const e of counted) byExpense[e.category] = (byExpense[e.category] ?? 0) + e.amountTtc;
   const revenue = revenues.reduce((s, r) => s + r.amount, 0);
@@ -23,6 +24,7 @@ export function missionResult(revenues: RevenueLine[], expenses: ExpenseLine[], 
     revenue,
     cost,
     unproven,
+    pending,
     fuel,
     net,
     margin: revenue > 0 ? Math.round((net / revenue) * 1000) / 10 : null,

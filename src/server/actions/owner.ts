@@ -1,5 +1,6 @@
 "use server";
 
+import { isCrossSite, CROSS_SITE } from "../admin/util";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
@@ -32,6 +33,7 @@ const submissionSchema = z.object({
 });
 
 export async function createSubmission(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   const user = await assertRole("proprietaire");
   const owner = await getOwnerForUser(user.id);
   if (!owner) return { ok: false, message: "Profil propriétaire introuvable. Contactez l'équipe." };
@@ -97,6 +99,7 @@ export async function createSubmission(_prev: ActionState, fd: FormData): Promis
 }
 
 export async function uploadSubmissionDocument(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   const user = await assertRole("proprietaire");
   const owner = await getOwnerForUser(user.id);
   const submissionId = String(fd.get("submissionId") ?? "");

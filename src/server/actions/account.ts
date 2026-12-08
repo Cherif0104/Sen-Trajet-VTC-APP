@@ -1,5 +1,6 @@
 "use server";
 
+import { isCrossSite, CROSS_SITE } from "../admin/util";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -12,6 +13,7 @@ import { myCustomerIds } from "../queries/client";
 import { fail, zodErrors, type ActionState } from "@/lib/action-state";
 
 export async function updateProfile(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   const user = await getCurrentUser();
   if (!user) return { ok: false, message: "Session expirée." };
   const parsed = z
@@ -57,6 +59,7 @@ export async function updateProfile(_prev: ActionState, fd: FormData): Promise<A
 }
 
 export async function changePassword(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   const user = await getCurrentUser();
   if (!user) return { ok: false, message: "Session expirée." };
   const current = String(fd.get("current") ?? "");
@@ -75,6 +78,7 @@ export async function changePassword(_prev: ActionState, fd: FormData): Promise<
 }
 
 export async function markAllNotificationsRead() {
+  if (await isCrossSite()) return;
   const user = await getCurrentUser();
   if (!user) return;
   const db = await getDb();
@@ -86,6 +90,7 @@ export async function markAllNotificationsRead() {
 }
 
 export async function respondToQuote(fd: FormData): Promise<{ ok: boolean; message: string }> {
+  if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
   const user = await assertRole("client");
   const quoteId = String(fd.get("quoteId") ?? "");
   const decision = fd.get("decision") === "accept" ? "accepte" : "refuse";
@@ -133,6 +138,7 @@ export async function respondToQuote(fd: FormData): Promise<{ ok: boolean; messa
 }
 
 export async function submitTestimonial(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   const user = await assertRole("client");
   const parsed = z
     .object({
@@ -159,11 +165,12 @@ export async function submitTestimonial(_prev: ActionState, fd: FormData): Promi
 
 /** Garder le mot de passe provisoire pour l'instant : la demande revient à la prochaine connexion. */
 export async function postponeFirstPassword(fd: FormData) {
+  if (await isCrossSite()) redirect("/connexion");
   const user = await getCurrentUser();
   if (!user) redirect("/connexion");
   const home = homeFor(user.role);
   const next = String(fd.get("next") ?? "");
-  const safe = next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/premiere-connexion") ? next : home;
+  const safe = next.startsWith(home) && !next.startsWith("//") ? next : home;
   await postponePasswordChange(user.id);
   await audit(user.id, "profile.password_postponed", "user", user.id);
   redirect(safe);

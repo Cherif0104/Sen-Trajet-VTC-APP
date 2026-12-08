@@ -1,5 +1,6 @@
 "use server";
 
+import { isCrossSite, CROSS_SITE } from "../admin/util";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { assertPermission } from "@/server/auth";
@@ -50,6 +51,7 @@ export async function previewContacts(list: unknown): Promise<{ ok: true; matche
  * seulement complétées sur les champs vides. Aucun accès à l'espace client n'est créé, aucun message envoyé.
  */
 export async function importContacts(list: unknown, fileName: string): Promise<{ ok: true; created: number; completed: number; unchanged: number; skipped: number } | { ok: false; message: string }> {
+  if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
   const user = await assertPermission("customers.manage");
   try {
     const contacts = sanitize(list);

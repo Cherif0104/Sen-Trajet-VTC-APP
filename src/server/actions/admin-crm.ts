@@ -182,6 +182,7 @@ export const integrateSubmission = buttonAction("owners.manage", async (user, fd
         transmission: s.transmission,
         seats: s.seats,
         ownerId: s.ownerId,
+        ownership: "proprietaire_partenaire",
         technicalStatus: "a_inspecter",
         publicationStatus: "brouillon",
       })

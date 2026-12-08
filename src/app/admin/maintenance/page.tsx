@@ -4,16 +4,18 @@ import { Card, EmptyState, FilterBar, FilterSelect, PageHeader, StatusBadge } fr
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { qOf, vehicleOptions } from "@/server/queries/admin";
+import { qOf, supplierOptions, vehicleOptions } from "@/server/queries/admin";
 import { deleteMaintenance, saveMaintenance } from "@/server/actions/admin-fleet";
-import { MAINTENANCE_STATUSES, MAINTENANCE_TYPES, maintenanceTypeLabel } from "@/lib/domain";
+import { MAINTENANCE_STATUSES, MAINTENANCE_TYPES, PAYMENT_METHODS, maintenanceTypeLabel } from "@/lib/domain";
 import { fcfa, fdate, num, isoDayFromNow } from "@/lib/format";
 
 export const metadata = { title: "Maintenance" };
 
 type Row = typeof schema.maintenance.$inferSelect;
 
-function MaintenanceFields({ m, vehicles, vehicleId }: { m?: Row; vehicles: { value: string; label: string }[]; vehicleId?: string }) {
+type Opt = { value: string; label: string };
+
+function MaintenanceFields({ m, vehicles, suppliers, vehicleId }: { m?: Row; vehicles: Opt[]; suppliers: Opt[]; vehicleId?: string }) {
   return (
     <>
       {m && <input type="hidden" name="id" value={m.id} />}
@@ -25,10 +27,17 @@ function MaintenanceFields({ m, vehicles, vehicleId }: { m?: Row; vehicles: { va
         <SelectField name="status" label="Statut" options={MAINTENANCE_STATUSES} defaultValue={m?.status ?? "planifie"} />
         <TextField name="completedDate" type="date" label="Réalisée le" defaultValue={m?.completedDate} />
         <TextField name="cost" type="number" label="Coût TTC (FCFA)" defaultValue={m?.cost} />
-        <TextField name="provider" label="Prestataire / garage" defaultValue={m?.provider} />
+        <SelectField name="supplierId" label="Garage enregistré (fournisseurs)" options={suppliers} placeholder="Aucun" defaultValue={m?.supplierId ?? ""} />
+        <TextField name="provider" label="Ou nom du prestataire" defaultValue={m?.provider} />
+        {!m?.expenseId && <SelectField name="paymentMethod" label="Moyen de paiement du coût" options={PAYMENT_METHODS} defaultValue="especes" />}
       </div>
       <TextAreaField name="notes" label="Notes" rows={2} defaultValue={m?.notes} />
-      <CheckboxField name="updateVehicleStatus" label="Mettre à jour l'état technique du véhicule (en cours → en maintenance, terminé → opérationnel)" defaultChecked />
+      {m?.expenseId ? (
+        <p className="text-xs text-muted-foreground">Coût déjà enregistré en dépense « entretien » (Finances).</p>
+      ) : (
+        <CheckboxField name="recordExpense" label="À la fin de l'intervention, enregistrer son coût en dépense « entretien » du véhicule (facture à joindre ensuite)" defaultChecked />
+      )}
+      <CheckboxField name="updateVehicleStatus" label="Mettre à jour l'état technique du véhicule (en cours → en maintenance ; terminé → opérationnel s'il n'a plus d'intervention en cours)" defaultChecked />
     </>
   );
 }
@@ -42,7 +51,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/admi
   const conds: SQL[] = [];
   if (vehicule) conds.push(eq(schema.maintenance.vehicleId, vehicule));
   if (status) conds.push(eq(schema.maintenance.status, status));
-  const [rows, vehicles] = await Promise.all([
+  const [rows, vehicles, suppliers] = await Promise.all([
     db
       .select({ m: schema.maintenance, brand: schema.vehicles.brand, model: schema.vehicles.model, plate: schema.vehicles.plate, mileage: schema.vehicles.mileage })
       .from(schema.maintenance)
@@ -51,6 +60,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/admi
       .orderBy(asc(schema.maintenance.status), desc(schema.maintenance.scheduledDate))
       .limit(300),
     vehicleOptions(),
+    supplierOptions(),
   ]);
   const today = isoDayFromNow(0);
   const soon = isoDayFromNow(15);
@@ -58,7 +68,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/admi
 
   return (
     <>
-      <PageHeader title="Maintenance & rappels" description="Entretiens, visites techniques, assurances. Les échéances à 15 jours apparaissent sur le tableau de bord." />
+      <PageHeader title="Maintenance & rappels" description="Entretiens, visites techniques, assurances. Une intervention en cours rend le véhicule indisponible au planning ; les échéances à 15 jours apparaissent sur le tableau de bord." />
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <div>
           <FilterBar action="/admin/maintenance" placeholder="">
@@ -92,7 +102,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/admi
                       </summary>
                       <div className="border-t border-border p-4">
                         <ActionForm action={saveMaintenance} className="space-y-4">
-                          <MaintenanceFields m={m} vehicles={vehicles} />
+                          <MaintenanceFields m={m} vehicles={vehicles} suppliers={suppliers} />
                           <div className="flex justify-between gap-2">
                             <ConfirmActionButton action={deleteMaintenance} fields={{ id: m.id }} confirm="Supprimer cette intervention ?" variant="ghost" className="text-destructive">
                               Supprimer
@@ -110,7 +120,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/admi
         </div>
         <Card title="Planifier une intervention" className="h-fit">
           <ActionForm action={saveMaintenance} className="space-y-4" resetOnSuccess>
-            <MaintenanceFields vehicles={vehicles} vehicleId={vehicule} />
+            <MaintenanceFields vehicles={vehicles} suppliers={suppliers} vehicleId={vehicule} />
             <SubmitButton className="w-full">Enregistrer</SubmitButton>
           </ActionForm>
         </Card>

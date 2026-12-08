@@ -35,7 +35,6 @@ export async function dashboardData() {
     payRows,
     expRows,
     unpaid,
-    monthIn,
     latest,
     maint,
     docs,
@@ -49,16 +48,20 @@ export async function dashboardData() {
     db.$count(schema.ownerSubmissions, inArray(schema.ownerSubmissions.status, ["soumis", "en_revue", "inspection"])),
     db.$count(schema.messages, eq(schema.messages.status, "nouveau")),
     db.select({ createdAt: schema.requests.createdAt, kind: schema.requests.kind }).from(schema.requests).where(gte(schema.requests.createdAt, new Date(since))),
-    db.select({ amount: schema.payments.amount, paidAt: schema.payments.paidAt, direction: schema.payments.direction }).from(schema.payments).where(gte(schema.payments.paidAt, since)),
-    db.select({ amount: schema.expenses.amountTtc, spentAt: schema.expenses.spentAt }).from(schema.expenses).where(and(gte(schema.expenses.spentAt, since), eq(schema.expenses.status, "validee"))),
+    // Mêmes définitions que la page Finances : les recettes de trajet sont des encaissements, et
+    // l'argent sorti comprend les dépenses validées et celles sans justificatif.
+    Promise.all([
+      db.select({ amount: schema.payments.amount, paidAt: schema.payments.paidAt, direction: schema.payments.direction }).from(schema.payments).where(gte(schema.payments.paidAt, since)),
+      db.select({ amount: schema.missionRevenues.amount, receivedAt: schema.missionRevenues.receivedAt }).from(schema.missionRevenues).where(gte(schema.missionRevenues.receivedAt, new Date(since))),
+    ]).then(([pay, trip]) => [...pay, ...trip.map((t) => ({ amount: t.amount, paidAt: t.receivedAt.toISOString().slice(0, 10), direction: "encaissement" }))]),
+    db
+      .select({ amount: schema.expenses.amountTtc, spentAt: schema.expenses.spentAt })
+      .from(schema.expenses)
+      .where(and(gte(schema.expenses.spentAt, since), inArray(schema.expenses.status, ["validee", "sans_justificatif"]))),
     db
       .select({ due: sql<number>`coalesce(sum(${schema.invoices.total} - ${schema.invoices.amountPaid}), 0)::int`, n: sql<number>`count(*)::int` })
       .from(schema.invoices)
       .where(inArray(schema.invoices.status, ["emise", "partielle"])),
-    db
-      .select({ s: sql<number>`coalesce(sum(${schema.payments.amount}), 0)::int` })
-      .from(schema.payments)
-      .where(and(eq(schema.payments.direction, "encaissement"), gte(schema.payments.paidAt, monthStart))),
     db
       .select({ id: schema.requests.id, reference: schema.requests.reference, contactName: schema.requests.contactName, serviceType: schema.requests.serviceType, status: schema.requests.status, createdAt: schema.requests.createdAt, companyName: schema.requests.companyName })
       .from(schema.requests)
@@ -168,7 +171,7 @@ export async function dashboardData() {
       unreadMsgs,
       unpaidAmount: unpaid[0]?.due ?? 0,
       unpaidCount: unpaid[0]?.n ?? 0,
-      monthIn: monthIn[0]?.s ?? 0,
+      monthIn: payRows.filter((p) => p.direction === "encaissement" && p.paidAt >= monthStart).reduce((s, p) => s + p.amount, 0),
     },
     requestsByMonth,
     financeByMonth,

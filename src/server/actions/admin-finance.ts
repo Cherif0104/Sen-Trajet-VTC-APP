@@ -306,11 +306,12 @@ export const saveExpense = adminAction("self.service", async (user, fd) => {
 });
 
 /** Ajoute la preuve manquante d'une dépense ancienne et la remet dans le circuit de validation. */
-export const attachExpenseProof = adminAction("finance.manage", async (user, fd) => {
+export const attachExpenseProof = adminAction("self.service", async (user, fd) => {
   const db = await getDb();
   const id = req(fd, "id", "La dépense");
   const [e] = await db.select().from(schema.expenses).where(eq(schema.expenses.id, id));
   if (!e) throw new UserError("Dépense introuvable.");
+  if (!can(user.role, "finance.manage") && e.createdBy !== user.id) throw new UserError("Seul l'auteur de la dépense ou l'équipe financière peut joindre le justificatif.");
   const method = oneOf(fd, "method", PAYMENT_METHODS);
   const proof = readProof(fd, method);
   await db.transaction(async (tx) => {
@@ -324,6 +325,10 @@ export const attachExpenseProof = adminAction("finance.manage", async (user, fd)
   await audit(user.id, "expense.proof", "expense", id);
   revalidatePath("/admin/finances");
   revalidatePath("/admin/comptabilite");
+  if (e.missionId) {
+    revalidatePath(`/admin/missions/${e.missionId}`);
+    revalidatePath(`/chauffeur/missions/${e.missionId}`);
+  }
   return { ok: true, message: "Justificatif ajouté." };
 });
 

@@ -49,9 +49,10 @@ export default async function NewMission({ searchParams }: PageProps<"/admin/mis
                 ? {
                     kind: "location",
                     requestId: q.requestId ?? undefined,
+                    quoteId: q.id,
                     customerId: q.customerId ?? undefined,
                     vehicleId: sim?.vehicleId ?? undefined,
-                    expectedRevenue: q.subtotal,
+                    expectedRevenue: q.total,
                     ...(sim?.mode === "express"
                       ? { pickup: sim.origin ?? undefined, destination: sim.destination ?? undefined, startAt: dt(sim.startDate ?? null, null), endAt: dt(sim.endDate ?? null, "20:00") }
                       : {}),

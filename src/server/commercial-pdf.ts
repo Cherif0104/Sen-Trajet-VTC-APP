@@ -24,7 +24,7 @@ export async function commercialPdfResponse(kind: "devis" | "facture", doc: Quot
   const quote = doc as typeof schema.quotes.$inferSelect;
   const invoice = doc as typeof schema.invoices.$inferSelect;
   const isFinal = doc.status !== "brouillon" && doc.status !== "annulee";
-  const paid = isQuote ? await quoteDepositsReceived(db, quote.id, { includeInvoiced: true }) : invoice.status === "brouillon" ? await invoicePaid(db, invoice) : invoice.amountPaid;
+  const paid = isQuote ? await quoteDepositsReceived(db, quote.id, { includeInvoiced: true }) : await invoicePaid(db, invoice);
   const [logo, stamp] = await Promise.all([
     loadImageBytes(settings.branding.documentLogoUrl),
     doc.status !== "annulee" && settings.documents.applyStamp ? loadFileBytes(settings.branding.stampFileId) : null,

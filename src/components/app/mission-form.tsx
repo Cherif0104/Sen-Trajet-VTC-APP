@@ -19,6 +19,7 @@ export function MissionForm({
     expectedRevenue: number | null;
     passengers: number | null;
     requestId: string | null;
+    quoteId?: string | null;
     customerId: string | null;
     vehicleId: string | null;
     driverId: string | null;
@@ -32,12 +33,13 @@ export function MissionForm({
     notes: string | null;
   };
   options: { vehicles: Opt[]; drivers: Opt[]; contracts?: Opt[] };
-  defaults?: Partial<{ kind: string; requestId: string; customerId: string; vehicleId: string; driverId: string; startAt: string; endAt: string; pickup: string; destination: string; notes: string; expectedRevenue: number }>;
+  defaults?: Partial<{ kind: string; requestId: string; quoteId: string; customerId: string; vehicleId: string; driverId: string; startAt: string; endAt: string; pickup: string; destination: string; notes: string; expectedRevenue: number }>;
 }) {
   return (
     <ActionForm action={saveMission} className="space-y-5">
       {mission && <input type="hidden" name="id" value={mission.id} />}
       <input type="hidden" name="requestId" value={mission?.requestId ?? defaults.requestId ?? ""} />
+      <input type="hidden" name="quoteId" value={mission?.quoteId ?? defaults.quoteId ?? ""} />
       <div className="grid gap-4 md:grid-cols-2">
         <SelectField name="kind" label="Type d'exploitation" options={MISSION_KINDS} defaultValue={mission?.kind ?? defaults.kind ?? "location"} />
         <SelectField name="contractId" label="Contrat de mise à disposition" options={options.contracts ?? []} placeholder="Aucun (hors contrat)" defaultValue={mission?.contractId ?? ""} hint="Pour les missions d'entreprise : le client du contrat est repris." />
@@ -50,7 +52,7 @@ export function MissionForm({
         <TextField name="pickup" label="Prise en charge" defaultValue={mission?.pickup ?? defaults.pickup} />
         <TextField name="destination" label="Destination" defaultValue={mission?.destination ?? defaults.destination} />
         <TextField name="plannedKm" type="number" inputMode="numeric" min={0} label="Kilométrage prévu" defaultValue={mission?.plannedKm} />
-        <TextField name="expectedRevenue" type="number" inputMode="numeric" min={0} label="Recette prévue (devis ou estimation)" defaultValue={mission?.expectedRevenue ?? defaults.expectedRevenue} hint="Sert à comparer le prévu et le réellement encaissé." />
+        <TextField name="expectedRevenue" type="number" inputMode="numeric" min={0} label="Recette prévue TTC (devis ou estimation)" defaultValue={mission?.expectedRevenue ?? defaults.expectedRevenue} hint="Sert à comparer le prévu et le réellement encaissé." />
         <TextField name="passengers" type="number" inputMode="numeric" min={0} label="Passagers" defaultValue={mission?.passengers} />
         {mission && (
           <>

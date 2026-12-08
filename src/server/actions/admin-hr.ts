@@ -9,7 +9,7 @@ import { audit } from "../core";
 import { decide, employeeOfUser, openApproval } from "../approvals";
 import { storeFile, validateFile } from "../files";
 import { readProof, storeExpenseProof } from "../proof";
-import { adminAction, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
+import { adminAction, buttonAction, dateOrNull, int, oneOf, req, str, UserError, isCrossSite, CROSS_SITE } from "../admin/util";
 import {
   DOC_TYPES,
   EMPLOYEE_POSITIONS,
@@ -255,6 +255,7 @@ const PHOTO_TARGETS = {
 } as const;
 
 export async function uploadPhoto(_prev: unknown, fd: FormData) {
+  if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
   const target = PHOTO_TARGETS[String(fd.get("target")) as keyof typeof PHOTO_TARGETS];
   if (!target) return { ok: false, message: "Cible inconnue." };
   const user = await assertPermission(target.perm);
@@ -282,6 +283,7 @@ const DOC_TARGETS = {
 } as const;
 
 export async function uploadEntityDocument(_prev: unknown, fd: FormData) {
+  if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
   const entityType = String(fd.get("entityType")) as keyof typeof DOC_TARGETS;
   const target = DOC_TARGETS[entityType];
   if (!target) return { ok: false, message: "Cible inconnue." };

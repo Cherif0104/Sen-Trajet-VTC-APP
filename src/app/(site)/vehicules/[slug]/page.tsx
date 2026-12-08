@@ -119,7 +119,7 @@ export default async function VehiclePage({ params }: PageProps<"/vehicules/[slu
   const specCount = groups.reduce((n, g) => n + g.rows.length, 0);
 
   const prices = v.showPrices ? PRICE_FORMULAS.map((f) => ({ ...f, amount: v[f.key] })).filter((p): p is typeof p & { amount: number } => typeof p.amount === "number" && p.amount > 0) : [];
-  const includes = PRICE_INCLUDE_ITEMS.map((it) => ({ ...it, state: it.value === "chauffeur" ? "inclus" : v.priceIncludes[it.value] })).filter((it) => it.state);
+  const includes = !v.showPrices ? [] : PRICE_INCLUDE_ITEMS.map((it) => ({ ...it, state: it.value === "chauffeur" ? "inclus" : v.priceIncludes[it.value] })).filter((it) => it.state);
   const terms = [
     v.minDuration ? ["Durée minimale", v.minDuration] : null,
     v.includedKm ? ["Kilométrage inclus", `${num(v.includedKm)} km par jour`] : null,

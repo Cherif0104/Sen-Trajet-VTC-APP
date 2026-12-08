@@ -1,5 +1,6 @@
 "use server";
 
+import { isCrossSite, CROSS_SITE } from "../admin/util";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
 import { customerAccessForSend } from "../access";
@@ -15,6 +16,7 @@ import { markQuoteSent } from "../quotes";
 export type WaKind = "devis" | "facture" | "versement" | "proprietaire" | "fournisseur" | "document";
 
 export async function logWhatsApp(kind: WaKind, id: string, template: string): Promise<{ ok: boolean; message?: string }> {
+  if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
   if (kind !== "devis" && kind !== "facture") return logOtherWhatsApp(kind, id, template);
   const user = await assertPermission(kind === "devis" ? "quotes.manage" : "invoices.manage");
   const db = await getDb();

@@ -6,7 +6,7 @@ import { customerAccessForSend } from "./access";
 import { accessLines } from "@/lib/whatsapp";
 import { getDb, schema, type DB } from "./db";
 import { attachQuoteDeposits } from "./deposits";
-import { computeTotals, draftNumber, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
+import { draftNumber, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
 import { getSettings } from "./settings";
 import { emailLayout } from "./email";
 import { fcfa, fdate } from "@/lib/format";
@@ -143,10 +143,14 @@ export async function syncMissionInvoices(conn: Conn, missionId: string) {
  * Devis accepté qui couvre une mission : celui cité dans ses consignes (« Selon devis … »), sinon celui
  * de sa demande. Aucun rapprochement approximatif : en cas de doute, la facture se fait à la main.
  */
-export async function acceptedQuoteForMission(conn: Conn, m: { customerId: string | null; requestId: string | null; notes?: string | null }) {
+export async function acceptedQuoteForMission(conn: Conn, m: { customerId: string | null; requestId: string | null; quoteId?: string | null; notes?: string | null }) {
   if (!m.customerId) return null;
   const notInvoiced = sql`not exists (select 1 from ${schema.invoices} i where i.quote_id = ${schema.quotes.id} and i.status <> 'annulee')`;
   const base = and(eq(schema.quotes.status, "accepte"), notInvoiced);
+  if (m.quoteId) {
+    const [q] = await conn.select().from(schema.quotes).where(and(base, eq(schema.quotes.id, m.quoteId))).limit(1);
+    return q ?? null;
+  }
   const cited = m.notes?.match(/Selon devis (\S+?)[ .:]/)?.[1];
   if (cited) {
     const [q] = await conn.select().from(schema.quotes).where(and(base, eq(schema.quotes.number, cited), eq(schema.quotes.customerId, m.customerId))).limit(1);
@@ -195,9 +199,11 @@ export async function autoInvoiceMission(missionId: string, userId: string): Pro
   if (!quote && !m.expectedRevenue) return { ok: false, reason: "no_price" };
   const { taxRate: defaultTax } = (await getSettings()).finance;
   const dueAt = new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10);
-  const items = quote ? quote.items : [{ label: `Prestation ${m.reference}${[m.pickup, m.destination].filter(Boolean).length ? ` — ${[m.pickup, m.destination].filter(Boolean).join(" → ")}` : ""}`, quantity: 1, unitPrice: m.expectedRevenue! }];
+  // La recette prévue est le montant TTC attendu du client : le brouillon en déduit le hors taxes.
+  const expectedHt = quote ? 0 : Math.round((m.expectedRevenue! * 100) / (100 + defaultTax));
+  const items = quote ? quote.items : [{ label: `Prestation ${m.reference}${[m.pickup, m.destination].filter(Boolean).length ? ` — ${[m.pickup, m.destination].filter(Boolean).join(" → ")}` : ""}`, quantity: 1, unitPrice: expectedHt }];
   const taxRate = quote ? quote.taxRate : defaultTax;
-  const totals = quote ? { subtotal: quote.subtotal, taxAmount: quote.taxAmount, total: quote.total } : computeTotals(items, taxRate);
+  const totals = quote ? { subtotal: quote.subtotal, taxAmount: quote.taxAmount, total: quote.total } : { subtotal: expectedHt, taxAmount: m.expectedRevenue! - expectedHt, total: m.expectedRevenue! };
   const issued = !!quote;
   const inv = await db.transaction(async (tx) => {
     const number = issued ? await nextReference(tx, "invoice") : draftNumber();

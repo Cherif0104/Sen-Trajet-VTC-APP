@@ -63,6 +63,7 @@ export const deleteMissionRevenue = buttonAction("self.service", async (user, fd
   const { mission, isManager } = await missionForActor(db, user, r.missionId);
   assertOpen(mission);
   if (!isManager && r.createdBy !== user.id) return { ok: false, message: "Seul l'auteur ou un responsable peut supprimer cette recette." };
+  await assertPeriodOpen(db, r.receivedAt.toISOString().slice(0, 10));
   await db.delete(schema.missionRevenues).where(eq(schema.missionRevenues.id, id));
   await audit(user.id, "mission.revenue_delete", "mission", mission.id, { kind: r.kind, amount: r.amount });
   refresh(mission.id);
@@ -133,6 +134,7 @@ export const deleteMissionExpense = buttonAction("self.service", async (user, fd
   assertOpen(mission);
   if (e.status === "validee") return { ok: false, message: "Dépense validée : elle ne peut plus être supprimée." };
   if (!isManager && e.createdBy !== user.id) return { ok: false, message: "Seul l'auteur ou un responsable peut supprimer cette dépense." };
+  await assertPeriodOpen(db, e.spentAt);
   await db.transaction(async (tx) => {
     await tx.delete(schema.approvals).where(and(eq(schema.approvals.kind, "expense"), eq(schema.approvals.entityId, id), eq(schema.approvals.status, "en_attente")));
     await tx.delete(schema.expenses).where(eq(schema.expenses.id, id));

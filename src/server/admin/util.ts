@@ -1,4 +1,5 @@
 import "server-only";
+import { headers } from "next/headers";
 import { assertPermission, assertRole, type CurrentUser } from "../auth";
 import type { Role } from "@/lib/domain";
 import { fail, type ActionState } from "@/lib/action-state";
@@ -60,12 +61,21 @@ export const datetimeOrNull = (fd: FormData, key: string): Date | null => {
   return d;
 };
 
+export const CROSS_SITE = "Requête refusée : elle provient d'un autre site.";
+
+/** Refuse une écriture envoyée depuis un autre site ; une requête sans l'en-tête reste acceptée. */
+export async function isCrossSite() {
+  const site = (await headers()).get("sec-fetch-site");
+  return !!site && site !== "same-origin" && site !== "none";
+}
+
 /**
  * Enveloppe une Server Action d'administration : vérifie la permission côté serveur,
  * convertit les erreurs métier en message de formulaire.
  */
 export function adminAction(permission: Permission, fn: (user: CurrentUser, fd: FormData) => Promise<ActionState | void>) {
   return async (_prev: ActionState, fd: FormData): Promise<ActionState> => {
+    if (await isCrossSite()) return fail(fd, CROSS_SITE);
     const user = await assertPermission(permission);
     try {
       return (await fn(user, fd)) ?? { ok: true, message: "Modifications enregistrées." };
@@ -85,6 +95,7 @@ export function adminAction(permission: Permission, fn: (user: CurrentUser, fd: 
 /** Même enveloppe pour les espaces client et propriétaire : le rôle est vérifié côté serveur. */
 export function roleAction(roles: Role[], fn: (user: CurrentUser, fd: FormData) => Promise<ActionState | void>) {
   return async (_prev: ActionState, fd: FormData): Promise<ActionState> => {
+    if (await isCrossSite()) return fail(fd, CROSS_SITE);
     const user = await assertRole(...roles);
     try {
       return (await fn(user, fd)) ?? { ok: true, message: "Enregistré." };
@@ -105,6 +116,7 @@ export type SimpleResult = { ok: boolean; message?: string };
 /** Variante pour les actions déclenchées par bouton (FormData) : renvoie un message plutôt que de lever une erreur. */
 export function buttonAction(permission: Permission, fn: (user: CurrentUser, fd: FormData) => Promise<SimpleResult | void>) {
   return async (fd: FormData): Promise<SimpleResult> => {
+    if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
     const user = await assertPermission(permission);
     try {
       return (await fn(user, fd)) ?? { ok: true };

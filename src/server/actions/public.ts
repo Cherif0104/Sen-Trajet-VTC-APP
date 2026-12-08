@@ -1,6 +1,8 @@
 "use server";
 
+import { isCrossSite, CROSS_SITE } from "../admin/util";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db";
@@ -83,6 +85,7 @@ const requestSchema = z
   });
 
 export async function submitRequest(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   if (fd.get("website")) return { ok: true, message: "Merci." };
   const user = await getCurrentUser();
   const parsed = requestSchema.safeParse({
@@ -242,6 +245,7 @@ const contactSchema = z.object({
 });
 
 export async function submitContact(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   if (fd.get("website")) return { ok: true, message: "Merci, votre message a bien été envoyé." };
   const parsed = contactSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return fail(fd, "Certains champs sont à corriger.", zodErrors(parsed.error));
@@ -285,6 +289,7 @@ const registerSchema = z
   });
 
 export async function register(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   if (fd.get("website")) return { ok: false, message: "Inscription impossible." };
   const parsed = registerSchema.safeParse({
     profile: fd.get("profile") === "proprietaire" ? "proprietaire" : "client",
@@ -302,6 +307,12 @@ export async function register(_prev: ActionState, fd: FormData): Promise<Action
   if (!parsed.success) return fail(fd, "Certains champs sont à corriger.", zodErrors(parsed.error));
   const d = parsed.data;
   const db = await getDb();
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "inconnue";
+  const [recent] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.auditLogs)
+    .where(and(eq(schema.auditLogs.action, "auth.register"), sql`${schema.auditLogs.details}->>'ip' = ${ip}`, gt(schema.auditLogs.createdAt, new Date(Date.now() - 60 * 60_000))));
+  if ((recent?.n ?? 0) >= 5) return fail(fd, "Trop de comptes créés depuis cette connexion. Réessayez dans une heure ou contactez-nous.");
   const exists = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, d.email)).limit(1);
   if (exists[0]) return fail(fd, "Un compte existe déjà avec cette adresse e-mail.", { email: "Adresse déjà utilisée — connectez-vous" });
 
@@ -341,7 +352,7 @@ export async function register(_prev: ActionState, fd: FormData): Promise<Action
     return u.id;
   });
   await createSession(userId);
-  await audit(userId, "auth.register", "user", userId, { profile: d.profile });
+  await audit(userId, "auth.register", "user", userId, { profile: d.profile, ip });
   await queueEmail(
     d.email,
     "Bienvenue chez SENTRAJET PREMIUM",
@@ -369,6 +380,7 @@ async function recentLoginFailures(email: string) {
 const PROVISIONAL_DAYS = 14;
 
 export async function login(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   const email = String(fd.get("email") ?? "").trim().toLowerCase();
   const password = String(fd.get("password") ?? "");
   const next = String(fd.get("next") ?? "");

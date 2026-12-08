@@ -77,11 +77,12 @@ describe("Bilan de mission", () => {
       270,
     );
     expect(r.revenue).toBe(95500);
-    expect(r.cost).toBe(39000);
+    expect(r.cost).toBe(37000);
     expect(r.unproven).toBe(7000);
-    expect(r.net).toBe(56500);
-    expect(r.margin).toBe(59.2);
-    expect(r.costPerKm).toBe(144);
+    expect(r.pending).toBe(2000);
+    expect(r.net).toBe(58500);
+    expect(r.margin).toBe(61.3);
+    expect(r.costPerKm).toBe(137);
     expect(r.fuelPerKm).toBe(111);
   });
 

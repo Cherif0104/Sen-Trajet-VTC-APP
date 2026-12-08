@@ -284,6 +284,7 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
     expectedRevenue: int(fd, "expectedRevenue"),
     passengers: int(fd, "passengers"),
     requestId: str(fd, "requestId"),
+    quoteId: str(fd, "quoteId"),
     customerId: str(fd, "customerId"),
     vehicleId: str(fd, "vehicleId"),
     driverId: str(fd, "driverId"),
@@ -300,6 +301,13 @@ export const saveMission = adminAction("missions.manage", async (user, fd) => {
   if (contractId && !data.customerId) {
     const [c] = await db.select({ customerId: schema.contracts.customerId }).from(schema.contracts).where(eq(schema.contracts.id, contractId));
     data.customerId = c?.customerId ?? null;
+  }
+  if (data.quoteId) {
+    const [q] = await db.select({ customerId: schema.quotes.customerId, requestId: schema.quotes.requestId }).from(schema.quotes).where(eq(schema.quotes.id, data.quoteId));
+    if (!q) throw new UserError("Devis introuvable.");
+    if (data.customerId && q.customerId && data.customerId !== q.customerId) throw new UserError("Le client de la mission diffère de celui du devis.", { cause: "customerId" });
+    data.customerId ??= q.customerId;
+    data.requestId ??= q.requestId;
   }
   if (data.requestId && !data.customerId) {
     const [r] = await db.select({ customerId: schema.requests.customerId }).from(schema.requests).where(eq(schema.requests.id, data.requestId));

@@ -1,5 +1,6 @@
 "use server";
 
+import { isCrossSite, CROSS_SITE } from "../admin/util";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "../db";
@@ -9,6 +10,7 @@ import { bumpVehicleMileage } from "../missions";
 import { requireBalanceOnStart } from "../payments";
 
 export async function driverUpdateMission(fd: FormData): Promise<{ ok: boolean; message?: string }> {
+  if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
   const user = await assertRole("chauffeur");
   const db = await getDb();
   const [driver] = await db.select({ id: schema.drivers.id }).from(schema.drivers).where(eq(schema.drivers.userId, user.id)).limit(1);
@@ -41,5 +43,8 @@ export async function driverUpdateMission(fd: FormData): Promise<{ ok: boolean; 
   await notifyStaff(db, "missions.manage", `Mission ${m.reference} ${step === "start" ? "démarrée" : "terminée"}`, user.fullName, `/admin/missions/${m.id}`);
   await audit(user.id, `mission.driver_${step}`, "mission", m.id);
   revalidatePath("/chauffeur");
+  revalidatePath("/admin/missions");
+  revalidatePath(`/admin/missions/${m.id}`);
+  revalidatePath("/admin/a-traiter");
   return { ok: true };
 }

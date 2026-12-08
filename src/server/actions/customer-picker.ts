@@ -19,9 +19,12 @@ const toOption = (r: Row): CustomerOption => ({
   status: r.status,
 });
 
+const PICKER_PERMS = ["customers.manage", "quotes.manage", "invoices.manage", "missions.manage", "contracts.manage"] as const;
+
 async function staff() {
   const user = await getCurrentUser();
-  if (!user || !can(user.role, "dashboard.view")) throw new Error("Action non autorisée.");
+  // Coordonnées clients : réservées aux rôles qui rattachent un client (devis, factures, missions, contrats, CRM).
+  if (!user || !PICKER_PERMS.some((p) => can(user.role, p))) throw new Error("Action non autorisée.");
   return user;
 }
 

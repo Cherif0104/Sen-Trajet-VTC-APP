@@ -18,7 +18,7 @@ const num = (fd: FormData, key: string) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
-export const savePricingProfile = adminAction("finance.manage", async (user, fd) => {
+export const savePricingProfile = adminAction("quotes.manage", async (user, fd) => {
   const vehicleId = req(fd, "vehicleId", "Le véhicule");
   const vehicleCostPerDay = int(fd, "vehicleCostPerDay");
   const fuelCostPerKm = num(fd, "fuelCostPerKm");

@@ -61,6 +61,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "missions.manage",
     "maintenance.manage",
     "suppliers.manage",
+    "contracts.manage",
   ],
   financier: [
     "dashboard.view",

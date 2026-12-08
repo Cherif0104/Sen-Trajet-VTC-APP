@@ -9,7 +9,7 @@ import { fcfa } from "@/lib/format";
 export const metadata = { title: "Paramètres tarifaires" };
 
 export default async function PricingSettings() {
-  await requirePermission("finance.manage");
+  await requirePermission("quotes.manage");
   const vehicles = await pricingVehicles();
   return (
     <>

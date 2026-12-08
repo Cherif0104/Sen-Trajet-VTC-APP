@@ -3,6 +3,9 @@ import { Badge, Card, StatusBadge } from "@/components/app/ui";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { MissionExpenseForm, RevenueForm } from "@/components/app/mission-ops-forms";
 import { deleteMissionExpense, deleteMissionRevenue } from "@/server/actions/missions";
+import { attachExpenseProof } from "@/server/actions/admin-finance";
+import { ProofFields } from "@/components/app/proof-fields";
+import { ActionForm, SubmitButton } from "@/components/forms";
 import type { missionOperations } from "@/server/missions";
 import { EXPENSE_STATUSES, REVENUE_KINDS, expenseCategoryLabel, paymentMethodLabel, revenueKindLabel } from "@/lib/domain";
 import { missionResult } from "@/lib/mission-result";
@@ -26,7 +29,7 @@ export function MissionBalance({ ops, km, expected, compact = false }: { ops: Op
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Kpi label="Recettes" value={fcfa(r.revenue)} hint={expected ? `Prévu : ${fcfa(expected)}` : undefined} />
-        <Kpi label="Dépenses" value={fcfa(r.cost)} hint={r.unproven ? `dont ${fcfa(r.unproven)} sans justificatif` : undefined} warn={r.unproven > 0} />
+        <Kpi label="Dépenses" value={fcfa(r.cost)} hint={[r.unproven ? `dont ${fcfa(r.unproven)} sans justificatif` : null, r.pending ? `${fcfa(r.pending)} en attente de validation` : null].filter(Boolean).join(" · ") || undefined} warn={r.unproven > 0} />
         <Kpi label="Résultat" value={fcfa(r.net)} tone={r.net < 0 ? "danger" : "success"} />
         <Kpi label="Rentabilité" value={r.margin === null ? "—" : `${r.margin} %`} hint={r.costPerKm !== null ? `${fcfa(r.costPerKm)} / km · carburant ${fcfa(r.fuelPerKm ?? 0)} / km` : km === null ? "Kilométrage à renseigner" : undefined} />
       </div>
@@ -104,6 +107,18 @@ export function MissionOperations({ missionId, ops, open, defaultRevenueKind }: 
                     {e.paymentReference ? ` ${e.paymentReference}` : ""} · payé par {e.paidBy ?? "—"} · {fdate(e.spentAt)}
                   </span>
                   {e.status === "sans_justificatif" && e.notes && <span className="block text-xs text-amber-700">{e.notes}</span>}
+                  {e.status === "sans_justificatif" && (
+                    <details className="mt-1">
+                      <summary className="inline-flex cursor-pointer list-none rounded-md border border-border px-2 py-0.5 text-xs font-medium hover:border-gold">Joindre la preuve</summary>
+                      <ActionForm action={attachExpenseProof} className="mt-2 w-72 max-w-full space-y-2">
+                        <input type="hidden" name="id" value={e.id} />
+                        <ProofFields defaultMethod={e.paymentMethod ?? "wave"} />
+                        <SubmitButton size="sm" className="w-full">
+                          Enregistrer
+                        </SubmitButton>
+                      </ActionForm>
+                    </details>
+                  )}
                 </span>
                 <span className="flex flex-col items-end gap-1">
                   <span className="font-medium whitespace-nowrap">{fcfa(e.amountTtc)}</span>
@@ -124,7 +139,7 @@ export function MissionOperations({ missionId, ops, open, defaultRevenueKind }: 
         {open ? <MissionExpenseForm missionId={missionId} /> : ops.expenses.length === 0 && <p className="text-sm text-muted-foreground">Aucune dépense enregistrée.</p>}
         {!open && ops.expenses.some((x) => x.e.status === "sans_justificatif") && (
           <p className="mt-3 text-xs text-amber-700">
-            <Badge tone="warning">À régulariser</Badge> Les dépenses sans justificatif peuvent recevoir leur pièce depuis Finances.
+            <Badge tone="warning">À régulariser</Badge> Joignez la pièce sur chaque dépense sans justificatif : elle part alors en validation.
           </p>
         )}
       </Card>

@@ -46,6 +46,8 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
           .where(eq(schema.missionRevenues.missionId, inv.missionId))
       : Promise.resolve([]),
   ]);
+  // Montant réglé recalculé à partir des encaissements et des recettes de la prestation.
+  inv.amountPaid = payments.filter((p) => p.direction === "encaissement").reduce((s, p) => s + p.amount, 0) + collected.reduce((s, r) => s + r.amount, 0);
   const [due, payRequests] = await Promise.all([dueOf(db, { invoiceId: inv.id }), paymentRequestsFor({ invoiceId: inv.id, alsoQuoteId: inv.quoteId })]);
   const remaining = inv.total - inv.amountPaid;
   const draft = inv.status === "brouillon";
@@ -206,7 +208,7 @@ export default async function InvoiceDetail({ params }: PageProps<"/admin/factur
               </Card>
             )}
             {inv.status !== "annulee" && (payRequests.length > 0 || due) && (
-              <PaymentRequestsCard due={due} rows={payRequests} docRef={{ invoiceId: inv.id }} canRequest={can(user.role, "quotes.manage")} canConfirm={can(user.role, "invoices.manage")} />
+              <PaymentRequestsCard due={due} rows={payRequests} docRef={{ invoiceId: inv.id }} canRequest={can(user.role, "quotes.manage") || can(user.role, "invoices.manage")} canConfirm={can(user.role, "invoices.manage")} />
             )}
             {inv.status !== "annulee" && (inv.status !== "payee" || inv.schedule.length > 0) && (
               <Card title="Échéancier de paiement">

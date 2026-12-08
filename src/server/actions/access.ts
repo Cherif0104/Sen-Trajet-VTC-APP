@@ -1,5 +1,6 @@
 "use server";
 
+import { fail } from "@/lib/action-state";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "../db";
@@ -7,7 +8,7 @@ import { audit } from "../core";
 import { hashPassword } from "../password";
 import { ACCESS_KEY, DEFAULT_ACCESS_DOMAIN, SPACE_KINDS, getAccessSettings, renewProvisional, autoSpaceAccess, type SpaceKind } from "../access";
 import { assertPermission } from "../auth";
-import { adminAction, req, str, UserError } from "../admin/util";
+import { adminAction, req, str, UserError, isCrossSite, CROSS_SITE } from "../admin/util";
 import type { ActionState } from "@/lib/action-state";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -49,6 +50,7 @@ async function passwordOf(fd: FormData) {
 
 /** Crée le compte de l'espace (client, propriétaire, chauffeur) et le rattache à la fiche. */
 export async function createSpaceAccess(prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   try {
     const kind = kindOf(fd);
     const meta = SPACE_KINDS[kind];
@@ -80,6 +82,7 @@ export async function createSpaceAccess(prev: ActionState, fd: FormData): Promis
 
 /** Remet le mot de passe initial (ou celui saisi) : à la prochaine connexion, il faudra le changer. */
 export async function resetSpaceAccess(prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   try {
     const kind = kindOf(fd);
     const meta = SPACE_KINDS[kind];
@@ -106,6 +109,7 @@ export async function resetSpaceAccess(prev: ActionState, fd: FormData): Promise
 
 /** Identifiants renvoyés au titulaire : la validité du mot de passe provisoire repart pour 14 jours. */
 export async function remindSpaceAccess(kind: SpaceKind, id: string) {
+  if (await isCrossSite()) return;
   const meta = SPACE_KINDS[kind];
   if (!meta) return;
   const user = await assertPermission(meta.permission);

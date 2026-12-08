@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq, inArray, like, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, ne, or } from "drizzle-orm";
 import { QuoteForm } from "@/components/app/quote-form";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { Card, KeyValues, PageHeader, StatusBadge } from "@/components/app/ui";
@@ -44,12 +44,12 @@ export default async function QuoteDetail({ params }: PageProps<"/admin/devis/[i
     db
       .select({ id: schema.missions.id, reference: schema.missions.reference })
       .from(schema.missions)
-      .where(q.requestId ? eq(schema.missions.requestId, q.requestId) : and(eq(schema.missions.customerId, q.customerId ?? q.id), like(schema.missions.notes, `Selon devis ${q.number}%`)))
+      .where(or(eq(schema.missions.quoteId, q.id), q.requestId ? eq(schema.missions.requestId, q.requestId) : and(eq(schema.missions.customerId, q.customerId ?? q.id), like(schema.missions.notes, `Selon devis ${q.number}%`))))
       .then((r) => r[0]),
     db.select().from(schema.payments).where(eq(schema.payments.quoteId, q.id)).orderBy(asc(schema.payments.paidAt)),
   ]);
   const [due, payRequests] = await Promise.all([dueOf(db, { quoteId: q.id }), paymentRequestsFor({ quoteId: q.id, alsoInvoiceId: invoice?.id })]);
-  const paymentCard = <PaymentRequestsCard due={due} rows={payRequests} docRef={due?.doc === "facture" ? { invoiceId: due.id } : { quoteId: q.id }} canRequest={can(user.role, "quotes.manage")} canConfirm={can(user.role, "invoices.manage")} />;
+  const paymentCard = <PaymentRequestsCard due={due} rows={payRequests} docRef={due?.doc === "facture" ? { invoiceId: due.id } : { quoteId: q.id }} canRequest={can(user.role, "quotes.manage") || (due?.doc === "facture" && can(user.role, "invoices.manage"))} canConfirm={can(user.role, "invoices.manage")} />;
   const depositCard = (
     <QuoteDeposit quoteId={q.id} total={q.total} pct={q.depositPct} amount={q.depositAmount} deposits={deposits} canRecord={can(user.role, "invoices.manage")} invoiceNumber={invoice?.number ?? null} />
   );

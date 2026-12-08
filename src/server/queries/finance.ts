@@ -55,21 +55,24 @@ export async function financeReport({ from, to }: Period) {
   const cashIn = sum(payments.filter((r) => r.p.direction === "encaissement"), (r) => r.p.amount);
   const tripIn = sum(tripRevenues, (r) => r.r.amount);
   const payouts = sum(payments.filter((r) => r.p.direction === "decaissement"), (r) => r.p.amount);
-  // Seules les dépenses validées (preuve + validation hiérarchique) entrent dans les comptes.
+  // Argent sorti : dépenses validées + dépenses sans justificatif (comme en comptabilité et dans la
+  // rentabilité). Seule une pièce justifie une TVA déductible.
+  const spent = expenses.filter((r) => r.e.status === "validee" || r.e.status === "sans_justificatif");
   const validated = expenses.filter((r) => r.e.status === "validee");
-  const expHt = sum(validated, (r) => r.e.amountHt);
+  const expTtc = sum(spent, (r) => r.e.amountTtc);
   const expTax = sum(validated, (r) => r.e.taxAmount);
-  const expTtc = sum(validated, (r) => r.e.amountTtc);
+  const expHt = expTtc - expTax;
+  const unprovenTtc = sum(expenses.filter((r) => r.e.status === "sans_justificatif"), (r) => r.e.amountTtc);
   const pendingTtc = sum(expenses.filter((r) => r.e.status === "a_valider"), (r) => r.e.amountTtc);
   const unprovenCount = expenses.filter((r) => r.e.status === "sans_justificatif").length;
   const byCategory = new Map<string, number>();
-  for (const r of validated) byCategory.set(r.e.category, (byCategory.get(r.e.category) ?? 0) + r.e.amountTtc);
+  for (const r of spent) byCategory.set(r.e.category, (byCategory.get(r.e.category) ?? 0) + r.e.amountTtc);
   return {
     invoices,
     payments,
     expenses,
     tripRevenues,
-    totals: { billedHt, billedTax, billedTtc, cashIn, tripIn, payouts, expHt, expTax, expTtc, pendingTtc, unprovenCount, net: cashIn + tripIn - payouts - expTtc, vatBalance: billedTax - expTax },
+    totals: { billedHt, billedTax, billedTtc, cashIn, tripIn, payouts, expHt, expTax, expTtc, pendingTtc, unprovenCount, unprovenTtc, net: cashIn + tripIn - payouts - expTtc, vatBalance: billedTax - expTax },
     byCategory: [...byCategory.entries()].sort((a, b) => b[1] - a[1]),
   };
 }

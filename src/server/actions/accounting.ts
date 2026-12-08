@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { audit } from "@/server/core";
-import { liveEntriesOfMonth } from "@/server/accounting";
+import { assertPeriodOpen, liveEntriesOfMonth } from "@/server/accounting";
 import { UserError, adminAction, buttonAction, dateOrNull, int, req } from "@/server/admin/util";
 import { isBalanced } from "@/lib/accounting";
 import { OPENING_ACCOUNTS, accountLabel } from "@/lib/syscohada";
@@ -55,6 +55,7 @@ export const addOpening = adminAction("accounting.manage", async (user, fd) => {
   const entryDate = dateOrNull(fd, "entryDate");
   if (!entryDate) throw new UserError("Date requise.", { cause: "entryDate" });
   const db = await getDb();
+  await assertPeriodOpen(db, entryDate);
   await db.insert(schema.accountingOpenings).values({
     accountCode,
     label: (fd.get("label") as string | null)?.trim() || `Solde d'ouverture — ${accountLabel(accountCode)}`,
@@ -71,6 +72,9 @@ export const addOpening = adminAction("accounting.manage", async (user, fd) => {
 export const deleteOpening = buttonAction("accounting.manage", async (user, fd) => {
   const id = req(fd, "id", "La ligne");
   const db = await getDb();
+  const [o] = await db.select({ entryDate: schema.accountingOpenings.entryDate }).from(schema.accountingOpenings).where(eq(schema.accountingOpenings.id, id));
+  if (!o) throw new UserError("Ligne introuvable.");
+  await assertPeriodOpen(db, o.entryDate);
   await db.delete(schema.accountingOpenings).where(eq(schema.accountingOpenings.id, id));
   await audit(user.id, "accounting.opening.delete", "accounting", id, {});
   revalidatePath("/admin/comptabilite");

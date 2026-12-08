@@ -21,7 +21,7 @@ export async function todayTasks(user: CurrentUser, billable: number): Promise<T
   const endOfDay = new Date(`${today}T23:59:59Z`);
   const none = Promise.resolve(0);
 
-  const [newRequests, quotesExpiring, toClose, missionsToday, drafts, overdue, scheduled, approvals, maint, payables, submissions] = await Promise.all([
+  const [newRequests, quotesExpiring, toClose, missionsToday, drafts, overdue, scheduled, approvals, maint, payables, submissions, unproven] = await Promise.all([
     show("requests.manage") ? db.$count(schema.requests, eq(schema.requests.status, "nouvelle")) : none,
     show("quotes.manage") ? db.$count(schema.quotes, and(eq(schema.quotes.status, "envoye"), lte(schema.quotes.validUntil, day(3)))) : none,
     show("missions.manage")
@@ -53,6 +53,7 @@ export async function todayTasks(user: CurrentUser, billable: number): Promise<T
     show("maintenance.manage") ? db.$count(schema.maintenance, and(eq(schema.maintenance.status, "planifie"), lte(schema.maintenance.scheduledDate, today))) : none,
     show("suppliers.manage") ? db.$count(schema.payables, and(eq(schema.payables.status, "a_payer"), lt(schema.payables.dueDate, today))) : none,
     show("owners.manage") ? db.$count(schema.ownerSubmissions, eq(schema.ownerSubmissions.status, "soumis")) : none,
+    show("finance.manage") ? db.$count(schema.expenses, eq(schema.expenses.status, "sans_justificatif")) : none,
   ]);
 
   const lateTranches = scheduled.flatMap((i) => scheduleStatus(i.schedule, i.paid, today).filter((s) => s.status === "en_retard"));
@@ -70,6 +71,7 @@ export async function todayTasks(user: CurrentUser, billable: number): Promise<T
     { key: "tranches", count: lateTranches.length, label: plural(lateTranches.length, "tranche d'échéancier en retard", "tranches d'échéancier en retard"), detail: `${fcfa(lateTranches.reduce((s, t) => s + t.amount - t.covered, 0))} attendus.`, href: "/admin/factures?status=partielle", tone: "danger" },
     { key: "maint", count: maint, label: plural(maint, "entretien prévu à faire", "entretiens prévus à faire"), href: "/admin/maintenance", tone: "warning" },
     { key: "payables", count: payables, label: plural(payables, "échéance fournisseur en retard", "échéances fournisseurs en retard"), href: "/admin/fournisseurs", tone: "danger" },
+    { key: "unproven", count: unproven, label: plural(unproven, "dépense sans justificatif à régulariser", "dépenses sans justificatif à régulariser"), detail: "Joignez le reçu ou la facture : la dépense part alors en validation.", href: "/admin/finances", tone: "warning" },
     { key: "subs", count: submissions, label: plural(submissions, "véhicule proposé par un propriétaire à étudier", "véhicules proposés par des propriétaires à étudier"), href: "/admin/proprietaires/soumissions", tone: "info" },
   ];
   const order = { danger: 0, warning: 1, info: 2 };

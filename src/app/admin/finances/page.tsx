@@ -44,12 +44,12 @@ export default async function FinancesPage({ searchParams }: PageProps<"/admin/f
       <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <StatCard label="Encaissements" value={fcfa(t.cashIn + t.tripIn)} hint={t.tripIn ? `dont ${fcfa(t.tripIn)} encaissés pendant les trajets` : undefined} />
         <StatCard label="Reversements propriétaires" value={fcfa(t.payouts)} />
-        <StatCard label="Dépenses validées TTC" value={fcfa(t.expTtc)} hint={t.pendingTtc ? `${fcfa(t.pendingTtc)} en attente de validation` : undefined} />
-        <StatCard label="Solde de trésorerie" value={<span className={t.net < 0 ? "text-red-600" : ""}>{fcfa(t.net)}</span>} hint="Encaissements − reversements − dépenses validées" />
+        <StatCard label="Dépenses payées TTC" value={fcfa(t.expTtc)} hint={[t.unprovenTtc ? `dont ${fcfa(t.unprovenTtc)} sans justificatif` : null, t.pendingTtc ? `${fcfa(t.pendingTtc)} en attente de validation` : null].filter(Boolean).join(" · ") || undefined} />
+        <StatCard label="Solde de trésorerie" value={<span className={t.net < 0 ? "text-red-600" : ""}>{fcfa(t.net)}</span>} hint="Encaissements − reversements − dépenses payées" />
       </div>
       {t.unprovenCount > 0 && (
         <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {t.unprovenCount} dépense(s) de la période n&apos;ont pas de justificatif : elles sont exclues des comptes tant que la preuve n&apos;est pas jointe.
+          {t.unprovenCount} dépense(s) de la période n&apos;ont pas de justificatif : elles sont comptées dans le solde (l&apos;argent est sorti), sans TVA déductible, et restent à régulariser en joignant la preuve.
         </p>
       )}
 

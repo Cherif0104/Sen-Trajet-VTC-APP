@@ -13,8 +13,16 @@ import { OPEN_REQUEST, clientDocHref, customerUser, dueOf, recordIncoming, store
 import { PAYMENT_METHODS, paymentRequestKindLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
+import { can } from "@/lib/permissions";
+import type { Role } from "@/lib/domain";
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
+
+/** Le commercial demande sur un devis ou une facture ; le financier sur une facture. */
+function assertCanRequest(role: Role, ref: { invoiceId?: string | null }) {
+  if (can(role, "quotes.manage") || (ref.invoiceId && can(role, "invoices.manage"))) return;
+  throw new UserError("Vous n'avez pas le droit de demander un paiement sur ce document.");
+}
 
 function refOf(fd: FormData): DocRef {
   const invoiceId = str(fd, "invoiceId");
@@ -36,8 +44,9 @@ function refresh(ref: { quoteId?: string | null; invoiceId?: string | null; cust
  * Demande de paiement : le montant proposé suit le dossier (acompte non couvert, échéance, solde).
  * Le client est prévenu dans son espace et par e-mail, avec le lien de paiement Wave.
  */
-export const requestPayment = adminAction("quotes.manage", async (user, fd) => {
+export const requestPayment = adminAction("dashboard.view", async (user, fd) => {
   const ref = refOf(fd);
+  assertCanRequest(user.role, ref);
   const db = await getDb();
   const due = await dueOf(db, ref);
   if (!due) throw new UserError("Rien à régler pour le moment sur ce document : il est soldé, ou le devis n'est pas encore accepté et aucun acompte n'est demandé.");
@@ -70,9 +79,12 @@ export const requestPayment = adminAction("quotes.manage", async (user, fd) => {
   return { ok: true, message: `${paymentRequestKindLabel(kind)} de ${fcfa(amount)} demandé${kind === "echeance" ? "e" : ""} au client${c?.userId ? " dans son espace" : ""}${c?.email ? " et par e-mail" : ""}. Envoyez aussi le lien Wave par WhatsApp si besoin.` };
 });
 
-export const cancelPaymentRequest = buttonAction("quotes.manage", async (user, fd) => {
+export const cancelPaymentRequest = buttonAction("dashboard.view", async (user, fd) => {
   const id = req(fd, "id", "La demande");
   const db = await getDb();
+  const [cur] = await db.select({ invoiceId: schema.paymentRequests.invoiceId }).from(schema.paymentRequests).where(eq(schema.paymentRequests.id, id));
+  if (!cur) throw new UserError("Demande introuvable.");
+  assertCanRequest(user.role, cur);
   const [r] = await db.update(schema.paymentRequests).set({ status: "annulee", decidedBy: user.id, decidedAt: new Date() }).where(and(eq(schema.paymentRequests.id, id), eq(schema.paymentRequests.status, "demandee"))).returning();
   if (!r) throw new UserError("Cette demande n'est plus en attente.");
   await audit(user.id, "payment_request.cancel", "payment_request", id);

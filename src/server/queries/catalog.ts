@@ -2,7 +2,19 @@ import "server-only";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { availabilityFor, busyPeriods } from "../availability";
-import { comfortRank, reviewSummary, type Availability } from "@/lib/catalog";
+import { PRICE_FORMULAS, comfortRank, reviewSummary, type Availability, type PriceIncludes } from "@/lib/catalog";
+
+const PRICE_TERMS = [...PRICE_FORMULAS.map((f) => f.key), "extraKmPrice", "depositPct"] as const;
+
+/** Tant que les tarifs ne sont pas validés (ou sont masqués), aucun montant ni condition tarifaire ne quitte le serveur. */
+function publicPrices<T extends { pricesValidated: boolean; pricesHidden: boolean }>(v: T): T & { showPrices: boolean } {
+  const showPrices = v.pricesValidated && !v.pricesHidden;
+  if (showPrices) return { ...v, showPrices };
+  const out: Record<string, unknown> = { ...v, showPrices };
+  for (const k of PRICE_TERMS) if (k in out) out[k] = null;
+  if ("priceIncludes" in out) out.priceIncludes = {} as PriceIncludes;
+  return out as T & { showPrices: boolean };
+}
 
 const { vehicles, categories, features, vehicleFeatures, vehicleImages } = schema;
 
@@ -131,10 +143,9 @@ export async function listPublishedVehicles(filters: CatalogFilters = {}) {
     availabilityFor(rows),
   ]);
   let list = rows.map((r) => ({
-    ...r,
+    ...publicPrices(r),
     featureSlugs: feats.filter((f) => f.vehicleId === r.id).map((f) => f.slug),
     availability: avail.get(r.id) ?? ("sur_reservation" as Availability),
-    showPrices: r.pricesValidated && !r.pricesHidden,
     illustration: !!r.coverIsIllustration,
   }));
   if (filters.features?.length) list = list.filter((v) => filters.features!.every((f) => v.featureSlugs.includes(f)));
@@ -201,7 +212,7 @@ export async function getPublishedVehicle(slug: string) {
     busyPeriods(v.vehicle.id),
   ]);
   return {
-    ...v.vehicle,
+    ...publicPrices(v.vehicle),
     category: v.category,
     family: v.familySlug ? { name: v.familyName!, slug: v.familySlug } : null,
     images,
@@ -210,7 +221,6 @@ export async function getPublishedVehicle(slug: string) {
     reviewSummary: reviewSummary(reviews),
     availability: avail.get(v.vehicle.id) ?? ("sur_reservation" as Availability),
     busy,
-    showPrices: v.vehicle.pricesValidated && !v.vehicle.pricesHidden,
   };
 }
 

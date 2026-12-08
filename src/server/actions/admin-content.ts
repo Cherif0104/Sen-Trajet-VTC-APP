@@ -253,7 +253,7 @@ export const createUser = adminAction("users.manage", async (user, fd) => {
   const phone = str(fd, "phone");
   const [created] = await db
     .insert(schema.users)
-    .values({ email, fullName, phone, role, accountType: oneOf(fd, "accountType", ACCOUNT_TYPES, "particulier"), companyName: str(fd, "companyName"), passwordHash: await hashPassword(password) })
+    .values({ email, fullName, phone, role, accountType: oneOf(fd, "accountType", ACCOUNT_TYPES, "particulier"), companyName: str(fd, "companyName"), passwordHash: await hashPassword(password), mustChangePassword: true })
     .returning({ id: schema.users.id });
   if (role === "chauffeur") {
     const [d] = await db.select({ id: schema.drivers.id, userId: schema.drivers.userId }).from(schema.drivers).where(eq(schema.drivers.email, email)).limit(1);
@@ -314,10 +314,10 @@ export const resetUserPassword = adminAction("users.manage", async (user, fd) =>
   const [target] = await db.select().from(schema.users).where(eq(schema.users.id, id)).limit(1);
   if (!target) throw new UserError("Utilisateur introuvable.");
   assertCanManageRole(user.role, target.role as Role);
-  await db.update(schema.users).set({ passwordHash: await hashPassword(password), updatedAt: new Date() }).where(eq(schema.users.id, id));
+  await db.update(schema.users).set({ passwordHash: await hashPassword(password), mustChangePassword: true, updatedAt: new Date() }).where(eq(schema.users.id, id));
   await db.delete(schema.sessions).where(and(eq(schema.sessions.userId, id), gt(schema.sessions.expiresAt, new Date(0))));
   await audit(user.id, "user.reset_password", "user", id);
-  return { ok: true, message: "Mot de passe réinitialisé. Communiquez-le à l'utilisateur par un canal sûr." };
+  return { ok: true, message: "Mot de passe réinitialisé. Communiquez-le à l'utilisateur par un canal sûr : il devra le changer à sa prochaine connexion." };
 });
 
 export const retryEmail = buttonAction("settings.manage", async (user, fd) => {

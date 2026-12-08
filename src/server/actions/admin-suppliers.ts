@@ -85,6 +85,7 @@ export const generateSchedule = adminAction("suppliers.manage", async (user, fd)
     depositInstallments: int(fd, "depositInstallments") ?? 1,
   });
   if (items.length === 0) throw new UserError("Aucune échéance à générer pour ces dates.");
+  for (const i of items) await assertPeriodOpen(db, i.dueDate);
   await db.insert(schema.payables).values(items.map((i) => ({ ...i, supplierId: c.supplierId!, contractId })));
   await audit(user.id, "payables.generate", "contract", contractId, { count: items.length });
   refresh(c.supplierId, contractId);
@@ -99,6 +100,7 @@ export const addPayable = adminAction("suppliers.manage", async (user, fd) => {
   const dueDate = dateOrNull(fd, "dueDate");
   if (!dueDate) throw new UserError("Date d'échéance requise.", { cause: "dueDate" });
   const contractId = str(fd, "contractId");
+  await assertPeriodOpen(db, dueDate);
   await db.insert(schema.payables).values({
     supplierId,
     contractId,

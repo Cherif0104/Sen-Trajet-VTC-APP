@@ -6,7 +6,7 @@ import { autoSpaceAccess } from "../access";
 import { getDb, schema } from "@/server/db";
 import { audit } from "@/server/core";
 import { findCustomer } from "@/server/customers";
-import { UserError, int, oneOf, str } from "@/server/admin/util";
+import { UserError, int, oneOf, str, isCrossSite, CROSS_SITE } from "@/server/admin/util";
 import { ACCOUNT_TYPES, SUPPLIER_CATEGORIES, VEHICLE_OWNERSHIP } from "@/lib/domain";
 import { QUICK_KINDS, type QuickKind } from "@/lib/quick-create";
 import { slugify } from "@/lib/format";
@@ -15,6 +15,7 @@ type Result = { ok: true; option: { value: string; label: string }; existed?: bo
 
 /** Crée la référence manquante depuis une liste de choix (client, véhicule, chauffeur…) et la renvoie sélectionnable. */
 export async function quickCreate(kind: QuickKind, fd: FormData): Promise<Result> {
+  if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
   const meta = QUICK_KINDS[kind];
   if (!meta) return { ok: false, message: "Type inconnu." };
   const user = await assertPermission(meta.permission);

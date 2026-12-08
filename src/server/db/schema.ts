@@ -530,6 +530,7 @@ export const missions = pgTable(
     reference: text("reference").notNull().unique(),
     kind: text("kind").notNull().default("location"),
     requestId: uuid("request_id").references(() => requests.id, { onDelete: "set null" }),
+    quoteId: uuid("quote_id").references((): AnyPgColumn => quotes.id, { onDelete: "set null" }),
     contractId: uuid("contract_id").references((): AnyPgColumn => contracts.id, { onDelete: "set null" }),
     customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
     vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
@@ -641,6 +642,11 @@ export const maintenance = pgTable("maintenance", {
   completedDate: date("completed_date"),
   cost: integer("cost"),
   provider: text("provider"),
+  supplierId: uuid("supplier_id").references((): AnyPgColumn => suppliers.id, { onDelete: "set null" }),
+  /** Dépense « entretien » créée à la clôture de l'intervention. */
+  expenseId: uuid("expense_id").references((): AnyPgColumn => expenses.id, { onDelete: "set null" }),
+  /** Blocage du planning pendant l'intervention. */
+  unavailabilityId: uuid("unavailability_id").references((): AnyPgColumn => vehicleUnavailability.id, { onDelete: "set null" }),
   notes: text("notes"),
   createdAt: createdAt(),
 });
@@ -844,7 +850,7 @@ export const payables = pgTable(
     status: text("status").notNull().default("a_payer"),
     paidAt: date("paid_at"),
     method: text("method"),
-    expenseId: uuid("expense_id"),
+    expenseId: uuid("expense_id").references((): AnyPgColumn => expenses.id, { onDelete: "set null" }),
     /** Motif d'un règlement sans pièce, d'une annulation ou d'un rétablissement. */
     notes: text("notes"),
     createdAt: createdAt(),
@@ -1112,6 +1118,7 @@ export const messages = pgTable("messages", {
   body: text("body").notNull(),
   status: text("status").notNull().default("nouveau"),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
 
@@ -1198,6 +1205,8 @@ export const officialDocuments = pgTable(
     supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
     ownerId: uuid("owner_id").references(() => owners.id, { onDelete: "set null" }),
     customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    contractId: uuid("contract_id").references(() => contracts.id, { onDelete: "set null" }),
+    vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
     recipient: jsonb("recipient").$type<OfficialRecipient>().notNull(),
     content: jsonb("content").$type<OfficialContent>().notNull(),
     documentDate: date("document_date").notNull(),

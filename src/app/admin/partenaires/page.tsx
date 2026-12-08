@@ -8,7 +8,7 @@ import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { deletePartner, savePartner } from "@/server/actions/admin-content";
 
-export const metadata = { title: "Partenaires" };
+export const metadata = { title: "Logos partenaires" };
 
 type Partner = typeof schema.partners.$inferSelect;
 
@@ -35,7 +35,7 @@ export default async function PartnersPage() {
   const rows = await db.select().from(schema.partners).orderBy(asc(schema.partners.sortOrder), asc(schema.partners.name));
   return (
     <>
-      <PageHeader title="Partenaires" description="La page publique « Partenaires » n'affiche que les partenaires autorisés et publiés." />
+      <PageHeader title="Logos partenaires (site)" description="Entreprises affichées sur le site, avec leur autorisation. Les propriétaires et loueurs de véhicules se gèrent dans Propriétaires et Fournisseurs. La page publique « Partenaires » n'affiche que les partenaires autorisés et publiés." />
       <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <div className="space-y-3">
           {rows.length === 0 && <p className="rounded-2xl border border-dashed border-border bg-white p-8 text-center text-sm text-muted-foreground">Aucun partenaire enregistré.</p>}

@@ -6,7 +6,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { assertRole } from "../auth";
 import { getDb, schema } from "../db";
 import { audit, notifyStaff } from "../core";
-import { buttonAction, str, UserError } from "../admin/util";
+import { buttonAction, str, UserError, isCrossSite, CROSS_SITE } from "../admin/util";
 import { myCustomerIds } from "../queries/client";
 import { fail, type ActionState } from "@/lib/action-state";
 import { REVIEW_CRITERIA } from "@/lib/catalog";
@@ -19,6 +19,7 @@ const star = (fd: FormData, key: string) => {
 
 /** Avis d'un client sur une mission terminée : un seul par mission, publié après modération. */
 export async function submitReview(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (await isCrossSite()) return fail(fd, CROSS_SITE);
   const user = await assertRole("client");
   const missionId = String(fd.get("missionId") ?? "");
   if (!/^[0-9a-f-]{36}$/.test(missionId)) return fail(fd, "Mission introuvable.");
@@ -80,6 +81,7 @@ export async function submitReview(_prev: ActionState, fd: FormData): Promise<Ac
 
 /** Signalement public d'un avis : la direction le revoit, l'avis n'est pas masqué automatiquement. */
 export async function reportReview(fd: FormData): Promise<{ ok: boolean; message: string }> {
+  if (await isCrossSite()) return { ok: false, message: CROSS_SITE };
   const id = String(fd.get("id") ?? "");
   if (!/^[0-9a-f-]{36}$/.test(id)) return { ok: false, message: "Avis introuvable." };
   const reason = String(fd.get("reason") ?? "").trim().slice(0, 300) || "Sans précision";

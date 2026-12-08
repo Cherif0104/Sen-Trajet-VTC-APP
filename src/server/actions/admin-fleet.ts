@@ -20,12 +20,15 @@ import {
   FUELS,
   MAINTENANCE_STATUSES,
   MAINTENANCE_TYPES,
+  PAYMENT_METHODS,
   PUBLICATION_STATUSES,
+  maintenanceTypeLabel,
   TECHNICAL_STATUSES,
   TRANSMISSIONS,
   WITH_DRIVER,
 } from "@/lib/domain";
 import { slugify } from "@/lib/format";
+import { assertPeriodOpen } from "../accounting";
 
 const revalidateCatalog = () => {
   revalidatePath("/vehicules", "layout");
@@ -466,37 +469,121 @@ export const saveMaintenance = adminAction("maintenance.manage", async (user, fd
   const db = await getDb();
   const id = str(fd, "id");
   const status = oneOf(fd, "status", MAINTENANCE_STATUSES, "planifie");
+  const today = new Date().toISOString().slice(0, 10);
+  const supplierId = str(fd, "supplierId");
+  let provider = str(fd, "provider");
+  if (supplierId && !provider) provider = (await db.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, supplierId)))[0]?.name ?? null;
   const data = {
     vehicleId: req(fd, "vehicleId", "Le véhicule"),
     type: oneOf(fd, "type", MAINTENANCE_TYPES),
     status,
     scheduledDate: dateOrNull(fd, "scheduledDate"),
     dueMileage: int(fd, "dueMileage"),
-    completedDate: dateOrNull(fd, "completedDate") ?? (status === "termine" ? new Date().toISOString().slice(0, 10) : null),
+    completedDate: dateOrNull(fd, "completedDate") ?? (status === "termine" ? today : null),
     cost: int(fd, "cost"),
-    provider: str(fd, "provider"),
+    provider,
+    supplierId,
     notes: str(fd, "notes"),
   };
   if (!data.scheduledDate && data.dueMileage === null) throw new UserError("Indiquez une date prévue ou un kilométrage d'échéance.", { cause: "scheduledDate" });
-  let mid = id;
-  if (id) await db.update(schema.maintenance).set(data).where(eq(schema.maintenance.id, id));
-  else mid = (await db.insert(schema.maintenance).values(data).returning({ id: schema.maintenance.id }))[0].id;
-  if (bool(fd, "updateVehicleStatus")) {
-    const technicalStatus = status === "en_cours" ? "en_maintenance" : status === "termine" ? "operationnel" : undefined;
-    if (technicalStatus) await db.update(schema.vehicles).set({ technicalStatus, updatedAt: new Date() }).where(eq(schema.vehicles.id, data.vehicleId));
-  }
-  await audit(user.id, id ? "maintenance.update" : "maintenance.create", "maintenance", mid);
+  if (data.cost !== null && data.cost < 0) throw new UserError("Coût invalide.", { cause: "cost" });
+  const before = id ? (await db.select().from(schema.maintenance).where(eq(schema.maintenance.id, id)))[0] : undefined;
+  if (id && !before) throw new UserError("Intervention introuvable.");
+  const recordExpense = status === "termine" && !!data.cost && data.cost > 0 && bool(fd, "recordExpense");
+  if (recordExpense && !before?.expenseId) await assertPeriodOpen(db, data.completedDate!);
+  const label = `${maintenanceTypeLabel(data.type)}${data.provider ? ` — ${data.provider}` : ""}`;
+
+  const result = await db.transaction(async (tx) => {
+    const mid = id ?? (await tx.insert(schema.maintenance).values(data).returning({ id: schema.maintenance.id }))[0].id;
+    let unavailabilityId = before?.unavailabilityId ?? null;
+    let expenseId = before?.expenseId ?? null;
+    // Planning : l'intervention en cours bloque le véhicule ; terminée ou annulée, le blocage s'arrête.
+    if (status === "en_cours") {
+      const start = data.scheduledDate && data.scheduledDate <= today ? data.scheduledDate : today;
+      const end = new Date(Date.parse(start) + 7 * 86_400_000).toISOString().slice(0, 10);
+      if (unavailabilityId) await tx.update(schema.vehicleUnavailability).set({ vehicleId: data.vehicleId }).where(eq(schema.vehicleUnavailability.id, unavailabilityId));
+      else
+        unavailabilityId = (
+          await tx
+            .insert(schema.vehicleUnavailability)
+            .values({ vehicleId: data.vehicleId, startDate: start, endDate: end, reason: "maintenance", note: `${label} (fin à confirmer)`, createdBy: user.id })
+            .returning({ id: schema.vehicleUnavailability.id })
+        )[0].id;
+    } else if (unavailabilityId) {
+      if (status === "termine") await tx.update(schema.vehicleUnavailability).set({ endDate: data.completedDate!, note: label }).where(eq(schema.vehicleUnavailability.id, unavailabilityId));
+      else {
+        await tx.delete(schema.vehicleUnavailability).where(eq(schema.vehicleUnavailability.id, unavailabilityId));
+        unavailabilityId = null;
+      }
+    }
+    // Comptabilité : le coût d'une intervention terminée devient une dépense « entretien » du véhicule,
+    // à justifier par la facture du garage.
+    let expenseNote: string | null = null;
+    if (recordExpense && !expenseId) {
+      expenseId = (
+        await tx
+          .insert(schema.expenses)
+          .values({
+            category: "entretien",
+            vehicleId: data.vehicleId,
+            supplierId: data.supplierId,
+            supplier: data.provider,
+            label,
+            amountHt: data.cost!,
+            taxAmount: 0,
+            amountTtc: data.cost!,
+            spentAt: data.completedDate!,
+            paidBy: user.fullName,
+            paymentMethod: oneOf(fd, "paymentMethod", PAYMENT_METHODS, "especes"),
+            status: "sans_justificatif",
+            notes: "Créée depuis la maintenance : joignez la facture du garage depuis Finances pour régulariser.",
+            createdBy: user.id,
+          })
+          .returning({ id: schema.expenses.id })
+      )[0].id;
+      expenseNote = "created";
+    } else if (expenseId && data.cost && before?.cost !== data.cost) {
+      const [e] = await tx.select({ status: schema.expenses.status, spentAt: schema.expenses.spentAt }).from(schema.expenses).where(eq(schema.expenses.id, expenseId));
+      if (e && e.status !== "validee") {
+        await assertPeriodOpen(tx, e.spentAt);
+        await tx.update(schema.expenses).set({ amountHt: data.cost, taxAmount: 0, amountTtc: data.cost }).where(eq(schema.expenses.id, expenseId));
+      } else if (e) expenseNote = "locked";
+    }
+    await tx.update(schema.maintenance).set({ ...data, unavailabilityId, expenseId }).where(eq(schema.maintenance.id, mid));
+    if (bool(fd, "updateVehicleStatus")) {
+      if (status === "en_cours") await tx.update(schema.vehicles).set({ technicalStatus: "en_maintenance", updatedAt: new Date() }).where(eq(schema.vehicles.id, data.vehicleId));
+      else if (status === "termine") {
+        const stillOpen = await tx.$count(schema.maintenance, and(eq(schema.maintenance.vehicleId, data.vehicleId), eq(schema.maintenance.status, "en_cours"), ne(schema.maintenance.id, mid)));
+        if (stillOpen === 0) await tx.update(schema.vehicles).set({ technicalStatus: "operationnel", updatedAt: new Date() }).where(eq(schema.vehicles.id, data.vehicleId));
+      }
+    }
+    return { mid, expenseNote };
+  });
+  await audit(user.id, id ? "maintenance.update" : "maintenance.create", "maintenance", result.mid, { status, cost: data.cost, expense: result.expenseNote });
   revalidatePath("/admin/maintenance");
+  revalidatePath(`/admin/vehicules/${data.vehicleId}`);
+  revalidatePath("/admin/finances");
+  revalidatePath("/admin/comptabilite");
+  revalidateCatalog();
+  if (result.expenseNote === "created") return { ok: true, message: "Intervention enregistrée. Son coût est passé en dépense « entretien », à justifier par la facture du garage." };
+  if (result.expenseNote === "locked") return { ok: true, message: "Intervention enregistrée. La dépense liée est déjà validée : corrigez son montant depuis Finances." };
   return { ok: true, message: "Intervention enregistrée." };
 });
 
 export const deleteMaintenance = buttonAction("maintenance.manage", async (user, fd) => {
   const db = await getDb();
   const id = String(fd.get("id"));
-  await db.delete(schema.maintenance).where(eq(schema.maintenance.id, id));
+  const [m] = await db.select().from(schema.maintenance).where(eq(schema.maintenance.id, id));
+  if (!m) return { ok: false, message: "Intervention introuvable." };
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.maintenance).where(eq(schema.maintenance.id, id));
+    if (m.unavailabilityId && m.status !== "termine") await tx.delete(schema.vehicleUnavailability).where(eq(schema.vehicleUnavailability.id, m.unavailabilityId));
+  });
   await audit(user.id, "maintenance.delete", "maintenance", id);
   revalidatePath("/admin/maintenance");
-  return { ok: true, message: "Intervention supprimée." };
+  revalidatePath(`/admin/vehicules/${m.vehicleId}`);
+  revalidateCatalog();
+  return { ok: true, message: m.expenseId ? "Intervention supprimée. La dépense liée reste en Finances." : "Intervention supprimée." };
 });
 
 /* ───────── Chauffeurs ───────── */
