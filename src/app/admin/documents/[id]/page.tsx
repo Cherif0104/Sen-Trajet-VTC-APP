@@ -129,6 +129,9 @@ export default async function OfficialDocumentPage({ params }: PageProps<"/admin
             {doc.status === "accepte" && !contract && !canMakeContract && (
               <p className="mt-3 text-xs text-muted-foreground">Rattachez le destinataire à une fiche (fournisseur, propriétaire ou client) pour en faire un contrat.</p>
             )}
+            {(doc.status === "emis" || doc.status === "envoye") && !contract && (
+              <p className="mt-3 text-xs text-muted-foreground">Une fois la proposition acceptée par le destinataire, marquez-la « acceptée » : vous pourrez alors créer le contrat à partir de ce document.</p>
+            )}
             <ActionForm action={linkOfficialVehicle} className="mt-4 space-y-2">
               <input type="hidden" name="id" value={doc.id} />
               <SelectField name="vehicleId" label="Véhicule concerné" options={vehicles} placeholder="Aucun" defaultValue={doc.vehicleId ?? ""} />
