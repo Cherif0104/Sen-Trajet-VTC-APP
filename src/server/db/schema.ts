@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { OfficialContent, OfficialRecipient } from "@/lib/official-documents";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
   dataType: () => "bytea",
@@ -1184,3 +1185,30 @@ export const accountingClosures = pgTable("accounting_closures", {
   closedAt: createdAt(),
 });
 
+
+/** Documents officiels : propositions de partenariat ou de contrat, demandes d'agrément ou de cotation, courriers. */
+export const officialDocuments = pgTable(
+  "official_documents",
+  {
+    id: id(),
+    /** Numéro provisoire tant que le document est en brouillon ; numéro officiel attribué à l'émission. */
+    number: text("number").notNull().unique(),
+    kind: text("kind").notNull(),
+    status: text("status").notNull().default("brouillon"),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    ownerId: uuid("owner_id").references(() => owners.id, { onDelete: "set null" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    recipient: jsonb("recipient").$type<OfficialRecipient>().notNull(),
+    content: jsonb("content").$type<OfficialContent>().notNull(),
+    documentDate: date("document_date").notNull(),
+    place: text("place"),
+    notes: text("notes"),
+    shareToken: text("share_token").unique(),
+    issuedAt: timestamp("issued_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("official_documents_kind_idx").on(t.kind, t.status)],
+);

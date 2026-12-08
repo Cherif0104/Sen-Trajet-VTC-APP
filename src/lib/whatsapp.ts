@@ -140,3 +140,18 @@ export function partnerTemplates(name?: string | null): WaTemplate[] {
     { id: "documents", label: "Demander des documents", text: [hello(name), "Pour compléter votre dossier, merci de nous transmettre : carte grise, assurance en cours de validité, visite technique et pièce d'identité du propriétaire.", sign].join("\n") },
   ];
 }
+
+export function officialDocumentTemplates(d: { name?: string | null; title: string; number: string; url: string }): WaTemplate[] {
+  return [
+    {
+      id: "document",
+      label: "Envoyer le document",
+      text: [hello(d.name), `Veuillez trouver ci-dessous notre ${d.title.toLowerCase()} n° ${d.number}, à consulter ou télécharger en PDF :`, d.url, "Nous restons disponibles pour en échanger.", sign].join("\n"),
+    },
+    {
+      id: "relance",
+      label: "Relancer",
+      text: [hello(d.name), `Avez-vous pu prendre connaissance de notre ${d.title.toLowerCase()} n° ${d.number} ? Nous serions ravis d'en discuter avec vous.`, d.url, sign].join("\n"),
+    },
+  ];
+}

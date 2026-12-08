@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
-import { Mail, Pencil, Phone } from "lucide-react";
+import { FileText, Mail, Pencil, Phone } from "lucide-react";
 import { OwnerForm } from "@/components/app/owner-form";
 import { Card, PageHeader, StatusBadge } from "@/components/app/ui";
 import { PersonAvatar } from "@/components/app/person-avatar";
@@ -214,6 +215,9 @@ export default async function OwnerDetail({ params }: PageProps<"/admin/propriet
                   <Mail className="size-4" /> E-mail
                 </a>
               )}
+              <Link href={`/admin/documents/nouveau?proprietaire=${o.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:border-gold">
+                <FileText className="size-4" /> Proposition ou courrier
+              </Link>
             </div>
             {o.payoutDetails && (
               <p className="mt-3 rounded-lg bg-mist p-2 text-xs break-words">

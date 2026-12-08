@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } 
 import type { LineItem } from "./db/schema";
 import type { SiteSettings } from "@/lib/site-content";
 import { numberToFrenchWords } from "@/lib/number-words";
+import { tierBreakdown, vatSentence, type OfficialContent, type OfficialRecipient } from "@/lib/official-documents";
 
 const GOLD = rgb(0.788, 0.604, 0.196);
 const INK = rgb(0.031, 0.031, 0.031);
@@ -86,6 +87,95 @@ export function legalLine(c: SiteSettings["company"]): string {
     .join(" — ");
 }
 
+type Layout = { pdf: PDFDocument; font: PDFFont; bold: PDFFont; logo: Awaited<ReturnType<PDFDocument["embedPng"]>> | null; settings: SiteSettings };
+
+function rightText(p: PDFPage, text: string, x: number, yy: number, size: number, f: PDFFont, color = INK) {
+  const s = t(text);
+  p.drawText(s, { x: x - f.widthOfTextAtSize(s, size), y: yy, size, font: f, color });
+}
+
+/** En-tête commun aux pièces commerciales et officielles : logo, nature, numéro, dates, filet doré. */
+function drawHeader(page: PDFPage, l: Layout, kind: string, number: string, meta: string[]): number {
+  const [width, height] = A4;
+  const M = 42;
+  const headTop = height - 36;
+  if (l.logo) {
+    const h = 86;
+    const w = (l.logo.width / l.logo.height) * h;
+    page.drawImage(l.logo, { x: M, y: headTop - h, width: w, height: h });
+  } else {
+    page.drawText("SENTRAJET", { x: M, y: headTop - 30, size: 24, font: l.bold, color: INK });
+    page.drawText("PREMIUM", { x: M, y: headTop - 46, size: 9, font: l.bold, color: GOLD });
+  }
+  rightText(page, kind, width - M, headTop - 26, 28, l.bold, INK);
+  rightText(page, `N° ${number}`, width - M, headTop - 46, 12, l.bold, GOLD);
+  meta.filter(Boolean).forEach((m, i) => rightText(page, m, width - M, headTop - 64 - i * 12, 9, l.font, GREY));
+  const y = headTop - 104;
+  page.drawRectangle({ x: M, y, width: width - 2 * M, height: 1.6, color: GOLD });
+  return y;
+}
+
+type PartyLines = { name: string; company?: string | null; email?: string | null; phone?: string | null; address?: string | null; extra?: (string | null | undefined)[] };
+
+/** Cadres émetteur (fond noir) et destinataire (fond clair). */
+function drawParties(page: PDFPage, l: Layout, top: number, title: string, party: PartyLines): number {
+  const [width] = A4;
+  const M = 42;
+  const { font, bold } = l;
+  const c = l.settings.company;
+  let y = top - 18;
+  const colW = (width - 2 * M - 16) / 2;
+  const issuer = [
+    { s: "SENTRAJET PREMIUM", f: bold, size: 10.5 },
+    { s: [c.legalName, c.legalForm].filter(Boolean).join(" — "), f: font, size: 8.5 },
+    { s: [c.address, c.city, "Sénégal"].filter(Boolean).join(", "), f: font, size: 8.5 },
+    { s: [c.phone, c.otherPhones].filter(Boolean).join(" · "), f: font, size: 8.5 },
+    { s: [c.email, c.website].filter(Boolean).join(" · "), f: font, size: 8.5 },
+    { s: [c.rccm && `RCCM ${c.rccm}`, c.ninea && `NINEA ${c.ninea}`].filter(Boolean).join(" · "), f: font, size: 8.5 },
+  ].filter((x) => x.s);
+  const client = [
+    { s: party.company ?? "", f: bold, size: 10.5 },
+    { s: party.name, f: party.company ? font : bold, size: party.company ? 8.5 : 10.5 },
+    { s: party.address ?? "", f: font, size: 8.5 },
+    { s: party.phone ?? "", f: font, size: 8.5 },
+    { s: party.email ?? "", f: font, size: 8.5 },
+    ...(party.extra ?? []).map((s) => ({ s: s ?? "", f: font, size: 8.5 })),
+  ].filter((x) => x.s);
+  const boxH = Math.max(issuer.length, client.length) * 12.5 + 30;
+  const box = (x: number, label: string, lines: { s: string; f: PDFFont; size: number }[], dark: boolean) => {
+    page.drawRectangle({ x, y: y - boxH, width: colW, height: boxH, color: dark ? INK : LIGHT });
+    page.drawText(t(label), { x: x + 12, y: y - 16, size: 7.5, font: bold, color: GOLD });
+    lines.forEach((ln, i) => {
+      const s = wrap(ln.s, ln.f, ln.size, colW - 24)[0] ?? "";
+      page.drawText(s, { x: x + 12, y: y - 31 - i * 12.5, size: ln.size, font: ln.f, color: dark ? (i === 0 ? WHITE : rgb(0.82, 0.82, 0.82)) : INK });
+    });
+  };
+  box(M, "ÉMETTEUR", issuer, true);
+  box(M + colW + 16, title, client, false);
+  y -= boxH + 26;
+  return y;
+}
+
+/** Filigrane brouillon, pied de page légal et pagination, sur toutes les pages. */
+function finishPages(l: Layout, isFinal: boolean, label: string) {
+  const [width] = A4;
+  const M = 42;
+  const { font, bold } = l;
+  const docs = l.settings.documents;
+  const pages = l.pdf.getPages();
+  const legal = wrap(legalLine(l.settings.company) + (docs.footerNote ? ` — ${docs.footerNote}` : ""), font, 6.8, width - 2 * M);
+  pages.forEach((p, i) => {
+    if (!isFinal) {
+      const wm = "BROUILLON";
+      p.drawText(wm, { x: 120, y: 300, size: 84, font: bold, color: rgb(0.9, 0.9, 0.9), rotate: degrees(35), opacity: 0.6 });
+    }
+    p.drawRectangle({ x: M, y: 58, width: width - 2 * M, height: 1, color: GOLD });
+    legal.slice(0, 3).forEach((ln, j) => p.drawText(ln, { x: (width - font.widthOfTextAtSize(ln, 6.8)) / 2, y: 46 - j * 9, size: 6.8, font, color: GREY }));
+    rightText(p, `Page ${i + 1} / ${pages.length}`, width - M, 18, 7, font, GREY);
+    p.drawText(t(label), { x: M, y: 18, size: 7, font, color: GREY });
+  });
+}
+
 export async function renderCommercialPdf(input: PdfDocInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${input.kind} ${input.number}`);
@@ -112,53 +202,13 @@ export async function renderCommercialPdf(input: PdfDocInput): Promise<Uint8Arra
     p.drawText(s, { x: x - f.widthOfTextAtSize(s, size), y: yy, size, font: f, color });
   };
 
-  /* En-tête */
-  const headTop = height - 36;
-  if (logo) {
-    const h = 86;
-    const w = (logo.width / logo.height) * h;
-    page.drawImage(logo, { x: M, y: headTop - h, width: w, height: h });
-  } else {
-    page.drawText("SENTRAJET", { x: M, y: headTop - 30, size: 24, font: bold, color: INK });
-    page.drawText("PREMIUM", { x: M, y: headTop - 46, size: 9, font: bold, color: GOLD });
-  }
-  right(page, input.kind, width - M, headTop - 26, 28, bold, INK);
-  right(page, `N° ${input.number}`, width - M, headTop - 46, 12, bold, GOLD);
-  const meta = [`Date : ${input.date}`, input.secondaryDate ? `${input.secondaryDate.label} : ${input.secondaryDate.value}` : "", input.reference ? `Réf. demande : ${input.reference}` : ""].filter(Boolean);
-  meta.forEach((m, i) => right(page, m, width - M, headTop - 64 - i * 12, 9, font, GREY));
-  y = headTop - 104;
-  page.drawRectangle({ x: M, y, width: width - 2 * M, height: 1.6, color: GOLD });
-
-  /* Émetteur / client */
-  y -= 18;
-  const colW = (width - 2 * M - 16) / 2;
-  const issuer = [
-    { s: "SENTRAJET PREMIUM", f: bold, size: 10.5 },
-    { s: [c.legalName, c.legalForm].filter(Boolean).join(" — "), f: font, size: 8.5 },
-    { s: [c.address, c.city, "Sénégal"].filter(Boolean).join(", "), f: font, size: 8.5 },
-    { s: [c.phone, c.otherPhones].filter(Boolean).join(" · "), f: font, size: 8.5 },
-    { s: [c.email, c.website].filter(Boolean).join(" · "), f: font, size: 8.5 },
-    { s: [c.rccm && `RCCM ${c.rccm}`, c.ninea && `NINEA ${c.ninea}`].filter(Boolean).join(" · "), f: font, size: 8.5 },
-  ].filter((l) => l.s);
-  const client = [
-    { s: input.client.company ?? "", f: bold, size: 10.5 },
-    { s: input.client.name, f: input.client.company ? font : bold, size: input.client.company ? 8.5 : 10.5 },
-    { s: input.client.address ?? "", f: font, size: 8.5 },
-    { s: input.client.phone ?? "", f: font, size: 8.5 },
-    { s: input.client.email ?? "", f: font, size: 8.5 },
-  ].filter((l) => l.s);
-  const boxH = Math.max(issuer.length, client.length) * 12.5 + 30;
-  const box = (x: number, title: string, lines: { s: string; f: PDFFont; size: number }[], dark: boolean) => {
-    page.drawRectangle({ x, y: y - boxH, width: colW, height: boxH, color: dark ? INK : LIGHT });
-    page.drawText(t(title), { x: x + 12, y: y - 16, size: 7.5, font: bold, color: GOLD });
-    lines.forEach((l, i) => {
-      const s = wrap(l.s, l.f, l.size, colW - 24)[0] ?? "";
-      page.drawText(s, { x: x + 12, y: y - 31 - i * 12.5, size: l.size, font: l.f, color: dark ? (i === 0 ? WHITE : rgb(0.82, 0.82, 0.82)) : INK });
-    });
-  };
-  box(M, "ÉMETTEUR", issuer, true);
-  box(M + colW + 16, isQuote ? "DEVIS ÉTABLI POUR" : "FACTURÉ À", client, false);
-  y -= boxH + 26;
+  const layout: Layout = { pdf, font, bold, logo, settings: input.settings };
+  y = drawHeader(page, layout, input.kind, input.number, [
+    `Date : ${input.date}`,
+    input.secondaryDate ? `${input.secondaryDate.label} : ${input.secondaryDate.value}` : "",
+    input.reference ? `Réf. demande : ${input.reference}` : "",
+  ]);
+  y = drawParties(page, layout, y, isQuote ? "DEVIS ÉTABLI POUR" : "FACTURÉ À", input.client);
 
   /* Tableau des prestations */
   const cols = { label: M + 10, qty: width - M - 205, unit: width - M - 95, total: width - M - 10 };
@@ -285,19 +335,7 @@ export async function renderCommercialPdf(input: PdfDocInput): Promise<Uint8Arra
   }
   if (page === sigPage) y = Math.min(y, sigBottom);
 
-  /* Filigrane brouillon, pied de page et pagination */
-  const pages = pdf.getPages();
-  const legal = wrap(legalLine(c) + (docs.footerNote ? ` — ${docs.footerNote}` : ""), font, 6.8, width - 2 * M);
-  pages.forEach((p, i) => {
-    if (!input.isFinal) {
-      const wm = "BROUILLON";
-      p.drawText(wm, { x: 120, y: 300, size: 84, font: bold, color: rgb(0.9, 0.9, 0.9), rotate: degrees(35), opacity: 0.6 });
-    }
-    p.drawRectangle({ x: M, y: 58, width: width - 2 * M, height: 1, color: GOLD });
-    legal.slice(0, 3).forEach((l, j) => p.drawText(l, { x: (width - font.widthOfTextAtSize(l, 6.8)) / 2, y: 46 - j * 9, size: 6.8, font, color: GREY }));
-    right(p, `Page ${i + 1} / ${pages.length}`, width - M, 18, 7, font, GREY);
-    p.drawText(t(`${input.kind} ${input.number}`), { x: M, y: 18, size: 7, font, color: GREY });
-  });
+  finishPages(layout, !!input.isFinal, `${input.kind} ${input.number}`);
   return pdf.save();
 }
 
@@ -447,5 +485,224 @@ export async function renderReceiptPdf(input: ReceiptInput): Promise<Uint8Array>
   page.drawRectangle({ x: M, y: 58, width: width - 2 * M, height: 1, color: GOLD });
   legal.slice(0, 3).forEach((l, j) => page.drawText(l, { x: (width - font.widthOfTextAtSize(l, 6.8)) / 2, y: 46 - j * 9, size: 6.8, font, color: GREY }));
   page.drawText(t(`Reçu ${input.number}`), { x: M, y: 18, size: 7, font, color: GREY });
+  return pdf.save();
+}
+
+export type OfficialPdfInput = {
+  kindLabel: string;
+  number: string;
+  date: string;
+  place?: string | null;
+  recipient: OfficialRecipient;
+  content: OfficialContent;
+  settings: SiteSettings;
+  isFinal: boolean;
+  logo?: Uint8Array | null;
+  stamp?: Uint8Array | null;
+};
+
+/** Document officiel (proposition, demande, courrier) sur le gabarit des factures : seul le corps change. */
+export async function renderOfficialPdf(input: OfficialPdfInput): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const { content: doc, settings } = input;
+  pdf.setTitle(`${doc.title || input.kindLabel} ${input.number}`);
+  pdf.setAuthor(`SENTRAJET PREMIUM — ${settings.company.legalName}`);
+  pdf.setCreator("SENTRAJET PREMIUM");
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const italic = await pdf.embedFont(StandardFonts.HelveticaOblique);
+  const logo = input.logo ? await pdf.embedPng(input.logo).catch(() => null) : null;
+  const stamp = settings.documents.applyStamp && input.stamp ? await pdf.embedPng(input.stamp).catch(() => null) : null;
+  const c = settings.company;
+  const layout: Layout = { pdf, font, bold, logo, settings };
+  const [width, height] = A4;
+  const M = 42;
+  const BOTTOM = 92;
+  const W = width - 2 * M;
+
+  let page: PDFPage = pdf.addPage(A4);
+  let y = drawHeader(page, layout, input.kindLabel, input.number, [`${input.place ? `${input.place}, le` : "Date :"} ${input.date}`]);
+  const r = input.recipient;
+  y = drawParties(page, layout, y, "À L'ATTENTION DE", {
+    name: r.name,
+    company: r.company,
+    address: r.address,
+    phone: r.phone,
+    email: r.email,
+    extra: [[r.rccm && `RCCM ${r.rccm}`, r.ninea && `NINEA ${r.ninea}`].filter(Boolean).join(" · ")],
+  });
+
+  const ensure = (h: number) => {
+    if (y - h < BOTTOM) {
+      page = pdf.addPage(A4);
+      y = height - 56;
+    }
+  };
+  const paragraph = (text: string, opts: { f?: PDFFont; size?: number; color?: ReturnType<typeof rgb>; gap?: number; x?: number; width?: number } = {}) => {
+    const f = opts.f ?? font;
+    const size = opts.size ?? 9.4;
+    const lead = size * 1.38;
+    for (const raw of text.split(/\r?\n/)) {
+      const isBullet = /^\s*[•\-]\s+/.test(raw);
+      const body = isBullet ? raw.replace(/^\s*[•\-]\s+/, "") : raw;
+      if (!body.trim()) {
+        y -= lead * 0.5;
+        continue;
+      }
+      const x0 = (opts.x ?? M) + (isBullet ? 12 : 0);
+      const lines = wrap(body, f, size, (opts.width ?? W) - (isBullet ? 12 : 0));
+      lines.forEach((ln, i) => {
+        ensure(lead);
+        if (isBullet && i === 0) page.drawText("•", { x: x0 - 9, y, size, font: bold, color: GOLD });
+        page.drawText(ln, { x: x0, y, size, font: f, color: opts.color ?? INK });
+        y -= lead;
+      });
+      y -= opts.gap ?? 4;
+    }
+  };
+
+  /* Titre, objet, formule d'appel, introduction */
+  if (doc.title) {
+    ensure(60);
+    const title = t(doc.title.toUpperCase());
+    page.drawText(title, { x: (width - bold.widthOfTextAtSize(title, 14)) / 2, y, size: 14, font: bold, color: INK });
+    y -= 16;
+    if (doc.subtitle) {
+      for (const ln of wrap(doc.subtitle, font, 10, W - 40)) {
+        page.drawText(ln, { x: (width - font.widthOfTextAtSize(ln, 10)) / 2, y, size: 10, font, color: GREY });
+        y -= 13;
+      }
+    }
+    page.drawRectangle({ x: width / 2 - 30, y: y - 2, width: 60, height: 1.4, color: GOLD });
+    y -= 22;
+  }
+  if (doc.object) {
+    const label = "Objet : ";
+    const lw = bold.widthOfTextAtSize(label, 9.6);
+    const lines = wrap(doc.object, bold, 9.6, W - lw);
+    ensure(lines.length * 13 + 8);
+    page.drawText(label, { x: M, y, size: 9.6, font: bold, color: GOLD });
+    lines.forEach((ln) => {
+      page.drawText(ln, { x: M + lw, y, size: 9.6, font: bold, color: INK });
+      y -= 13;
+    });
+    y -= 10;
+  }
+  if (doc.salutation) paragraph(doc.salutation, { gap: 6 });
+  if (doc.intro) paragraph(doc.intro, { gap: 6 });
+  y -= 6;
+
+  /* Grille de prix par paliers */
+  const pricingTable = () => {
+    const p = doc.pricing;
+    if (!p.tiers.length) return;
+    const taxed = p.vatMode !== "sans_tva" && p.vatRate > 0;
+    const cols = taxed ? { label: M + 10, unit: M + 190, a: width - M - 170, b: width - M - 90, c: width - M - 10 } : { label: M + 10, unit: M + 250, a: 0, b: 0, c: width - M - 10 };
+    if (p.heading) {
+      ensure(40);
+      page.drawText(t(p.heading.toUpperCase()), { x: M, y, size: 8.2, font: bold, color: GOLD });
+      y -= 24;
+    }
+    ensure(50);
+    page.drawRectangle({ x: M, y: y - 7, width: W, height: 22, color: INK });
+    page.drawText(t("Période"), { x: cols.label, y, size: 8.5, font: bold, color: GOLD });
+    page.drawText(t("Modalité"), { x: cols.unit, y, size: 8.5, font: bold, color: GOLD });
+    if (taxed) {
+      rightText(page, "Montant HT", cols.a, y, 8.5, bold, GOLD);
+      rightText(page, `TVA ${p.vatRate} %`, cols.b, y, 8.5, bold, GOLD);
+      rightText(page, "Montant TTC", cols.c, y, 8.5, bold, GOLD);
+    } else rightText(page, "Montant net", cols.c, y, 8.5, bold, GOLD);
+    y -= 25;
+    p.tiers.forEach((tier, idx) => {
+      const labelLines = wrap(tier.label, bold, 9, cols.unit - cols.label - 10);
+      const noteLines = tier.note ? wrap(tier.note, italic, 7.6, cols.unit - cols.label - 10) : [];
+      const unitLines = wrap(tier.unit, font, 8.4, (taxed ? cols.a - 70 : cols.c - 90) - cols.unit);
+      const rowH = Math.max(20, labelLines.length * 12 + noteLines.length * 10 + 8, unitLines.length * 11 + 8);
+      ensure(rowH + 4);
+      if (idx % 2 === 1) page.drawRectangle({ x: M, y: y - rowH + 13, width: W, height: rowH, color: ZEBRA });
+      labelLines.forEach((ln, i) => page.drawText(ln, { x: cols.label, y: y - i * 12, size: 9, font: bold, color: INK }));
+      noteLines.forEach((ln, i) => page.drawText(ln, { x: cols.label, y: y - labelLines.length * 12 - i * 10, size: 7.6, font: italic, color: GREY }));
+      unitLines.forEach((ln, i) => page.drawText(ln, { x: cols.unit, y: y - i * 11, size: 8.4, font, color: GREY }));
+      const amounts = tierBreakdown(tier.amount, p.vatMode, p.vatRate);
+      const none = tier.unit && !/^par\b/i.test(tier.unit.trim()) ? "—" : "À convenir";
+      if (taxed) {
+        rightText(page, tier.amount ? money(amounts.ht) : none, cols.a, y, 9, font);
+        rightText(page, tier.amount ? money(amounts.vat) : "—", cols.b, y, 9, font);
+        rightText(page, tier.amount ? money(amounts.ttc) : none, cols.c, y, 9, bold);
+      } else rightText(page, tier.amount ? money(tier.amount) : none, cols.c, y, 9.5, bold);
+      y -= rowH;
+    });
+    page.drawLine({ start: { x: M, y: y + 12 }, end: { x: width - M, y: y + 12 }, thickness: 0.6, color: LINE });
+    y -= 4;
+    paragraph(vatSentence(p), { f: italic, size: 8.6, color: GREY });
+    if (p.note) paragraph(p.note, { size: 9 });
+    y -= 4;
+  };
+
+  const keyValueTable = (rows: { label: string; value: string }[]) => {
+    const labelW = 170;
+    rows.forEach((row, idx) => {
+      const vl = wrap(row.value, font, 9, W - labelW - 20);
+      const ll = wrap(row.label, bold, 8.8, labelW - 14);
+      const rowH = Math.max(vl.length, ll.length) * 12 + 9;
+      ensure(rowH);
+      page.drawRectangle({ x: M, y: y - rowH + 13, width: W, height: rowH, color: idx % 2 ? ZEBRA : LIGHT });
+      ll.forEach((ln, i) => page.drawText(ln, { x: M + 10, y: y - i * 12, size: 8.8, font: bold, color: INK }));
+      vl.forEach((ln, i) => page.drawText(ln, { x: M + labelW, y: y - i * 12, size: 9, font, color: INK }));
+      y -= rowH;
+    });
+    y -= 8;
+  };
+
+  /* Sections numérotées, à barre dorée comme les blocs des factures */
+  let n = 0;
+  for (const s of doc.sections) {
+    if (s.title) {
+      n += 1;
+      ensure(70);
+      const title = t(`${n}. ${s.title.toUpperCase()}`);
+      page.drawRectangle({ x: M, y: y - 5, width: 3, height: 17, color: GOLD });
+      page.drawText(title, { x: M + 11, y, size: 10.5, font: bold, color: INK });
+      y -= 20;
+    }
+    if (s.type === "pricing") pricingTable();
+    if (s.body) paragraph(s.body);
+    if (s.type === "table" && s.rows?.length) keyValueTable(s.rows);
+    y -= 8;
+  }
+
+  if (doc.closing) paragraph(doc.closing, { gap: 8 });
+
+  /* Signatures : l'émetteur à gauche avec cachet, le destinataire à droite */
+  const stampW = 120;
+  const stampH = stamp ? (stamp.height / stamp.width) * stampW : 0;
+  const colW = (W - 24) / 2;
+  const sigH = Math.max(110, stampH + 54);
+  const disclaimerLines = doc.disclaimer ? wrap(doc.disclaimer, italic, 7.8, W) : [];
+  ensure(sigH + 16 + disclaimerLines.length * 11);
+  y -= 6;
+  const top = y;
+  page.drawText(t(`POUR ${c.legalName.toUpperCase()}`), { x: M, y: top, size: 8.6, font: bold, color: GOLD });
+  page.drawText(t(c.representative || "SENTRAJET PREMIUM"), { x: M, y: top - 13, size: 9, font: bold, color: INK });
+  page.drawText(t(doc.signature.issuerMention || c.representativeTitle || ""), { x: M, y: top - 25, size: 8.2, font, color: GREY });
+  if (stamp) page.drawImage(stamp, { x: M + (colW - stampW) / 2, y: top - 34 - stampH, width: stampW, height: stampH });
+  else page.drawText(t("Signature et cachet :"), { x: M, y: top - 44, size: 8.2, font, color: GREY });
+  if (doc.signature.recipientLabel) {
+    const rx = M + colW + 24;
+    page.drawText(t(doc.signature.recipientLabel.toUpperCase()), { x: rx, y: top, size: 8.6, font: bold, color: GOLD });
+    if (doc.signature.recipientMention) page.drawText(t(doc.signature.recipientMention), { x: rx, y: top - 13, size: 9, font: bold, color: INK });
+    page.drawText(t("Représentant habilité — date, signature et cachet"), { x: rx, y: top - 25, size: 8.2, font, color: GREY });
+    page.drawRectangle({ x: rx, y: top - sigH + 6, width: colW, height: sigH - 40, borderColor: LINE, borderWidth: 0.8 });
+  }
+  y = top - sigH - 6;
+
+  if (disclaimerLines.length) {
+    for (const ln of disclaimerLines) {
+      page.drawText(ln, { x: (width - italic.widthOfTextAtSize(ln, 7.8)) / 2, y, size: 7.8, font: italic, color: GREY });
+      y -= 11;
+    }
+  }
+
+  finishPages(layout, input.isFinal, `${input.kindLabel} ${input.number}`);
   return pdf.save();
 }

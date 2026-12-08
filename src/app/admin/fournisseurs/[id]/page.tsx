@@ -54,6 +54,7 @@ export default async function SupplierDetail({ params }: PageProps<"/admin/fourn
         actions={
           <div className="flex flex-wrap gap-2">
             <WhatsAppComposer kind="fournisseur" id={s.id} phone={s.phone} recipient="du partenaire" label="Écrire sur WhatsApp" templates={partnerTemplates(s.contactName ?? s.name)} />
+            <ButtonLink href={`/admin/documents/nouveau?fournisseur=${s.id}`} variant="outline">Proposition ou courrier</ButtonLink>
             <ButtonLink href={`/admin/contrats/nouveau?fournisseur=${s.id}`}>Nouveau contrat</ButtonLink>
           </div>
         }
