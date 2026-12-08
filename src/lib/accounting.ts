@@ -17,7 +17,7 @@ export type Sources = {
   invoices: { id: string; number: string; status: string; subtotal: number; taxAmount: number; total: number; issuedAt: string | null; missionId?: string | null }[];
   payments: { id: string; direction: string; invoiceId: string | null; invoiceNumber: string | null; quoteId?: string | null; quoteNumber?: string | null; ownerName: string | null; amount: number; baseAmount?: number | null; taxAmount?: number; withholdingAmount?: number; method: string; paidAt: string }[];
   expenses: { id: string; category: string; label: string; amountHt: number; taxAmount: number; amountTtc: number; spentAt: string; paymentMethod: string | null; status: string; missionId: string | null }[];
-  payables: { id: string; kind: string; label: string; amount: number; dueDate: string; status: string; paidAt: string | null; method: string | null; expenseId: string | null; supplierName: string | null }[];
+  payables: { id: string; kind: string; label: string; amount: number; dueDate: string; status: string; paidAt: string | null; method: string | null; expenseId: string | null; supplierName: string | null; ownerId?: string | null; withholdingAmount?: number }[];
   revenues: { id: string; missionId: string; missionRef: string; kind: string; label: string | null; amount: number; paymentMethod: string; receivedAt: string }[];
   payslips: { id: string; period: string; employeeName: string; advances: number; paidAt: string | null; status: string }[];
 };
@@ -70,7 +70,8 @@ export function buildEntries(src: Sources): Entry[] {
   }
   const payableByExpense = new Map(src.payables.filter((p) => p.expenseId).map((p) => [p.expenseId!, p]));
   for (const p of src.payables) {
-    if (p.status === "annule") continue;
+    // Le forfait d'un propriétaire est comptabilisé par son versement (paiement décaissé).
+    if (p.status === "annule" || p.ownerId) continue;
     const who = p.supplierName ? ` — ${p.supplierName}` : "";
     if (p.kind === "caution") {
       if (p.status === "paye" && p.paidAt) {
@@ -89,7 +90,12 @@ export function buildEntries(src: Sources): Entry[] {
     const unjustified = e.status === "sans_justificatif";
     const linked = payableByExpense.get(e.id);
     const lines = linked
-      ? [line("401", e.amountHt), ...(e.taxAmount ? [line("4452", e.taxAmount)] : []), credit(t, e.amountTtc)]
+      ? [
+          line("401", e.amountHt),
+          ...(e.taxAmount ? [line("4452", e.taxAmount)] : []),
+          credit(t, e.amountTtc - (linked.withholdingAmount ?? 0)),
+          ...(linked.withholdingAmount ? [credit("447", linked.withholdingAmount)] : []),
+        ]
       : [line(EXPENSE_ACCOUNT[e.category] ?? "658", e.amountHt), ...(e.taxAmount ? [line("4452", e.taxAmount)] : []), credit(t, e.amountTtc)];
     out.push({ key: `exp:${e.id}`, journal: journalOf(t), date: e.spentAt, label: e.label, lines, href, unjustified });
   }

@@ -28,7 +28,7 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
   const [c] = await db.select().from(schema.contracts).where(eq(schema.contracts.id, id)).limit(1);
   if (!c) notFound();
   const payables =
-    c.type === "fournisseur" ? await db.select().from(schema.payables).where(eq(schema.payables.contractId, c.id)).orderBy(asc(schema.payables.dueDate), asc(schema.payables.kind)) : [];
+    c.type === "fournisseur" || c.type === "proprietaire" ? await db.select().from(schema.payables).where(eq(schema.payables.contractId, c.id)).orderBy(asc(schema.payables.dueDate), asc(schema.payables.kind)) : [];
   const [owners, vehicles, suppliers, employees, events] = await Promise.all([
     ownerOptions(),
     vehicleOptions(true),
@@ -74,7 +74,7 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
           ))}
         </div>
       )}
-      {c.type === "fournisseur" && (
+      {(c.type === "fournisseur" || c.type === "proprietaire") && (
         <Card title="Échéancier du contrat" className="mb-6">
           {payables.length > 0 ? (
             <PayablesTable rows={payables} penaltyPerDay={c.latePenaltyPerDay} today={isoDayFromNow(0)} />
@@ -82,9 +82,11 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
             <ActionForm action={generateSchedule} className="flex flex-wrap items-end gap-4">
               <input type="hidden" name="contractId" value={c.id} />
               <p className="w-full text-sm text-muted-foreground">
-                Génère un loyer par mois entre le début et la fin du contrat, au jour d&apos;échéance indiqué, et répartit la caution sur les premières échéances.
+                {c.type === "proprietaire"
+                  ? "Génère un forfait par mois entre le début et la fin du contrat, au jour d'échéance indiqué. Chaque forfait réglé devient un versement au propriétaire, visible dans son espace."
+                  : "Génère un loyer par mois entre le début et la fin du contrat, au jour d'échéance indiqué, et répartit la caution sur les premières échéances."}
               </p>
-              <TextField name="depositInstallments" type="number" label="Nombre de versements de la caution" defaultValue={1} className="w-56" />
+              {c.type === "fournisseur" && <TextField name="depositInstallments" type="number" label="Nombre de versements de la caution" defaultValue={1} className="w-56" />}
               <SubmitButton>Générer l&apos;échéancier</SubmitButton>
             </ActionForm>
           )}

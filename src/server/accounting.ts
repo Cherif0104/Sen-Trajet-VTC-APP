@@ -131,7 +131,7 @@ export async function accountingOverview(from: string, to: string) {
   if (toCover) {
     insights.push({
       tone: st.overdue || toCover > sheet.cash ? "danger" : "info",
-      title: `${fcfa(toCover)} d'échéances fournisseurs à régler`,
+      title: `${fcfa(toCover)} d'échéances de contrats à régler`,
       text: `${st.overdue ? `${fcfa(st.overdue)} en retard (${st.overdueCount} ligne${st.overdueCount > 1 ? "s" : ""}) et ` : ""}${fcfa(st.soon)} sous 30 jours, d'après les échéanciers des contrats. ${toCover > sheet.cash ? "La trésorerie actuelle ne suffit pas à les couvrir." : "La trésorerie actuelle les couvre."}`,
     });
   }

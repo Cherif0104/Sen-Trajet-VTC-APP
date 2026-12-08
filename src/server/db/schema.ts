@@ -830,6 +830,8 @@ export const suppliers = pgTable("suppliers", {
   paymentTerms: text("payment_terms"),
   /** TVA facturée par ce loueur sur ses échéances ; vide = taux des paramètres (0 % par défaut). */
   vatRate: integer("vat_rate"),
+  /** Retenue à la source sur ses loyers ; vide = taux des paramètres (0 % par défaut). */
+  withholdingPct: integer("withholding_pct"),
   notes: text("notes"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: createdAt(),
@@ -839,9 +841,9 @@ export const payables = pgTable(
   "payables",
   {
     id: id(),
-    supplierId: uuid("supplier_id")
-      .notNull()
-      .references(() => suppliers.id, { onDelete: "cascade" }),
+    /** Échéance due à un fournisseur loueur, ou à un propriétaire partenaire (forfait du contrat). */
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "cascade" }),
+    ownerId: uuid("owner_id").references(() => owners.id, { onDelete: "cascade" }),
     contractId: uuid("contract_id").references(() => contracts.id, { onDelete: "cascade" }),
     kind: text("kind").notNull().default("loyer"),
     label: text("label").notNull(),
@@ -851,6 +853,10 @@ export const payables = pgTable(
     paidAt: date("paid_at"),
     method: text("method"),
     expenseId: uuid("expense_id").references((): AnyPgColumn => expenses.id, { onDelete: "set null" }),
+    /** Versement au propriétaire enregistré au règlement d'une échéance de contrat propriétaire. */
+    paymentId: uuid("payment_id").references((): AnyPgColumn => payments.id, { onDelete: "set null" }),
+    /** Retenue à la source déduite du versement au loueur, à reverser à l'administration fiscale. */
+    withholdingAmount: integer("withholding_amount").notNull().default(0),
     /** Motif d'un règlement sans pièce, d'une annulation ou d'un rétablissement. */
     notes: text("notes"),
     createdAt: createdAt(),

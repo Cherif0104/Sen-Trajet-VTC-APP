@@ -48,6 +48,7 @@ export function PayablesTable({ rows, penaltyPerDay, today, partner }: { rows: P
                     <span className="text-xs text-muted-foreground">
                       {payableKindLabel(r.kind)}
                       {r.status === "paye" && r.paidAt ? ` · payé le ${fdate(r.paidAt)}${r.method ? ` (${paymentMethodLabel(r.method)})` : ""}` : ""}
+                      {r.withholdingAmount ? ` · retenue à la source ${fcfa(r.withholdingAmount)}` : ""}
                     </span>
                     {r.notes && <span className={`block text-xs ${r.status === "annule" ? "text-muted-foreground" : "text-amber-700"}`}>{r.notes}</span>}
                     {late > 0 && (
@@ -62,7 +63,7 @@ export function PayablesTable({ rows, penaltyPerDay, today, partner }: { rows: P
                     <StatusBadge list={PAYABLE_STATUSES} value={r.status} />
                   </td>
                   <td className="px-3 py-2">
-                    {r.status === "paye" && r.paidAt && partner && (
+                    {r.status === "paye" && r.paidAt && partner && r.supplierId && (
                       <WhatsAppComposer
                         kind="fournisseur"
                         id={r.supplierId}
@@ -70,7 +71,7 @@ export function PayablesTable({ rows, penaltyPerDay, today, partner }: { rows: P
                         recipient="du partenaire"
                         size="sm"
                         label="Confirmer"
-                        templates={payoutTemplates({ name: partner.name, label: payableKindLabel(r.kind), amount: r.amount, vat: 0, withholding: 0, paidAt: r.paidAt, method: r.method ? paymentMethodLabel(r.method) : "virement", notes: r.label })}
+                        templates={payoutTemplates({ name: partner.name, label: payableKindLabel(r.kind), amount: r.amount, vat: 0, withholding: r.withholdingAmount, paidAt: r.paidAt, method: r.method ? paymentMethodLabel(r.method) : "virement", notes: r.label })}
                       />
                     )}
                     {r.status === "annule" && (
@@ -86,8 +87,14 @@ export function PayablesTable({ rows, penaltyPerDay, today, partner }: { rows: P
                             <input type="hidden" name="id" value={r.id} />
                             <TextField name="paidAt" type="date" label="Payé le" defaultValue={r.dueDate < today ? r.dueDate : today} />
                             <ProofFields />
-                            <CheckboxField name="noProof" label="Déjà payé, sans pièce" hint="Paiement fait avant la mise en service ou reçu perdu : il sera signalé à régulariser." />
-                            <TextAreaField name="justification" label="Motif si pas de pièce" placeholder="Ex. remis en main propre au bailleur le 5 novembre" rows={2} className="[&_textarea]:min-h-16" />
+                            {r.ownerId ? (
+                              <p className="text-xs text-muted-foreground">Enregistré comme versement au propriétaire, avec la TVA et la retenue de ses paramètres.</p>
+                            ) : (
+                              <>
+                                <CheckboxField name="noProof" label="Déjà payé, sans pièce" hint="Paiement fait avant la mise en service ou reçu perdu : il sera signalé à régulariser." />
+                                <TextAreaField name="justification" label="Motif si pas de pièce" placeholder="Ex. remis en main propre au bailleur le 5 novembre" rows={2} className="[&_textarea]:min-h-16" />
+                              </>
+                            )}
                             <SubmitButton className="w-full">Enregistrer le paiement</SubmitButton>
                           </ActionForm>
                           <ConfirmActionButton action={cancelPayable} fields={{ id: r.id }} confirm={`Annuler l'échéance « ${r.label} » ?`} size="sm" variant="ghost" className="w-full text-destructive">

@@ -104,9 +104,10 @@ export async function dashboardData() {
       .from(schema.vehicles)
       .where(ne(schema.vehicles.publicationStatus, "archive")),
     db
-      .select({ id: schema.payables.id, label: schema.payables.label, dueDate: schema.payables.dueDate, amount: schema.payables.amount, supplierId: schema.payables.supplierId, supplier: schema.suppliers.name })
+      .select({ id: schema.payables.id, label: schema.payables.label, dueDate: schema.payables.dueDate, amount: schema.payables.amount, supplierId: schema.payables.supplierId, contractId: schema.payables.contractId, supplier: sql<string>`coalesce(${schema.suppliers.name}, ${schema.owners.fullName}, '')` })
       .from(schema.payables)
-      .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.payables.supplierId))
+      .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.payables.supplierId))
+      .leftJoin(schema.owners, eq(schema.owners.id, schema.payables.ownerId))
       .where(and(eq(schema.payables.status, "a_payer"), lte(schema.payables.dueDate, in15)))
       .orderBy(asc(schema.payables.dueDate))
       .limit(8),

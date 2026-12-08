@@ -32,7 +32,7 @@ async function deleteExpenses(tx: Tx, ids: string[]) {
   if (!ids.length) return;
   const rows = await tx.select().from(schema.expenses).where(inArray(schema.expenses.id, ids));
   for (const e of rows) await assertPeriodOpen(tx, day(e.spentAt));
-  await tx.update(schema.payables).set({ status: "a_payer", paidAt: null, method: null, expenseId: null }).where(inArray(schema.payables.expenseId, ids));
+  await tx.update(schema.payables).set({ status: "a_payer", paidAt: null, method: null, expenseId: null, withholdingAmount: 0 }).where(inArray(schema.payables.expenseId, ids));
   await tx.update(schema.payslips).set({ status: "valide", paidAt: null, method: null, reference: null, expenseId: null }).where(inArray(schema.payslips.expenseId, ids));
   await tx.update(schema.salaryAdvances).set({ status: "approuve", paidAt: null, expenseId: null }).where(inArray(schema.salaryAdvances.expenseId, ids));
   await tx.delete(schema.approvals).where(and(eq(schema.approvals.kind, "expense"), inArray(schema.approvals.entityId, ids)));

@@ -141,6 +141,7 @@ export default async function SupplierDetail({ params }: PageProps<"/admin/fourn
               <TextField name="address" label="Adresse" defaultValue={s.address} />
               <TextAreaField name="paymentTerms" label="Coordonnées et conditions de paiement" rows={2} defaultValue={s.paymentTerms} />
               <TextField name="vatRate" type="number" min={0} max={100} label="TVA facturée sur ses échéances (%)" defaultValue={s.vatRate ?? ""} hint="Vide : taux des paramètres (0 % par défaut). À renseigner seulement si le loueur facture la TVA." />
+              <TextField name="withholdingPct" type="number" min={0} max={100} label="Retenue à la source sur ses loyers (%)" defaultValue={s.withholdingPct ?? ""} hint="Vide : taux des paramètres (0 % par défaut). Montant déduit du versement et dû à l'administration fiscale." />
               <TextAreaField name="notes" label="Notes internes" rows={3} defaultValue={s.notes} />
               <CheckboxField name="isActive" label="Fournisseur actif" defaultChecked={s.isActive} />
               <div className="flex justify-between">

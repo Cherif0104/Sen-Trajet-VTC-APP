@@ -468,6 +468,7 @@ export const destinationKindLabel = (v: string) => labelOf(DESTINATION_KINDS, v)
 
 export const PAYABLE_KINDS = [
   { value: "loyer", label: "Loyer" },
+  { value: "forfait", label: "Forfait propriétaire" },
   { value: "caution", label: "Caution" },
   { value: "penalite", label: "Pénalité" },
   { value: "autre", label: "Autre" },

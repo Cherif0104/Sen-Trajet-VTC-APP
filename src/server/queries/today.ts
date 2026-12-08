@@ -70,7 +70,7 @@ export async function todayTasks(user: CurrentUser, billable: number): Promise<T
     { key: "overdue", count: overdue.n, label: plural(overdue.n, "facture échue non payée", "factures échues non payées"), detail: overdue.rest ? `${fcfa(overdue.rest)} à relancer.` : undefined, href: "/admin/factures?status=emise", tone: "danger" },
     { key: "tranches", count: lateTranches.length, label: plural(lateTranches.length, "tranche d'échéancier en retard", "tranches d'échéancier en retard"), detail: `${fcfa(lateTranches.reduce((s, t) => s + t.amount - t.covered, 0))} attendus.`, href: "/admin/factures?status=partielle", tone: "danger" },
     { key: "maint", count: maint, label: plural(maint, "entretien prévu à faire", "entretiens prévus à faire"), href: "/admin/maintenance", tone: "warning" },
-    { key: "payables", count: payables, label: plural(payables, "échéance fournisseur en retard", "échéances fournisseurs en retard"), href: "/admin/fournisseurs", tone: "danger" },
+    { key: "payables", count: payables, label: plural(payables, "échéance de contrat en retard", "échéances de contrats en retard"), detail: "Loyers de loueurs ou forfaits de propriétaires.", href: "/admin/contrats", tone: "danger" },
     { key: "unproven", count: unproven, label: plural(unproven, "dépense sans justificatif à régulariser", "dépenses sans justificatif à régulariser"), detail: "Joignez le reçu ou la facture : la dépense part alors en validation.", href: "/admin/finances", tone: "warning" },
     { key: "subs", count: submissions, label: plural(submissions, "véhicule proposé par un propriétaire à étudier", "véhicules proposés par des propriétaires à étudier"), href: "/admin/proprietaires/soumissions", tone: "info" },
   ];

@@ -106,9 +106,11 @@ export const deletePartnerPayment = buttonAction("finance.manage", async (user, 
   await assertPeriodOpen(db, p.paidAt);
   await db.transaction(async (tx) => {
     await tx.delete(schema.documents).where(and(eq(schema.documents.entityType, "payment"), eq(schema.documents.entityId, p.id)));
+    await tx.update(schema.payables).set({ status: "a_payer", paidAt: null, method: null, paymentId: null, withholdingAmount: 0 }).where(eq(schema.payables.paymentId, p.id));
     await tx.delete(schema.payments).where(eq(schema.payments.id, p.id));
   });
   await audit(user.id, "payout.delete", "owner", p.ownerId, { amount: p.amount, paidAt: p.paidAt, category: p.category, reference: p.reference });
   refresh(p.ownerId);
+  if (p.contractId) revalidatePath(`/admin/contrats/${p.contractId}`);
   return { ok: true, message: "Paiement supprimé." };
 });

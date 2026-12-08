@@ -92,6 +92,18 @@ export async function ownerPayments(ownerId: string) {
     .orderBy(desc(payments.paidAt));
 }
 
+/** Forfaits encore à verser, prévus par les contrats partagés avec le propriétaire. */
+export async function ownerUpcomingPayables(ownerId: string) {
+  const db = await getDb();
+  return db
+    .select({ id: schema.payables.id, label: schema.payables.label, dueDate: schema.payables.dueDate, amount: schema.payables.amount, contractNumber: contracts.number })
+    .from(schema.payables)
+    .innerJoin(contracts, eq(contracts.id, schema.payables.contractId))
+    .where(and(eq(schema.payables.ownerId, ownerId), eq(schema.payables.status, "a_payer"), eq(contracts.sharedWithParty, true)))
+    .orderBy(schema.payables.dueDate)
+    .limit(12);
+}
+
 export async function ownerVehicles(ownerId: string) {
   const db = await getDb();
   return db
