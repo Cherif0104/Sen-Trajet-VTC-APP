@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { logWhatsApp } from "@/server/actions/whatsapp";
+import { logWhatsApp, type WaKind } from "@/server/actions/whatsapp";
 import { waLink, waNumber, type WaTemplate } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 
@@ -25,8 +25,12 @@ export function WhatsAppComposer({
   label = "WhatsApp",
   variant = "outline",
   className,
+  recipient = "du client",
+  size,
 }: {
-  kind: "devis" | "facture";
+  kind: WaKind;
+  recipient?: string;
+  size?: "sm" | "default";
   id: string;
   phone: string | null;
   templates: WaTemplate[];
@@ -46,7 +50,7 @@ export function WhatsAppComposer({
 
   return (
     <>
-      <Button type="button" variant={variant} onClick={() => setOpen(true)} className={cn("gap-1.5", className)}>
+      <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)} className={cn("gap-1.5", className)}>
         <MessageCircle className="size-4 text-emerald-600" /> {label}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -65,7 +69,7 @@ export function WhatsAppComposer({
             </div>
           )}
           <div className="space-y-1.5">
-            <Label htmlFor={`wa-${id}`}>Numéro WhatsApp du client</Label>
+            <Label htmlFor={`wa-${id}`}>Numéro WhatsApp {recipient}</Label>
             <Input id={`wa-${id}`} type="tel" inputMode="tel" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="77 000 00 00" className="h-10 bg-white text-base md:text-sm" />
             {!valid && <p className="text-xs text-muted-foreground">Sans numéro valide, WhatsApp vous laissera choisir le contact.</p>}
           </div>

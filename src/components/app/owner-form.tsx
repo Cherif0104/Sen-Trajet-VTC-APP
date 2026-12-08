@@ -17,6 +17,10 @@ export function OwnerForm({ owner }: { owner?: typeof schema.owners.$inferSelect
         <TextField name="city" label="Ville" defaultValue={o?.city} />
         <TextField name="address" label="Adresse" defaultValue={o?.address} className="sm:col-span-2" />
       </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField name="vatRate" type="number" min={0} max={100} label="TVA sur ses paiements (%)" defaultValue={o?.vatRate ?? ""} hint="Vide : taux des paramètres selon la nature du paiement (0 % par défaut)." />
+        <TextField name="withholdingPct" type="number" min={0} max={100} label="Retenue sur ses paiements (%)" defaultValue={o?.withholdingPct ?? ""} hint="Vide : taux des paramètres." />
+      </div>
       <TextAreaField name="payoutDetails" label="Coordonnées de reversement (Wave, Orange Money, IBAN…)" rows={2} defaultValue={o?.payoutDetails} />
       <TextAreaField name="notes" label="Notes internes" rows={3} defaultValue={o?.notes} />
       <div className="flex justify-end">

@@ -2,6 +2,8 @@ import { ProofFields } from "@/components/app/proof-fields";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { ActionForm, CheckboxField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { StatusBadge } from "@/components/app/ui";
+import { WhatsAppComposer } from "@/components/app/whatsapp-composer";
+import { payoutTemplates } from "@/lib/whatsapp";
 import { cancelPayable, markPayablePaid, restorePayable } from "@/server/actions/admin-suppliers";
 import type { schema } from "@/server/db";
 import { PAYABLE_STATUSES, payableKindLabel, paymentMethodLabel } from "@/lib/domain";
@@ -10,7 +12,7 @@ import { daysLate, payablesSituation } from "@/lib/schedule";
 
 type Payable = typeof schema.payables.$inferSelect;
 
-export function PayablesTable({ rows, penaltyPerDay, today }: { rows: Payable[]; penaltyPerDay?: number | null; today: string }) {
+export function PayablesTable({ rows, penaltyPerDay, today, partner }: { rows: Payable[]; penaltyPerDay?: number | null; today: string; partner?: { name: string; phone: string | null } }) {
   if (rows.length === 0) return <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Aucune échéance.</p>;
   const st = payablesSituation(rows, today);
   return (
@@ -60,6 +62,17 @@ export function PayablesTable({ rows, penaltyPerDay, today }: { rows: Payable[];
                     <StatusBadge list={PAYABLE_STATUSES} value={r.status} />
                   </td>
                   <td className="px-3 py-2">
+                    {r.status === "paye" && r.paidAt && partner && (
+                      <WhatsAppComposer
+                        kind="fournisseur"
+                        id={r.supplierId}
+                        phone={partner.phone}
+                        recipient="du partenaire"
+                        size="sm"
+                        label="Confirmer"
+                        templates={payoutTemplates({ name: partner.name, label: payableKindLabel(r.kind), amount: r.amount, vat: 0, withholding: 0, paidAt: r.paidAt, method: r.method ? paymentMethodLabel(r.method) : "virement", notes: r.label })}
+                      />
+                    )}
                     {r.status === "annule" && (
                       <ConfirmActionButton action={restorePayable} fields={{ id: r.id }} confirm={`Rétablir « ${r.label} » ? Elle redeviendra à payer et pourra être marquée réglée.`} size="sm" variant="outline">
                         Rétablir

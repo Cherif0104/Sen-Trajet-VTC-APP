@@ -12,7 +12,10 @@ import { markQuoteSent } from "../quotes";
  * Trace un envoi par WhatsApp. Envoyer un devis en brouillon le fait passer à « envoyé »,
  * comme un envoi par e-mail : son lien devient consultable par le client.
  */
-export async function logWhatsApp(kind: "devis" | "facture", id: string, template: string): Promise<{ ok: boolean; message?: string }> {
+export type WaKind = "devis" | "facture" | "versement" | "proprietaire" | "fournisseur";
+
+export async function logWhatsApp(kind: WaKind, id: string, template: string): Promise<{ ok: boolean; message?: string }> {
+  if (kind !== "devis" && kind !== "facture") return logOtherWhatsApp(kind, id, template);
   const user = await assertPermission(kind === "devis" ? "quotes.manage" : "invoices.manage");
   const db = await getDb();
   if (kind === "devis") {
@@ -33,5 +36,18 @@ export async function logWhatsApp(kind: "devis" | "facture", id: string, templat
   await customerAccessForSend(doc?.customerId, user.id);
   await audit(user.id, `${kind === "devis" ? "quote" : "invoice"}.whatsapp`, kind === "devis" ? "quote" : "invoice", id, { template });
   revalidatePath(kind === "devis" ? `/admin/devis/${id}` : `/admin/factures/${id}`);
+  return { ok: true };
+}
+
+const OTHER = {
+  versement: { perm: "finance.manage", entity: "payment" },
+  proprietaire: { perm: "owners.manage", entity: "owner" },
+  fournisseur: { perm: "suppliers.manage", entity: "supplier" },
+} as const;
+
+async function logOtherWhatsApp(kind: Exclude<WaKind, "devis" | "facture">, id: string, template: string) {
+  const conf = OTHER[kind];
+  const user = await assertPermission(conf.perm);
+  await audit(user.id, `${conf.entity}.whatsapp`, conf.entity, id, { template });
   return { ok: true };
 }

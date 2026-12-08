@@ -158,6 +158,9 @@ export const owners = pgTable("owners", {
   city: text("city"),
   status: text("status").notNull().default("prospect"),
   payoutDetails: text("payout_details"),
+  /** Taux propres au partenaire ; vides, ceux des paramètres s'appliquent selon la nature du paiement. */
+  vatRate: integer("vat_rate"),
+  withholdingPct: integer("withholding_pct"),
   photoFileId: uuid("photo_file_id"),
   notes: text("notes"),
   createdAt: createdAt(),
@@ -754,7 +757,12 @@ export const payments = pgTable("payments", {
   quoteId: uuid("quote_id").references(() => quotes.id, { onDelete: "set null" }),
   ownerId: uuid("owner_id").references(() => owners.id, { onDelete: "set null" }),
   contractId: uuid("contract_id").references(() => contracts.id, { onDelete: "set null" }),
+  /** Montant réellement versé ou reçu. */
   amount: integer("amount").notNull(),
+  /** Paiement à un partenaire : montant convenu avant TVA et retenue (vide = égal au montant versé). */
+  baseAmount: integer("base_amount"),
+  taxAmount: integer("tax_amount").notNull().default(0),
+  withholdingAmount: integer("withholding_amount").notNull().default(0),
   method: text("method").notNull(),
   reference: text("reference"),
   paidAt: date("paid_at").notNull(),
@@ -813,6 +821,8 @@ export const suppliers = pgTable("suppliers", {
   ninea: text("ninea"),
   rccm: text("rccm"),
   paymentTerms: text("payment_terms"),
+  /** TVA facturée par ce loueur sur ses échéances ; vide = taux des paramètres (0 % par défaut). */
+  vatRate: integer("vat_rate"),
   notes: text("notes"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: createdAt(),

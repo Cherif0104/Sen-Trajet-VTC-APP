@@ -127,3 +127,11 @@ function isDuplicate(e: unknown): boolean {
   }
   return false;
 }
+
+/** Taux en % facultatif (vide = taux des paramètres). */
+export const optRate = (fd: FormData, key: string): number | null => {
+  const v = int(fd, key);
+  if (v === null) return null;
+  if (v < 0 || v > 100) throw new UserError("Taux compris entre 0 et 100 %.", { cause: key });
+  return v;
+};

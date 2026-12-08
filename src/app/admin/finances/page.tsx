@@ -4,13 +4,17 @@ import { ExpenseForm } from "@/components/app/expense-form";
 import { PeriodFilter } from "@/components/app/period-filter";
 import { ProofFields } from "@/components/app/proof-fields";
 import { Card, PageHeader, StatCard, StatusBadge } from "@/components/app/ui";
-import { ActionForm, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
+import { ActionForm, SubmitButton } from "@/components/forms";
 import { ButtonLink } from "@/components/ui/button-link";
 import { requirePermission } from "@/server/auth";
 import { ownerOptions, supplierOptions, vehicleOptions } from "@/server/queries/admin";
 import { financeReport, periodOf } from "@/server/queries/finance";
 import { employeeOptions } from "@/server/queries/hr";
-import { attachExpenseProof, deleteExpense, recordOwnerPayout } from "@/server/actions/admin-finance";
+import { attachExpenseProof, deleteExpense } from "@/server/actions/admin-finance";
+import { PartnerPaymentForm } from "@/components/app/partner-payment-form";
+import { getSettings } from "@/server/settings";
+import { OWNER_PAYOUT_CATEGORIES } from "@/lib/domain";
+import { payoutRates } from "@/lib/payouts";
 import { EXPENSE_STATUSES, expenseCategoryLabel, paymentMethodLabel } from "@/lib/domain";
 import { fcfa, fdate } from "@/lib/format";
 
@@ -20,8 +24,8 @@ export default async function FinancesPage({ searchParams }: PageProps<"/admin/f
   await requirePermission("finance.manage");
   const sp = await searchParams;
   const period = periodOf(sp);
-  const preOwner = typeof sp.proprietaire === "string" ? sp.proprietaire : "";
-  const [r, owners, vehicles, suppliers, employees] = await Promise.all([financeReport(period), ownerOptions(), vehicleOptions(true), supplierOptions(), employeeOptions()]);
+  const [r, owners, vehicles, suppliers, employees, settings] = await Promise.all([financeReport(period), ownerOptions(), vehicleOptions(true), supplierOptions(), employeeOptions(), getSettings()]);
+  const payoutDefaults = Object.fromEntries(OWNER_PAYOUT_CATEGORIES.map((c) => [c.value, payoutRates(c.value, settings.payouts)]));
   const t = r.totals;
   const today = new Date().toISOString().slice(0, 10);
 
@@ -103,7 +107,7 @@ export default async function FinancesPage({ searchParams }: PageProps<"/admin/f
                         <div className="mt-2 flex flex-wrap items-start gap-2">
                           <details>
                             <summary className="inline-flex cursor-pointer list-none rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:border-gold">Joindre la preuve</summary>
-                            <ActionForm action={attachExpenseProof} className="mt-2 w-80 space-y-2">
+                            <ActionForm action={attachExpenseProof} className="mt-2 w-72 max-w-full space-y-2 sm:w-80">
                               <input type="hidden" name="id" value={e.id} />
                               <ProofFields defaultMethod={e.paymentMethod ?? "wave"} />
                               <SubmitButton size="sm" className="w-full">
@@ -127,18 +131,9 @@ export default async function FinancesPage({ searchParams }: PageProps<"/admin/f
           <Card title="Enregistrer une dépense">
             <ExpenseForm finance vehicles={vehicles} suppliers={suppliers} employees={employees} />
           </Card>
-          <Card title="Reversement à un propriétaire">
+          <Card title="Paiement à un propriétaire partenaire">
             <div id="reversement" />
-            <ActionForm action={recordOwnerPayout} className="space-y-4" resetOnSuccess>
-              <SelectField name="ownerId" create="proprietaire" label="Propriétaire" required options={owners} placeholder="Choisir" defaultValue={preOwner} />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField name="amount" type="number" label="Montant (FCFA)" required />
-                <TextField name="paidAt" type="date" label="Date" defaultValue={today} max={today} />
-              </div>
-              <ProofFields />
-              <TextAreaField name="notes" label="Période ou détail (visible par le propriétaire)" rows={2} />
-              <SubmitButton className="w-full">Enregistrer le reversement</SubmitButton>
-            </ActionForm>
+            <PartnerPaymentForm owners={owners} contracts={[]} rates={payoutDefaults} today={today} />
           </Card>
         </div>
       </div>

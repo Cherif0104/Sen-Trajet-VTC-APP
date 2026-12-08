@@ -12,6 +12,7 @@ import { createMissingAccesses, saveAccessSettings } from "@/server/actions/acce
 import { fdatetime } from "@/lib/format";
 import { ROLE_PERMISSIONS, PERMISSION_LABELS } from "@/lib/permissions";
 import { roleLabel } from "@/lib/domain";
+import { PAYOUT_OPERATIONS } from "@/lib/site-content";
 
 export const metadata = { title: "Paramètres" };
 
@@ -64,6 +65,28 @@ export default async function SettingsPage() {
           </ActionForm>
         </Card>
       </div>
+
+      <Card title="Paiements aux partenaires : TVA et retenue" className="mt-6">
+        <p className="mb-4 text-sm text-muted-foreground">
+          Taux appliqués par défaut aux paiements versés aux propriétaires partenaires et aux loueurs, selon la nature du paiement. À 0 %, aucune TVA n&apos;est ajoutée et rien n&apos;est retenu. Un taux propre à un partenaire se règle sur sa fiche et l&apos;emporte. Les cautions ne sont jamais taxées.
+        </p>
+        <ActionForm action={saveContentSection} className="space-y-4">
+          <input type="hidden" name="section" value="payouts" />
+          <div className="divide-y divide-border rounded-xl border border-border">
+            {PAYOUT_OPERATIONS.map((o) => (
+              <div key={o.value} className="grid gap-3 p-3 sm:grid-cols-[1fr_9rem_9rem] sm:items-end">
+                <p className="text-sm font-medium sm:pb-3">{o.label}</p>
+                <TextField name={`${o.value}_vat`} type="number" min={0} max={100} label="TVA (%)" defaultValue={s.payouts[o.value].vatRate} />
+                <TextField name={`${o.value}_wh`} type="number" min={0} max={100} label="Retenue (%)" defaultValue={s.payouts[o.value].withholdingPct} />
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Retenue : part déduite du paiement et reversée à l&apos;administration fiscale lorsque la loi l&apos;impose. Faites valider les taux par votre comptable.</p>
+          <div className="flex justify-end">
+            <SubmitButton>Enregistrer les taux</SubmitButton>
+          </div>
+        </ActionForm>
+      </Card>
 
       <Card title="Accès aux espaces client, propriétaire et chauffeur" className="mt-6">
         <ActionForm action={saveAccessSettings} className="grid gap-4 md:grid-cols-2">

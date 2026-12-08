@@ -222,9 +222,11 @@ export const PAYMENT_CATEGORIES = [
   { value: "echeance", label: "Échéance" },
   { value: "reversement", label: "Reversement" },
   { value: "avance", label: "Avance sur reversement" },
+  { value: "traite", label: "Traite ou échéance convenue" },
+  { value: "commission", label: "Commission" },
   { value: "caution", label: "Caution ou dépôt de garantie" },
 ] as const;
-export const OWNER_PAYOUT_CATEGORIES = PAYMENT_CATEGORIES.filter((c) => ["reversement", "avance", "caution"].includes(c.value));
+export const OWNER_PAYOUT_CATEGORIES = PAYMENT_CATEGORIES.filter((c) => ["reversement", "traite", "avance", "commission", "caution"].includes(c.value));
 export const paymentCategoryLabel = (v: string | null | undefined) => (v ? labelOf(PAYMENT_CATEGORIES, v) : "");
 
 export const EXPENSE_CATEGORIES = [

@@ -104,3 +104,39 @@ export function invoiceTemplates(i: InvoiceCtx): WaTemplate[] {
   }
   return out;
 }
+
+type PayoutCtx = { name?: string | null; label: string; amount: number; base?: number | null; vat: number; withholding: number; paidAt: string; method: string; reference?: string | null; notes?: string | null; spaceUrl?: string | null };
+
+/** Confirmation au partenaire d'un paiement qu'il a reçu (avance, reversement, traite, caution…). */
+export function payoutTemplates(p: PayoutCtx): WaTemplate[] {
+  const detail =
+    p.vat || p.withholding
+      ? [`Détail : montant convenu ${fcfa(p.base ?? p.amount)}${p.vat ? ` + TVA ${fcfa(p.vat)}` : ""}${p.withholding ? ` - retenue ${fcfa(p.withholding)}` : ""}.`]
+      : [];
+  return [
+    {
+      id: "confirmation",
+      label: "Confirmer le paiement",
+      text: [
+        hello(p.name),
+        `Nous vous confirmons le paiement de ${fcfa(p.amount)} (${p.label.toLowerCase()}) effectué le ${fdate(p.paidAt)} par ${p.method}${p.reference ? `, référence ${p.reference}` : ""}.`,
+        ...detail,
+        p.notes ? `Objet : ${p.notes}` : null,
+        p.spaceUrl ? `Le détail de vos paiements est disponible dans votre espace : ${p.spaceUrl}` : null,
+        "Merci de nous confirmer la bonne réception.",
+        sign,
+      ]
+        .filter((l) => l !== null)
+        .join("\n"),
+    },
+  ];
+}
+
+/** Messages libres au partenaire, à compléter avant l'envoi. */
+export function partnerTemplates(name?: string | null): WaTemplate[] {
+  return [
+    { id: "message", label: "Message libre", text: [hello(name), "", sign].join("\n") },
+    { id: "rendez-vous", label: "Proposer un échange", text: [hello(name), "Pouvons-nous échanger cette semaine au sujet de notre partenariat ? Indiquez-nous le jour et l'heure qui vous conviennent.", sign].join("\n") },
+    { id: "documents", label: "Demander des documents", text: [hello(name), "Pour compléter votre dossier, merci de nous transmettre : carte grise, assurance en cours de validité, visite technique et pièce d'identité du propriétaire.", sign].join("\n") },
+  ];
+}

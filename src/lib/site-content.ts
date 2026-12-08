@@ -26,7 +26,19 @@ export type SiteSettings = {
   legal: { mentions: string; confidentialite: string; cgv: string };
   finance: { taxRate: number; quoteValidityDays: number; paymentTerms: string; waveLink: string };
   pricing: { fuelPricePerLiter: number | null; driverNight: number | null; partnerClause: string };
+  /** TVA et retenue à appliquer aux paiements versés aux partenaires, par nature d'opération. */
+  payouts: Record<PayoutOperation, PayoutRates>;
 };
+
+export type PayoutRates = { vatRate: number; withholdingPct: number };
+export const PAYOUT_OPERATIONS = [
+  { value: "reversement", label: "Reversement ou forfait mensuel au propriétaire partenaire" },
+  { value: "traite", label: "Traite ou échéance (achat échelonné, loyer convenu)" },
+  { value: "avance", label: "Avance sur reversement" },
+  { value: "commission", label: "Commission d'apporteur ou d'intermédiaire" },
+  { value: "loyer_fournisseur", label: "Loyer d'un loueur (fournisseur)" },
+] as const;
+export type PayoutOperation = (typeof PAYOUT_OPERATIONS)[number]["value"];
 
 export const DEFAULT_SETTINGS: SiteSettings = {
   company: {
@@ -96,6 +108,13 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     quoteValidityDays: 15,
     paymentTerms: "",
     waveLink: "https://pay.wave.com/m/M_sn_Sc0CT6Qo7LkY/c/sn/",
+  },
+  payouts: {
+    reversement: { vatRate: 0, withholdingPct: 0 },
+    traite: { vatRate: 0, withholdingPct: 0 },
+    avance: { vatRate: 0, withholdingPct: 0 },
+    commission: { vatRate: 0, withholdingPct: 0 },
+    loyer_fournisseur: { vatRate: 0, withholdingPct: 0 },
   },
   pricing: {
     fuelPricePerLiter: null,

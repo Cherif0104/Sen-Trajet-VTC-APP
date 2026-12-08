@@ -2,12 +2,13 @@
 
 import { assertPeriodOpen } from "@/server/accounting";
 import { revalidatePath } from "next/cache";
+import { getSettings } from "../settings";
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { audit } from "../core";
 import { storeFile, validateFile } from "../files";
-import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
+import { adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str, UserError, optRate } from "../admin/util";
 import { PAYABLE_KINDS, PAYMENT_METHODS, SUPPLIER_CATEGORIES } from "@/lib/domain";
 import { buildSchedule } from "@/lib/schedule";
 import { readProof, storeExpenseProof } from "../proof";
@@ -37,6 +38,7 @@ export const saveSupplier = adminAction("suppliers.manage", async (user, fd) => 
     ninea: str(fd, "ninea"),
     rccm: str(fd, "rccm"),
     paymentTerms: str(fd, "paymentTerms"),
+    vatRate: optRate(fd, "vatRate"),
     notes: str(fd, "notes"),
     isActive: id ? bool(fd, "isActive") : true,
   };
@@ -127,7 +129,9 @@ export const markPayablePaid = adminAction("suppliers.manage", async (user, fd) 
   if (noProof && (!justification || justification.length < 5)) throw new UserError("Expliquez pourquoi il n'y a pas de pièce (ex. payé en main propre avant la mise en service).", { cause: "justification" });
   const proof = readProof(fd, method, { required: !noProof });
   const unproven = noProof && !proof.file && !proof.reference && !proof.proofUrl;
-  const [s] = await db.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, p.supplierId));
+  const [s] = await db.select({ name: schema.suppliers.name, vatRate: schema.suppliers.vatRate }).from(schema.suppliers).where(eq(schema.suppliers.id, p.supplierId));
+  const vatRate = p.kind === "loyer" ? (s?.vatRate ?? (await getSettings()).payouts.loyer_fournisseur.vatRate) : (s?.vatRate ?? 0);
+  const taxAmount = Math.round((p.amount * vatRate) / 100);
   const [c] = p.contractId ? await db.select({ vehicleId: schema.contracts.vehicleId }).from(schema.contracts).where(eq(schema.contracts.id, p.contractId)) : [];
   await db.transaction(async (tx) => {
     let expenseId: string | null = null;
@@ -140,8 +144,8 @@ export const markPayablePaid = adminAction("suppliers.manage", async (user, fd) 
           vehicleId: c?.vehicleId ?? null,
           label: p.label,
           amountHt: p.amount,
-          taxAmount: 0,
-          amountTtc: p.amount,
+          taxAmount,
+          amountTtc: p.amount + taxAmount,
           spentAt: paidAt,
           supplier: s?.name ?? null,
           supplierId: p.supplierId,

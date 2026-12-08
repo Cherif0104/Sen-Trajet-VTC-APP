@@ -15,6 +15,7 @@ export const ACCOUNTS = {
   "422": "Personnel, rémunérations dues",
   "4431": "État, TVA facturée sur ventes",
   "4452": "État, TVA récupérable sur achats",
+  "447": "État, impôts retenus à la source",
   "471": "Comptes d'attente",
   "521": "Banques locales",
   "5521": "Monnaie électronique — Wave",

@@ -38,7 +38,18 @@ export default async function OwnerPaymentsPage() {
           cells: {
             date: fdate(p.paidAt),
             nature: paymentCategoryLabel(p.category) || "Reversement",
-            amount: <span className="font-semibold">{fcfa(p.amount)}</span>,
+            amount: (
+              <span>
+                <span className="font-semibold">{fcfa(p.amount)}</span>
+                {(p.taxAmount > 0 || p.withholdingAmount > 0) && (
+                  <span className="block text-xs text-muted-foreground">
+                    Convenu {fcfa(p.baseAmount ?? p.amount)}
+                    {p.taxAmount ? ` + TVA ${fcfa(p.taxAmount)}` : ""}
+                    {p.withholdingAmount ? ` - retenue ${fcfa(p.withholdingAmount)}` : ""}
+                  </span>
+                )}
+              </span>
+            ),
             method: paymentMethodLabel(p.method),
             contract: contractNumber ? <span className="whitespace-nowrap font-mono text-xs">{contractNumber}</span> : "—",
             ref: (

@@ -4,6 +4,8 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { FileText } from "lucide-react";
 import { ConfirmActionButton } from "@/components/app/confirm-action";
 import { PayablesTable } from "@/components/app/payables-table";
+import { WhatsAppComposer } from "@/components/app/whatsapp-composer";
+import { partnerTemplates } from "@/lib/whatsapp";
 import { Badge, Card, PageHeader, StatusBadge } from "@/components/app/ui";
 import { FileInput } from "@/components/file-input";
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
@@ -49,12 +51,17 @@ export default async function SupplierDetail({ params }: PageProps<"/admin/fourn
             {supplierCategoryLabel(s.category)} {!s.isActive && <Badge>Inactif</Badge>}
           </span>
         }
-        actions={<ButtonLink href={`/admin/contrats/nouveau?fournisseur=${s.id}`}>Nouveau contrat</ButtonLink>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <WhatsAppComposer kind="fournisseur" id={s.id} phone={s.phone} recipient="du partenaire" label="Écrire sur WhatsApp" templates={partnerTemplates(s.contactName ?? s.name)} />
+            <ButtonLink href={`/admin/contrats/nouveau?fournisseur=${s.id}`}>Nouveau contrat</ButtonLink>
+          </div>
+        }
       />
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">
           <Card title="Échéancier">
-            <PayablesTable rows={payables} penaltyPerDay={penalty} today={today} />
+            <PayablesTable rows={payables} penaltyPerDay={penalty} today={today} partner={{ name: s.contactName ?? s.name, phone: s.phone }} />
             <details className="mt-4 rounded-xl border border-border p-4">
               <summary className="cursor-pointer text-sm font-medium">Ajouter une échéance ponctuelle</summary>
               <ActionForm action={addPayable} className="mt-4 grid gap-4 sm:grid-cols-2" resetOnSuccess>
@@ -132,6 +139,7 @@ export default async function SupplierDetail({ params }: PageProps<"/admin/fourn
               </div>
               <TextField name="address" label="Adresse" defaultValue={s.address} />
               <TextAreaField name="paymentTerms" label="Coordonnées et conditions de paiement" rows={2} defaultValue={s.paymentTerms} />
+              <TextField name="vatRate" type="number" min={0} max={100} label="TVA facturée sur ses échéances (%)" defaultValue={s.vatRate ?? ""} hint="Vide : taux des paramètres (0 % par défaut). À renseigner seulement si le loueur facture la TVA." />
               <TextAreaField name="notes" label="Notes internes" rows={3} defaultValue={s.notes} />
               <CheckboxField name="isActive" label="Fournisseur actif" defaultChecked={s.isActive} />
               <div className="flex justify-between">

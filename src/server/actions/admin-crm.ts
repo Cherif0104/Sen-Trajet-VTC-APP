@@ -7,7 +7,7 @@ import { getDb, schema } from "../db";
 import { audit, notifyUser, queueEmail } from "../core";
 import { findCustomer } from "../customers";
 import { emailLayout } from "../email";
-import { adminAction, buttonAction, dateOrNull, oneOf, req, str, UserError } from "../admin/util";
+import { adminAction, buttonAction, dateOrNull, oneOf, req, str, UserError, optRate } from "../admin/util";
 import { ACCOUNT_TYPES, DOC_STATUSES, MESSAGE_STATUSES, OWNER_STATUSES, SUBMISSION_STATUSES, submissionStatusLabel } from "@/lib/domain";
 import { slugify } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
@@ -81,6 +81,8 @@ export const saveOwner = adminAction("owners.manage", async (user, fd) => {
     city: str(fd, "city"),
     status: oneOf(fd, "status", OWNER_STATUSES, "prospect"),
     payoutDetails: str(fd, "payoutDetails"),
+    vatRate: optRate(fd, "vatRate"),
+    withholdingPct: optRate(fd, "withholdingPct"),
     notes: str(fd, "notes"),
     updatedAt: new Date(),
   };

@@ -1,5 +1,6 @@
 "use server";
 
+import { PAYOUT_OPERATIONS } from "@/lib/site-content";
 import { revalidatePath } from "next/cache";
 import { and, eq, gt, ne } from "drizzle-orm";
 import { getDb, schema } from "../db";
@@ -144,6 +145,16 @@ export const saveContentSection = adminAction("content.manage", async (user, fd)
       const waveLink = str(fd, "waveLink") ?? "";
       if (waveLink && !/^https:\/\/pay\.wave\.com\//.test(waveLink)) throw new UserError("Le lien Wave doit commencer par https://pay.wave.com/", { cause: "waveLink" });
       value = { taxRate, quoteValidityDays, paymentTerms: str(fd, "paymentTerms") ?? "", waveLink };
+      break;
+    }
+    case "payouts": {
+      await assertPermission("settings.manage");
+      const rate = (k: string) => {
+        const v = int(fd, k) ?? 0;
+        if (v < 0 || v > 100) throw new UserError("Taux compris entre 0 et 100 %.", { cause: k });
+        return v;
+      };
+      value = Object.fromEntries(PAYOUT_OPERATIONS.map((o) => [o.value, { vatRate: rate(`${o.value}_vat`), withholdingPct: rate(`${o.value}_wh`) }]));
       break;
     }
     default:
