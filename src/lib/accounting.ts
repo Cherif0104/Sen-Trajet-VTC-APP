@@ -89,7 +89,7 @@ export function buildEntries(src: Sources): Entry[] {
     const unjustified = e.status === "sans_justificatif";
     const linked = payableByExpense.get(e.id);
     const lines = linked
-      ? [line("401", e.amountTtc), credit(t, e.amountTtc)]
+      ? [line("401", e.amountHt), ...(e.taxAmount ? [line("4452", e.taxAmount)] : []), credit(t, e.amountTtc)]
       : [line(EXPENSE_ACCOUNT[e.category] ?? "658", e.amountHt), ...(e.taxAmount ? [line("4452", e.taxAmount)] : []), credit(t, e.amountTtc)];
     out.push({ key: `exp:${e.id}`, journal: journalOf(t), date: e.spentAt, label: e.label, lines, href, unjustified });
   }
@@ -99,7 +99,7 @@ export function buildEntries(src: Sources): Entry[] {
   }
   for (const s of src.payslips) {
     if (s.status !== "paye" || !s.paidAt || s.advances <= 0) continue;
-    out.push({ key: `psl:${s.id}`, journal: "OD", date: s.paidAt, label: `Avances retenues sur la paie ${s.period} — ${s.employeeName}`, lines: [line("661", s.advances), credit("421", s.advances)], href: "/admin/paie" });
+    out.push({ key: `psl:${s.id}`, journal: "OD", date: s.paidAt, label: `Avances retenues sur la paie ${s.period} — ${s.employeeName}`, lines: [line("661", s.advances), credit("421", s.advances)], href: "/admin/rh/paie" });
   }
   return numberEntries(out);
 }

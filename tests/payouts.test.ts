@@ -26,4 +26,17 @@ describe("paiements aux partenaires", () => {
     expect(e.lines.find((l) => l.account === "622")?.debit).toBe(100_000);
     expect(e.lines.find((l) => l.account === "447")?.credit).toBe(5_000);
   });
+
+  it("une échéance de loueur payée avec TVA solde le 401 et isole la TVA en 4452", () => {
+    const src: Sources = {
+      openings: [], invoices: [], payments: [], revenues: [], payslips: [],
+      payables: [{ id: "y1", kind: "loyer", label: "Loyer", amount: 500_000, dueDate: "2026-03-05", status: "paye", paidAt: "2026-03-05", method: "wave", expenseId: "e1", supplierName: "Loueur" }],
+      expenses: [{ id: "e1", category: "location_vehicule", label: "Loyer", amountHt: 500_000, taxAmount: 90_000, amountTtc: 590_000, spentAt: "2026-03-05", paymentMethod: "wave", status: "validee", missionId: null }],
+    };
+    const lines = buildEntries(src).flatMap((e) => e.lines);
+    const bal = (acc: string) => lines.filter((l) => l.account === acc).reduce((s, l) => s + l.debit - l.credit, 0);
+    expect(bal("401")).toBe(0);
+    expect(bal("4452")).toBe(90_000);
+    expect(bal("622")).toBe(500_000);
+  });
 });
