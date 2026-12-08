@@ -50,6 +50,8 @@ export const requestAgent = adminAction("quotes.manage", async (user, fd) => {
   );
   await audit(user.id, `agent.${kind}`, "quote", quoteId, { assignee: assignee?.userId ?? null });
   revalidatePath(`/admin/devis/${quoteId}`);
+  revalidatePath("/admin/validations");
+  revalidatePath("/admin/factures");
   return {
     ok: true,
     message: res.autoApproved ? (kind === "billing_request" ? "Facture en brouillon créée." : "Devis validé.") : `Demande transmise à ${res.approverLabel}.`,

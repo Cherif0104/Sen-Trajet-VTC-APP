@@ -19,12 +19,12 @@ export async function markQuoteSent(
   const resend = q.status === "envoye" || q.status === "negociation";
   const r = ctx.request;
   await tx.update(schema.quotes).set({ status: "envoye", sentAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, q.id));
-  if (!resend && r && ["nouvelle", "en_attente", "verification", "devis_envoye"].includes(r.status)) {
-    await tx.update(schema.requests).set({ status: "attente_client", updatedAt: new Date() }).where(eq(schema.requests.id, r.id));
+  if (!resend && r && ["nouvelle", "en_attente", "verification", "attente_client"].includes(r.status)) {
+    await tx.update(schema.requests).set({ status: "devis_envoye", updatedAt: new Date() }).where(eq(schema.requests.id, r.id));
     await tx.insert(schema.requestHistory).values({
       requestId: r.id,
       fromStatus: r.status,
-      toStatus: "attente_client",
+      toStatus: "devis_envoye",
       note: `Devis ${q.number} envoyé${ctx.channel ? ` par ${ctx.channel}` : ""} (${fcfa(q.total)} TTC).`,
       byUserId: userId,
     });

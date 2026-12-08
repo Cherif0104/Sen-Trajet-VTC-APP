@@ -200,6 +200,18 @@ export const duplicateOfficialDocument = buttonAction(PERM, async (user, fd) => 
   redirect(`/admin/documents/${row.id}`);
 });
 
+/** Rattache le document au véhicule concerné (proposition de mise à disposition, cotation…). */
+export const linkOfficialVehicle = adminAction(PERM, async (user, fd) => {
+  const doc = await load(req(fd, "id", "Le document"));
+  const vehicleId = str(fd, "vehicleId");
+  const db = await getDb();
+  await db.update(schema.officialDocuments).set({ vehicleId, updatedAt: new Date() }).where(eq(schema.officialDocuments.id, doc.id));
+  await audit(user.id, "official.link_vehicle", "official_document", doc.id, { vehicleId });
+  revalidatePath(`/admin/documents/${doc.id}`);
+  if (vehicleId) revalidatePath(`/admin/vehicules/${vehicleId}`);
+  return { ok: true, message: vehicleId ? "Véhicule rattaché." : "Véhicule retiré." };
+});
+
 export const deleteOfficialDocument = buttonAction(PERM, async (user, fd) => {
   const doc = await load(String(fd.get("id") ?? ""));
   if (doc.status !== "brouillon") throw new UserError("Seul un brouillon peut être supprimé ; annulez plutôt le document émis.");

@@ -10,7 +10,10 @@ import { OfficialEmailForm } from "@/components/app/official-email-form";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { officialShareUrl } from "@/server/official-documents";
-import { deleteOfficialDocument, duplicateOfficialDocument, setOfficialStatus } from "@/server/actions/official-documents";
+import { deleteOfficialDocument, duplicateOfficialDocument, linkOfficialVehicle, setOfficialStatus } from "@/server/actions/official-documents";
+import { ActionForm, SelectField, SubmitButton } from "@/components/forms";
+import { ButtonLink } from "@/components/ui/button-link";
+import { vehicleOptions } from "@/server/queries/admin";
 import { OFFICIAL_KINDS, parseContent, type OfficialKind } from "@/lib/official-documents";
 import { OFFICIAL_STATUS_LIST } from "@/lib/official-status";
 import { officialDocumentTemplates } from "@/lib/whatsapp";
@@ -40,6 +43,11 @@ export default async function OfficialDocumentPage({ params }: PageProps<"/admin
         ? { href: `/admin/clients/${doc.customerId}`, label: "Fiche client" }
         : null;
   const pdf = `/api/documents/${doc.id}`;
+  const [contract, vehicles] = await Promise.all([
+    doc.contractId ? db.select({ id: schema.contracts.id, number: schema.contracts.number }).from(schema.contracts).where(eq(schema.contracts.id, doc.contractId)).then((r) => r[0]) : undefined,
+    vehicleOptions(true),
+  ]);
+  const canMakeContract = doc.status === "accepte" && !contract && !!(doc.supplierId || doc.ownerId || doc.customerId);
 
   return (
     <>
@@ -110,8 +118,24 @@ export default async function OfficialDocumentPage({ params }: PageProps<"/admin
                 ["Émis le", doc.issuedAt ? fdatetime(doc.issuedAt) : "—"],
                 ["Envoyé le", doc.sentAt ? fdatetime(doc.sentAt) : "—"],
                 ["Destinataire", linked ? <Link key="l" href={linked.href} className="text-gold underline-offset-2 hover:underline">{linked.label}</Link> : "Saisi librement"],
+                ["Contrat", contract ? <Link key="c" href={`/admin/contrats/${contract.id}`} className="text-gold underline-offset-2 hover:underline">{contract.number}</Link> : "—"],
               ]}
             />
+            {canMakeContract && (
+              <ButtonLink href={`/admin/contrats/nouveau?document=${doc.id}`} className="mt-4 w-full">
+                Créer le contrat à partir de ce document
+              </ButtonLink>
+            )}
+            {doc.status === "accepte" && !contract && !canMakeContract && (
+              <p className="mt-3 text-xs text-muted-foreground">Rattachez le destinataire à une fiche (fournisseur, propriétaire ou client) pour en faire un contrat.</p>
+            )}
+            <ActionForm action={linkOfficialVehicle} className="mt-4 space-y-2">
+              <input type="hidden" name="id" value={doc.id} />
+              <SelectField name="vehicleId" label="Véhicule concerné" options={vehicles} placeholder="Aucun" defaultValue={doc.vehicleId ?? ""} />
+              <SubmitButton size="sm" variant="outline" className="w-full">
+                Enregistrer le véhicule
+              </SubmitButton>
+            </ActionForm>
             <div className="mt-4 flex flex-wrap gap-2">
               <ConfirmActionButton action={duplicateOfficialDocument} fields={{ id: doc.id }} variant="outline" size="sm">
                 Dupliquer

@@ -3,7 +3,7 @@
 import { isCrossSite, CROSS_SITE } from "../admin/util";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db";
 import { createSession, destroySession, getCurrentUser, hashPassword, verifyPassword } from "../auth";
@@ -15,6 +15,7 @@ import { homeFor } from "@/lib/permissions";
 import { SITE_URL } from "@/lib/site";
 import { fdate } from "@/lib/format";
 import { conflictText, vehicleConflicts } from "../availability";
+import { findCustomer } from "../customers";
 
 const optionalText = (max = 200) =>
   z
@@ -257,9 +258,10 @@ export async function submitContact(_prev: ActionState, fd: FormData): Promise<A
     .where(and(eq(schema.messages.email, d.email), gt(schema.messages.createdAt, new Date(Date.now() - 10 * 60_000))));
   if (recent >= 3) return fail(fd, "Plusieurs messages ont déjà été envoyés. Merci de patienter quelques minutes.");
   const user = await getCurrentUser();
+  const customer = await findCustomer(db, { email: d.email, phone: d.phone || null });
   const [msg] = await db
     .insert(schema.messages)
-    .values({ name: d.name, email: d.email, phone: d.phone || null, subject: d.subject, body: d.body, userId: user?.id ?? null })
+    .values({ name: d.name, email: d.email, phone: d.phone || null, subject: d.subject, body: d.body, userId: user?.id ?? null, customerId: customer?.id ?? null })
     .returning({ id: schema.messages.id });
   await notifyStaff(db, "messages.manage", `Nouveau message : ${d.subject}`, d.name, `/admin/messages`);
   const admins = await adminEmails();
@@ -341,6 +343,11 @@ export async function register(_prev: ActionState, fd: FormData): Promise<Action
         companyName: d.companyName,
         city: d.city,
       });
+      // Les demandes faites sans compte avec la même adresse rejoignent l'espace du nouveau client.
+      await tx
+        .update(schema.requests)
+        .set({ customerId, userId: u.id, updatedAt: new Date() })
+        .where(and(isNull(schema.requests.userId), or(eq(schema.requests.customerId, customerId), and(isNull(schema.requests.customerId), sql`lower(${schema.requests.email}) = ${d.email.toLowerCase()}`))));
       await notifyStaff(tx, "customers.manage", "Nouveau compte client", `${d.fullName}${d.companyName ? ` — ${d.companyName}` : ""}`, `/admin/clients/${customerId}`);
     } else {
       const [o] = await tx

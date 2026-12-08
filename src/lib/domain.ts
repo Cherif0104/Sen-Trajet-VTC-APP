@@ -1,14 +1,3 @@
-export const BRAND = {
-  name: "SENTRAJET PREMIUM",
-  company: "IMPULCIA AFRIQUE",
-  tagline: "Executive Chauffeur & Mobility Services",
-  slogan: "Votre mobilité, notre engagement.",
-  phone: "+221 78 832 40 69",
-  whatsapp: "221788324069",
-  country: "Sénégal",
-  currency: "XOF",
-};
-
 type Opt = { value: string; label: string };
 const labelOf = (list: readonly Opt[], value: string | null | undefined) =>
   list.find((o) => o.value === value)?.label ?? value ?? "—";
@@ -157,8 +146,8 @@ export const REQUEST_STATUSES = [
   { value: "nouvelle", label: "Nouvelle demande", tone: "gold" },
   { value: "en_attente", label: "En attente de traitement", tone: "muted" },
   { value: "verification", label: "En cours de vérification", tone: "info" },
-  { value: "devis_envoye", label: "Devis envoyé", tone: "info" },
-  { value: "attente_client", label: "En attente de validation client", tone: "warning" },
+  { value: "devis_envoye", label: "Devis envoyé, en attente de réponse", tone: "info" },
+  { value: "attente_client", label: "En attente d'informations du client", tone: "warning" },
   { value: "acceptee", label: "Acceptée", tone: "success" },
   { value: "confirmee", label: "Confirmée", tone: "success" },
   { value: "en_cours", label: "En cours d'exécution", tone: "info" },

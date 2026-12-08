@@ -11,6 +11,7 @@ import { assertPeriodOpen } from "../accounting";
 import { PARCEL_PAYMENT_STATUSES, PARCEL_STATUSES, PAYMENT_METHODS } from "@/lib/domain";
 import { fcfa } from "@/lib/format";
 import { townOf } from "@/lib/senegal-towns";
+import { normalizePhone } from "@/lib/request-parser";
 
 const phone = (fd: FormData, key: string, label: string, required: boolean) => {
   const raw = str(fd, key);
@@ -20,7 +21,7 @@ const phone = (fd: FormData, key: string, label: string, required: boolean) => {
   }
   const digits = raw.replace(/[^\d+]/g, "");
   if (digits.replace(/\D/g, "").length < 7) throw new UserError(`${label} : numéro invalide.`, { cause: key });
-  return digits;
+  return normalizePhone(digits);
 };
 
 const photoOf = (fd: FormData, key: string) => {

@@ -51,6 +51,8 @@ export const changeRequestStatus = adminAction("requests.manage", async (user, f
   }
   await audit(user.id, "request.status", "request", id, { from: r.status, to: status });
   revalidatePath(`/admin/demandes/${id}`);
+  revalidatePath("/admin/demandes");
+  revalidatePath("/espace", "layout");
   return { ok: true, message: "Statut mis à jour." };
 });
 
@@ -126,10 +128,8 @@ export const saveQuote = adminAction("quotes.manage", async (user, fd) => {
   }
   const requestId = str(fd, "requestId");
   let customerId = data.customerId;
-  if (requestId) {
-    const [r] = await db.select({ customerId: schema.requests.customerId }).from(schema.requests).where(eq(schema.requests.id, requestId));
-    customerId = customerId ?? r?.customerId ?? null;
-  }
+  const [linkedRequest] = requestId ? await db.select({ customerId: schema.requests.customerId, status: schema.requests.status }).from(schema.requests).where(eq(schema.requests.id, requestId)) : [];
+  customerId = customerId ?? linkedRequest?.customerId ?? null;
   if (!customerId) throw new UserError("Sélectionnez un client.", { cause: "customerId" });
   const created = await db.transaction(async (tx) => {
     const number = await nextReference(tx, "quote");
@@ -137,8 +137,17 @@ export const saveQuote = adminAction("quotes.manage", async (user, fd) => {
       .insert(schema.quotes)
       .values({ ...data, customerId, number, requestId, createdBy: user.id })
       .returning({ id: schema.quotes.id });
+    // La demande avance dès que son devis est en préparation.
+    if (requestId && linkedRequest && ["nouvelle", "en_attente"].includes(linkedRequest.status)) {
+      await tx.update(schema.requests).set({ status: "verification", updatedAt: new Date() }).where(eq(schema.requests.id, requestId));
+      await tx.insert(schema.requestHistory).values({ requestId, fromStatus: linkedRequest.status, toStatus: "verification", note: `Devis ${number} en préparation.`, byUserId: user.id });
+    }
     return row;
   });
+  if (requestId) {
+    revalidatePath(`/admin/demandes/${requestId}`);
+    revalidatePath("/espace", "layout");
+  }
   await audit(user.id, "quote.create", "quote", created.id);
   redirect(`/admin/devis/${created.id}`);
 });
@@ -185,6 +194,8 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   );
   await audit(user.id, "quote.send", "quote", id);
   revalidatePath(`/admin/devis/${id}`);
+  if (q.requestId) revalidatePath(`/admin/demandes/${q.requestId}`);
+  revalidatePath("/espace", "layout");
   return { ok: true, message: "Devis envoyé au client par e-mail." };
 });
 
@@ -213,6 +224,8 @@ export const setQuoteStatus = buttonAction("quotes.manage", async (user, fd) => 
   });
   await audit(user.id, "quote.status", "quote", id, { status });
   revalidatePath(`/admin/devis/${id}`);
+  if (q.requestId) revalidatePath(`/admin/demandes/${q.requestId}`);
+  revalidatePath("/espace", "layout");
 });
 
 export const duplicateQuote = buttonAction("quotes.manage", async (user, fd) => {

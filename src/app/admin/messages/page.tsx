@@ -4,14 +4,16 @@ import { EmptyState, FilterBar, FilterSelect, PageHeader, StatusBadge } from "@/
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
 import { qOf } from "@/server/queries/admin";
-import { setMessageStatus } from "@/server/actions/admin-crm";
+import { linkMessageToCustomer, setMessageStatus } from "@/server/actions/admin-crm";
+import { ButtonLink } from "@/components/ui/button-link";
+import { can } from "@/lib/permissions";
 import { MESSAGE_STATUSES } from "@/lib/domain";
 import { fdatetime, telLink } from "@/lib/format";
 
 export const metadata = { title: "Messages" };
 
 export default async function MessagesPage({ searchParams }: PageProps<"/admin/messages">) {
-  await requirePermission("messages.manage");
+  const user = await requirePermission("messages.manage");
   const sp = await searchParams;
   const status = qOf(sp, "status");
   const db = await getDb();
@@ -57,6 +59,26 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
               </div>
               <p className="mt-3 text-sm whitespace-pre-line">{m.body}</p>
               <div className="mt-4 flex flex-wrap gap-2">
+                {m.customerId ? (
+                  <>
+                    {can(user.role, "customers.manage") && (
+                      <ButtonLink href={`/admin/clients/${m.customerId}`} size="sm" variant="outline">
+                        Fiche client
+                      </ButtonLink>
+                    )}
+                    {can(user.role, "quotes.manage") && (
+                      <ButtonLink href={`/admin/devis/nouveau?client=${m.customerId}`} size="sm" variant="outline">
+                        Créer un devis
+                      </ButtonLink>
+                    )}
+                  </>
+                ) : (
+                  can(user.role, "customers.manage") && (
+                    <ConfirmActionButton action={linkMessageToCustomer} fields={{ id: m.id }} size="sm" variant="outline">
+                      Rattacher au CRM
+                    </ConfirmActionButton>
+                  )
+                )}
                 {MESSAGE_STATUSES.filter((s) => s.value !== m.status && s.value !== "nouveau").map((s) => (
                   <ConfirmActionButton key={s.value} action={setMessageStatus} fields={{ id: m.id, status: s.value }} size="sm" variant="outline">
                     Marquer « {s.label} »

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { audit, computeTotals, nextReference } from "@/server/core";
+import { depositOf } from "../deposits";
 import { getSettings } from "@/server/settings";
 import { prospectFrom } from "@/server/prospects";
 import { UserError, adminAction, bool, buttonAction, dateOrNull, int, oneOf, req, str } from "@/server/admin/util";
@@ -123,7 +124,7 @@ export const quoteFromExpress = adminAction("quotes.manage", async (user, fd) =>
         items,
         taxRate,
         ...totals,
-        ...(deposit > 0 && deposit <= 100 ? { depositPct: deposit, depositAmount: Math.round((totals.total * deposit) / 100) } : {}),
+        ...(deposit > 0 && deposit <= 100 ? (({ pct, amount }) => ({ depositPct: pct, depositAmount: amount }))(depositOf(totals.total, { pct: deposit, amount: null })) : {}),
         validUntil,
         notes,
         pricing: {

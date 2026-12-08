@@ -1,9 +1,10 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { headers } from "next/headers";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, schema, type DB } from "./db";
-import { sendQueuedEmail } from "./email";
+import { EMAIL_FOOTER, emailFooter, sendQueuedEmail } from "./email";
+import { getSettings } from "./settings";
 import { STAFF_ROLES } from "@/lib/domain";
 import { can, type Permission } from "@/lib/permissions";
 import { DRAFT_PREFIX } from "@/lib/file-names";
@@ -90,6 +91,7 @@ export async function notifyStaff(conn: Conn, permission: Permission, title: str
 
 export async function queueEmail(to: string, subject: string, html: string) {
   const db = await getDb();
+  if (html.includes(EMAIL_FOOTER)) html = html.replace(EMAIL_FOOTER, emailFooter((await getSettings()).company));
   const [row] = await db.insert(schema.emailOutbox).values({ to, subject, html }).returning({ id: schema.emailOutbox.id });
   await sendQueuedEmail(row.id).catch(() => {});
 }
@@ -127,6 +129,8 @@ export async function linkCustomer(
   let existing = input.userId
     ? await conn.select().from(schema.customers).where(eq(schema.customers.userId, input.userId)).limit(1)
     : await conn.select().from(schema.customers).where(eq(schema.customers.email, email)).limit(1);
+  if (!existing[0] && input.userId)
+    existing = await conn.select().from(schema.customers).where(and(eq(schema.customers.email, email), isNull(schema.customers.userId))).limit(1);
   if (!existing[0]) {
     const byPhone = await findCustomer(conn, { phone: input.phone });
     if (byPhone && (!byPhone.userId || byPhone.userId === input.userId)) existing = [byPhone];

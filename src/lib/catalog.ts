@@ -154,6 +154,7 @@ export function computeAvailability(v: AvailabilityInput, today = new Date().toI
   return "sur_reservation";
 }
 
+/** Réservable pour une date future : une mission ou une réservation du jour n'empêche pas une autre période. */
 export const isBookable = (a: Availability) => a === "disponible" || a === "sur_reservation" || a === "bientot" || a === "en_mission" || a === "reserve";
 
 /** Deux périodes [début, fin] se chevauchent (dates ISO ou instants). */

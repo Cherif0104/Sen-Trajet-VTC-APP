@@ -80,6 +80,8 @@ export const saveContract = adminAction("contracts.manage", async (user, fd) => 
     else {
       const number = await nextReference(tx, "contract");
       cid = (await tx.insert(schema.contracts).values({ ...data, number, createdBy: user.id }).returning({ id: schema.contracts.id }))[0].id;
+      const fromDocument = str(fd, "officialDocumentId");
+      if (fromDocument) await tx.update(schema.officialDocuments).set({ contractId: cid, updatedAt: new Date() }).where(eq(schema.officialDocuments.id, fromDocument));
     }
     if (file instanceof File && file.size > 0) {
       const fileId = await storeFile(tx, file, { entityType: "contract", entityId: cid!, uploadedBy: user.id });

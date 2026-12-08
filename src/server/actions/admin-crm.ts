@@ -65,6 +65,29 @@ export const setMessageStatus = buttonAction("messages.manage", async (user, fd)
   return { ok: true };
 });
 
+/** Rattache un message à la fiche du client (retrouvée par e-mail ou téléphone), ou l'enregistre comme prospect. */
+export const linkMessageToCustomer = buttonAction("messages.manage", async (user, fd) => {
+  const db = await getDb();
+  const id = String(fd.get("id"));
+  const [m] = await db.select().from(schema.messages).where(eq(schema.messages.id, id));
+  if (!m) throw new UserError("Message introuvable.");
+  if (m.customerId) return { ok: true, message: "Ce message est déjà rattaché à une fiche." };
+  let customerId = (await findCustomer(db, { email: m.email, phone: m.phone }))?.id ?? null;
+  const created = !customerId;
+  if (!customerId)
+    customerId = (
+      await db
+        .insert(schema.customers)
+        .values({ fullName: m.name, email: m.email.toLowerCase(), phone: m.phone, source: "contact", status: "prospect", userId: m.userId })
+        .returning({ id: schema.customers.id })
+    )[0].id;
+  await db.update(schema.messages).set({ customerId }).where(eq(schema.messages.id, id));
+  await audit(user.id, "message.link_customer", "message", id, { customerId, created });
+  revalidatePath("/admin/messages");
+  revalidatePath(`/admin/clients/${customerId}`);
+  return { ok: true, message: created ? "Prospect créé à partir du message." : "Message rattaché à la fiche existante." };
+});
+
 /* ───────── Propriétaires ───────── */
 
 export const saveOwner = adminAction("owners.manage", async (user, fd) => {

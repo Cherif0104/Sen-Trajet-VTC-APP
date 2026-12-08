@@ -57,7 +57,7 @@ export function SiteFooter({ settings }: { settings: SiteSettings }) {
               ["/faq", "Questions fréquentes"],
               ["/reservation", "Demande de réservation"],
               ["/connexion", "Espace client"],
-              ["/devenir-proprietaire", "Espace propriétaire"],
+              ["/devenir-proprietaire", "Proposer mon véhicule"],
             ].map(([href, label]) => (
               <li key={href}>
                 <Link href={href} className="hover:text-white">

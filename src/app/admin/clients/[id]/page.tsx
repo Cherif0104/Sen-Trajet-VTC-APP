@@ -12,7 +12,9 @@ import { AccessQuickSend, SpaceAccess } from "@/components/app/space-access";
 import { spaceAccessProps } from "@/server/access";
 import { requirePermission } from "@/server/auth";
 import { getDb, schema } from "@/server/db";
-import { CUSTOMER_STATUSES, DOC_TYPES, INVOICE_STATUSES, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, serviceLabel } from "@/lib/domain";
+import { CONTRACT_STATUSES, CUSTOMER_STATUSES, DOC_TYPES, INVOICE_STATUSES, MESSAGE_STATUSES, MISSION_STATUSES, QUOTE_STATUSES, REQUEST_STATUSES, contractTypeLabel, serviceLabel } from "@/lib/domain";
+import { OFFICIAL_KINDS, type OfficialKind } from "@/lib/official-documents";
+import { OFFICIAL_STATUS_LIST } from "@/lib/official-status";
 import { fcfa, fdate } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { paymentRequestsOfCustomers, paymentsOfCustomers } from "@/server/queries/payments";
@@ -43,6 +45,12 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
       .where(eq(schema.invoices.customerId, id)),
   ]);
   const t = totals[0] ?? { billed: 0, paid: 0 };
+  const canContracts = can(user.role, "contracts.manage");
+  const [contracts, officials, messages] = await Promise.all([
+    canContracts ? db.select().from(schema.contracts).where(eq(schema.contracts.customerId, id)).orderBy(desc(schema.contracts.createdAt)).limit(30) : [],
+    canContracts ? db.select().from(schema.officialDocuments).where(eq(schema.officialDocuments.customerId, id)).orderBy(desc(schema.officialDocuments.createdAt)).limit(30) : [],
+    can(user.role, "messages.manage") ? db.select().from(schema.messages).where(eq(schema.messages.customerId, id)).orderBy(desc(schema.messages.createdAt)).limit(20) : [],
+  ]);
   const canMoney = can(user.role, "invoices.manage") || can(user.role, "quotes.manage");
   const [payRequests, payments] = canMoney ? await Promise.all([paymentRequestsOfCustomers([c.id]), paymentsOfCustomers([c.id])]) : [[], []];
   const docHref = (x: { quoteId: string | null; invoiceId: string | null }) => (x.invoiceId ? `/admin/factures/${x.invoiceId}` : `/admin/devis/${x.quoteId}`);
@@ -69,6 +77,11 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
             {can(user.role, "missions.manage") && (
               <ButtonLink href={`/admin/missions/nouvelle?client=${c.id}`} variant="outline">
                 Planifier une mission
+              </ButtonLink>
+            )}
+            {canContracts && (
+              <ButtonLink href={`/admin/documents/nouveau?client=${c.id}`} variant="outline">
+                Document officiel
               </ButtonLink>
             )}
             {can(user.role, "quotes.manage") && <ButtonLink href={`/admin/devis/nouveau?client=${c.id}`}>Créer un devis</ButtonLink>}
@@ -161,6 +174,30 @@ export default async function CustomerDetail({ params }: PageProps<"/admin/clien
               items={invoices.map((i) => ({ id: i.id, href: `/admin/factures/${i.id}`, title: i.number, meta: i.status === "emise" || i.status === "partielle" ? `reste ${fcfa(i.total - i.amountPaid)}` : fcfa(i.total), badge: <StatusBadge list={INVOICE_STATUSES} value={i.status} /> }))}
             />
           </Card>
+          {canContracts && (
+            <Card title="Contrats">
+              <SimpleList
+                empty="Aucun contrat."
+                items={contracts.map((k) => ({ id: k.id, href: `/admin/contrats/${k.id}`, title: `${k.number} · ${contractTypeLabel(k.type)}`, meta: k.endDate ? `jusqu'au ${fdate(k.endDate)}` : "", badge: <StatusBadge list={CONTRACT_STATUSES} value={k.status} /> }))}
+              />
+            </Card>
+          )}
+          {canContracts && (
+            <Card title="Documents officiels">
+              <SimpleList
+                empty="Aucun document officiel."
+                items={officials.map((o) => ({ id: o.id, href: `/admin/documents/${o.id}`, title: `${o.number} · ${OFFICIAL_KINDS[o.kind as OfficialKind]?.short ?? o.kind}`, meta: fdate(o.documentDate), badge: <StatusBadge list={OFFICIAL_STATUS_LIST} value={o.status} /> }))}
+              />
+            </Card>
+          )}
+          {messages.length > 0 && (
+            <Card title="Messages reçus">
+              <SimpleList
+                empty="Aucun message."
+                items={messages.map((m) => ({ id: m.id, href: "/admin/messages", title: m.subject, meta: fdate(m.createdAt), badge: <StatusBadge list={MESSAGE_STATUSES} value={m.status} /> }))}
+              />
+            </Card>
+          )}
         </div>
       </div>
     </>

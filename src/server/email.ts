@@ -36,6 +36,13 @@ export async function sendQueuedEmail(id: string) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** Remplacé à l'envoi par les coordonnées des Paramètres (raison sociale, téléphone). */
+export const EMAIL_FOOTER = "<!--sentrajet-footer-->";
+
+export function emailFooter(company: { legalName: string; phone: string }) {
+  return [company.legalName, "SENTRAJET PREMIUM", "Executive Chauffeur &amp; Mobility Services", company.phone].filter(Boolean).map((s) => (s.includes("&amp;") ? s : esc(s))).join(" · ");
+}
+
 export function emailLayout(title: string, paragraphs: string[], cta?: { label: string; url: string }) {
   const body = paragraphs.map((p) => `<p style="margin:0 0 14px;line-height:1.6;color:#252525">${esc(p)}</p>`).join("");
   const button = cta
@@ -46,6 +53,6 @@ export function emailLayout(title: string, paragraphs: string[], cta?: { label: 
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:12px;overflow:hidden">
 <tr><td style="background:#080808;padding:22px 28px;color:#E7C46A;font-weight:700;letter-spacing:3px;font-size:14px">SENTRAJET PREMIUM</td></tr>
 <tr><td style="padding:28px"><h1 style="margin:0 0 18px;font-size:20px;color:#080808">${esc(title)}</h1>${body}${button}</td></tr>
-<tr><td style="padding:18px 28px;background:#F5F5F5;color:#6b6b6b;font-size:12px">IMPULCIA AFRIQUE · SENTRAJET PREMIUM · Executive Chauffeur &amp; Mobility Services · +221 78 832 40 69</td></tr>
+<tr><td style="padding:18px 28px;background:#F5F5F5;color:#6b6b6b;font-size:12px">${EMAIL_FOOTER}</td></tr>
 </table></td></tr></table></body></html>`;
 }

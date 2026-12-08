@@ -119,7 +119,7 @@ export async function respondToQuote(fd: FormData): Promise<{ ok: boolean; messa
     if (decision === "accepte") await markCustomerClient(tx, q.customerId);
     if (q.requestId) {
       const [r] = await tx.select({ status: schema.requests.status }).from(schema.requests).where(eq(schema.requests.id, q.requestId));
-      const toStatus = decision === "accepte" ? "acceptee" : (r?.status ?? "attente_client");
+      const toStatus = decision === "accepte" ? "acceptee" : (r?.status ?? "devis_envoye");
       if (decision === "accepte") await tx.update(schema.requests).set({ status: "acceptee", updatedAt: new Date() }).where(eq(schema.requests.id, q.requestId));
       await tx.insert(schema.requestHistory).values({
         requestId: q.requestId,

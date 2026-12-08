@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
 import { FileText } from "lucide-react";
@@ -40,6 +41,7 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
       .where(eq(schema.contractEvents.contractId, c.id))
       .orderBy(desc(schema.contractEvents.eventDate), desc(schema.contractEvents.createdAt)),
   ]);
+  const origins = await db.select({ id: schema.officialDocuments.id, number: schema.officialDocuments.number }).from(schema.officialDocuments).where(eq(schema.officialDocuments.contractId, c.id));
   const alerts = [...contractAlerts(c, isoDayFromNow(0)), ...scheduleAlerts(payablesSituation(payables, isoDayFromNow(0)))];
   return (
     <>
@@ -49,7 +51,12 @@ export default async function ContractDetail({ params }: PageProps<"/admin/contr
         description={
           <span className="flex items-center gap-2">
             <span className="whitespace-nowrap font-mono text-xs">{c.number}</span> <StatusBadge list={CONTRACT_STATUSES} value={c.status} />
-            {c.sharedWithParty && <span>· Partagé avec le propriétaire</span>}
+            {c.sharedWithParty && c.type === "proprietaire" && <span>· Partagé avec le propriétaire dans son espace</span>}
+            {origins.map((o) => (
+              <Link key={o.id} href={`/admin/documents/${o.id}`} className="text-gold hover:underline">
+                · issu du document {o.number}
+              </Link>
+            ))}
           </span>
         }
         actions={

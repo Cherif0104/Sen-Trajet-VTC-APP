@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircle } from "lucide-react";
@@ -86,7 +87,8 @@ export function WhatsAppComposer({
               onClick={() => {
                 setOpen(false);
                 start(async () => {
-                  await logWhatsApp(kind, id, tpl ?? "");
+                  const res = await logWhatsApp(kind, id, tpl ?? "");
+                  if (res.message) toast.success(res.message);
                   router.refresh();
                 });
               }}

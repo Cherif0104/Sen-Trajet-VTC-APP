@@ -17,3 +17,5 @@ ALTER TABLE "payables" ADD CONSTRAINT "payables_expense_id_expenses_id_fk" FOREI
 UPDATE "vehicles" SET "ownership" = 'proprietaire_partenaire' WHERE "owner_id" IS NOT NULL AND "ownership" = 'propre';--> statement-breakpoint
 UPDATE "missions" m SET "quote_id" = q."id" FROM "quotes" q WHERE m."quote_id" IS NULL AND m."customer_id" = q."customer_id" AND m."notes" LIKE 'Selon devis ' || q."number" || '%';--> statement-breakpoint
 UPDATE "messages" g SET "customer_id" = (SELECT c."id" FROM "customers" c WHERE lower(c."email") = lower(g."email") ORDER BY c."created_at" LIMIT 1) WHERE g."customer_id" IS NULL;
+--> statement-breakpoint
+UPDATE "requests" r SET "status" = 'devis_envoye' WHERE r."status" = 'attente_client' AND EXISTS (SELECT 1 FROM "quotes" q WHERE q."request_id" = r."id" AND q."status" IN ('envoye', 'negociation'));
