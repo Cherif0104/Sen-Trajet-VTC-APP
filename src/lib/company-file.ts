@@ -37,7 +37,7 @@ export const BANK_FIELDS: { key: keyof CompanyBank; label: string }[] = [
   { key: "bankName", label: "Banque" },
   { key: "accountHolder", label: "Titulaire du compte" },
   { key: "branch", label: "Agence" },
-  { key: "rib", label: "RIB (code banque, guichet, compte, clé)" },
+  { key: "rib", label: "RIB" },
   { key: "iban", label: "IBAN" },
   { key: "swift", label: "Code SWIFT / BIC" },
 ];
