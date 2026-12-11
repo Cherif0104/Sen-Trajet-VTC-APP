@@ -1227,3 +1227,35 @@ export const officialDocuments = pgTable(
   },
   (t) => [index("official_documents_kind_idx").on(t.kind, t.status)],
 );
+
+/** Pièces du dossier entreprise (registre de commerce, NINEA, statuts, attestations…) partageables par lien. */
+export const companyFiles = pgTable("company_files", {
+  id: id(),
+  fileId: uuid("file_id")
+    .notNull()
+    .references(() => files.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  category: text("category").notNull().default("autre"),
+  /** Visible par les destinataires des liens de partage. */
+  isShared: boolean("is_shared").notNull().default(true),
+  uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+/** Lien d'accès au dossier entreprise, nominatif, à durée limitée et révocable. */
+export const companyShareLinks = pgTable(
+  "company_share_links",
+  {
+    id: id(),
+    token: text("token").notNull().unique(),
+    recipient: text("recipient").notNull(),
+    includeBank: boolean("include_bank").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    viewCount: integer("view_count").notNull().default(0),
+    lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("company_share_links_created_idx").on(t.createdAt)],
+);

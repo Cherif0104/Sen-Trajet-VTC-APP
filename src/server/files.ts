@@ -52,6 +52,7 @@ const ENTITY_PERMISSION: Record<string, Permission> = {
   content: "content.manage",
   supplier: "suppliers.manage",
   stamp: "settings.manage",
+  company_file: "settings.manage",
   payment: "finance.manage",
   payment_request: "invoices.manage",
   customer: "customers.manage",

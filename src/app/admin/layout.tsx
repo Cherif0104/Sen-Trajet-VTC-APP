@@ -78,6 +78,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       items: [
         { href: "/admin/contrats", label: "Contrats", icon: "contracts", perm: "contracts.manage" },
         { href: "/admin/documents", label: "Documents officiels", icon: "documents", perm: "contracts.manage" },
+        { href: "/admin/entreprise", label: "Dossier entreprise", icon: "documents", perm: "settings.manage" },
         { href: "/admin/fournisseurs", label: "Fournisseurs", icon: "suppliers", badge: c?.overduePayables, perm: "suppliers.manage" },
         { href: "/admin/factures", label: "Facturation", icon: "invoices", perm: "invoices.manage" },
         { href: "/admin/finances", label: "Finances", icon: "finance", perm: "finance.manage" },

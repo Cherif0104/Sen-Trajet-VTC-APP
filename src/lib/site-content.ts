@@ -28,7 +28,12 @@ export type SiteSettings = {
   pricing: { fuelPricePerLiter: number | null; driverNight: number | null; partnerClause: string };
   /** TVA et retenue à appliquer aux paiements versés aux partenaires, par nature d'opération. */
   payouts: Record<PayoutOperation, PayoutRates>;
+  /** Dossier entreprise partagé aux partenaires : textes propres et coordonnées bancaires (vides tant que non fournis). */
+  companyFile: { presentation: string; activities: string; foundedOn: string; bank: CompanyBank };
 };
+
+export type CompanyBank = { bankName: string; accountHolder: string; branch: string; rib: string; iban: string; swift: string };
+export const EMPTY_BANK: CompanyBank = { bankName: "", accountHolder: "", branch: "", rib: "", iban: "", swift: "" };
 
 export type PayoutRates = { vatRate: number; withholdingPct: number };
 export const PAYOUT_OPERATIONS = [
@@ -116,6 +121,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     commission: { vatRate: 0, withholdingPct: 0 },
     loyer_fournisseur: { vatRate: 0, withholdingPct: 0 },
   },
+  companyFile: { presentation: "", activities: "", foundedOn: "", bank: EMPTY_BANK },
   pricing: {
     fuelPricePerLiter: null,
     driverNight: null,
