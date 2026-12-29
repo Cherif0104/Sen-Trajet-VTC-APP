@@ -29,6 +29,11 @@ export const PERMISSIONS = [
   "settings.manage",
   "audit.view",
   "data.correct",
+  "navette.view",
+  "navette.settings",
+  "navette.departures",
+  "navette.bookings",
+  "navette.reconcile",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -81,6 +86,11 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   client: [],
   proprietaire: [],
   chauffeur: ["self.service"],
+  // Rôles NAVETTE : back-office /gestion-navette uniquement, sans accès au back-office location.
+  navette_admin: ["navette.view", "navette.settings", "navette.departures", "navette.bookings", "navette.reconcile"],
+  navette_commercial: ["navette.view", "navette.bookings"],
+  navette_agent: ["navette.view", "navette.bookings", "navette.reconcile"],
+  navette_exploitation: ["navette.view", "navette.departures"],
 };
 
 export function can(role: string | null | undefined, permission: Permission): boolean {
@@ -94,6 +104,7 @@ export function isStaff(role: string | null | undefined): boolean {
 
 export function homeFor(role: string): string {
   if (isStaff(role)) return "/admin";
+  if (can(role, "navette.view")) return "/gestion-navette";
   if (role === "proprietaire") return "/proprietaire";
   if (role === "chauffeur") return "/chauffeur";
   return "/espace";
@@ -128,4 +139,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "settings.manage": "Paramètres",
   "audit.view": "Journal d'audit",
   "data.correct": "Corrections : modifier, dupliquer ou supprimer toute saisie (super administrateur)",
+  "navette.view": "Navette : consulter le back-office",
+  "navette.settings": "Navette : lignes, arrêts, horaires et paramètres",
+  "navette.departures": "Navette : départs, véhicules, chauffeurs et capacité",
+  "navette.bookings": "Navette : réservations (créer pour un client, annuler)",
+  "navette.reconcile": "Navette : confirmer un paiement par rapprochement",
 };

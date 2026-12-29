@@ -1,6 +1,7 @@
 import {
   type AnyPgColumn,
   boolean,
+  check,
   customType,
   date,
   index,
@@ -54,10 +55,17 @@ export const users = pgTable(
     /** Accès créé par l'équipe avec un mot de passe initial : à remplacer à la première connexion. */
     mustChangePassword: boolean("must_change_password").notNull().default(false),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /** Navette : téléphone normalisé « +221… », identifiant de connexion par PIN. */
+    phoneE164: text("phone_e164"),
+    /** Vide tant que le numéro n'a pas été prouvé par un code SMS (aucun fournisseur SMS branché à ce jour). */
+    phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),
+    pinHash: text("pin_hash"),
+    pinFailedCount: integer("pin_failed_count").notNull().default(0),
+    pinLockedUntil: timestamp("pin_locked_until", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("users_email_idx").on(t.email)],
+  (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_phone_e164_idx").on(t.phoneE164).where(sql`${t.phoneE164} is not null`)],
 );
 
 export const sessions = pgTable(
@@ -242,10 +250,14 @@ export const vehicles = pgTable(
     extraFees: text("extra_fees"),
     priceIncludes: jsonb("price_includes").$type<Record<string, "inclus" | "exclu">>().notNull().default({}),
     availableFrom: date("available_from"),
+    /** Navette : nombre de passagers autorisé par les documents officiels. Vide = aucun départ vendable. */
+    authorizedCapacity: integer("authorized_capacity"),
+    /** Document justifiant la capacité (carte grise, homologation…). */
+    capacitySource: text("capacity_source"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("vehicles_pub_idx").on(t.publicationStatus)],
+  (t) => [index("vehicles_pub_idx").on(t.publicationStatus), check("vehicles_authorized_capacity_chk", sql`${t.authorizedCapacity} is null or ${t.authorizedCapacity} between 1 and 80`)],
 );
 
 export const vehicleFeatures = pgTable(
@@ -1258,4 +1270,299 @@ export const companyShareLinks = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("company_share_links_created_idx").on(t.createdAt)],
+);
+
+/* ───────── SEN TRAJET NAVETTE ───────── */
+
+/** Ligne régulière (ex. Navette Thiès ↔ Dakar). Le sens est porté par les arrêts et les départs. */
+export const navLines = pgTable("nav_lines", {
+  id: id(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  /** Libellés des deux sens, affichés au client. */
+  outboundLabel: text("outbound_label").notNull(),
+  returnLabel: text("return_label").notNull(),
+  status: text("status").notNull().default("active"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const navStops = pgTable("nav_stops", {
+  id: id(),
+  name: text("name").notNull(),
+  zone: text("zone"),
+  instructions: text("instructions"),
+  /** « regulier » ou « appoint » (arrêt d'appoint, seulement s'il est configuré). */
+  kind: text("kind").notNull().default("regulier"),
+  status: text("status").notNull().default("actif"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Arrêts d'une ligne, ordonnés par sens (les itinéraires aller et retour diffèrent). */
+export const navLineStops = pgTable(
+  "nav_line_stops",
+  {
+    id: id(),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => navLines.id, { onDelete: "cascade" }),
+    direction: text("direction").notNull(),
+    stopId: uuid("stop_id")
+      .notNull()
+      .references(() => navStops.id, { onDelete: "restrict" }),
+    position: integer("position").notNull(),
+    /** Minutes après l'heure de départ ; vide tant que l'heure de passage n'est pas validée. */
+    offsetMinutes: integer("offset_minutes"),
+    pickup: boolean("pickup").notNull().default(true),
+    dropoff: boolean("dropoff").notNull().default(true),
+  },
+  (t) => [
+    uniqueIndex("nav_line_stops_pos_idx").on(t.lineId, t.direction, t.position),
+    uniqueIndex("nav_line_stops_stop_idx").on(t.lineId, t.direction, t.stopId),
+    check("nav_line_stops_direction_chk", sql`${t.direction} in ('aller', 'retour')`),
+  ],
+);
+
+/** Horaire récurrent : sert à générer les départs sans ressaisie. */
+export const navSchedules = pgTable(
+  "nav_schedules",
+  {
+    id: id(),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => navLines.id, { onDelete: "cascade" }),
+    direction: text("direction").notNull(),
+    /** Heure de départ à Dakar (UTC+0), « HH:MM ». */
+    departureTime: text("departure_time").notNull(),
+    /** Jours de service ISO (1 = lundi … 7 = dimanche), ex. « 123456 ». */
+    weekdays: text("weekdays").notNull().default("1234567"),
+    price: integer("price").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("nav_schedules_time_idx").on(t.lineId, t.direction, t.departureTime),
+    check("nav_schedules_price_chk", sql`${t.price} >= 0`),
+    check("nav_schedules_time_chk", sql`${t.departureTime} ~ '^[0-2][0-9]:[0-5][0-9]$'`),
+  ],
+);
+
+/** Instance de voyage : un départ daté, avec sa capacité et son prix figés. */
+export const navDepartures = pgTable(
+  "nav_departures",
+  {
+    id: id(),
+    reference: text("reference").notNull().unique(),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => navLines.id, { onDelete: "restrict" }),
+    direction: text("direction").notNull(),
+    scheduleId: uuid("schedule_id").references(() => navSchedules.id, { onDelete: "set null" }),
+    serviceDate: date("service_date").notNull(),
+    departureAt: timestamp("departure_at", { withTimezone: true }).notNull(),
+    vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "restrict" }),
+    driverId: uuid("driver_id").references(() => drivers.id, { onDelete: "set null" }),
+    /** Places vendables, figées à l'ouverture (≤ capacité autorisée du véhicule). */
+    capacity: integer("capacity").notNull().default(0),
+    price: integer("price").notNull(),
+    /** brouillon, planifie, ouvert, complet, embarquement, en_cours, termine, annule. */
+    status: text("status").notNull().default("planifie"),
+    notes: text("notes"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: uuid("closed_by").references(() => users.id, { onDelete: "set null" }),
+    closingNotes: text("closing_notes"),
+    actualDepartureAt: timestamp("actual_departure_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("nav_departures_slot_idx").on(t.lineId, t.direction, t.departureAt),
+    index("nav_departures_date_idx").on(t.serviceDate),
+    index("nav_departures_vehicle_idx").on(t.vehicleId),
+    index("nav_departures_driver_idx").on(t.driverId),
+    check("nav_departures_capacity_chk", sql`${t.capacity} >= 0`),
+    check("nav_departures_direction_chk", sql`${t.direction} in ('aller', 'retour')`),
+  ],
+);
+
+export const navBookings = pgTable(
+  "nav_bookings",
+  {
+    id: id(),
+    reference: text("reference").notNull().unique(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    departureId: uuid("departure_id")
+      .notNull()
+      .references(() => navDepartures.id, { onDelete: "restrict" }),
+    boardStopId: uuid("board_stop_id")
+      .notNull()
+      .references(() => navStops.id, { onDelete: "restrict" }),
+    alightStopId: uuid("alight_stop_id")
+      .notNull()
+      .references(() => navStops.id, { onDelete: "restrict" }),
+    seats: integer("seats").notNull(),
+    unitPrice: integer("unit_price").notNull(),
+    total: integer("total").notNull(),
+    passengerName: text("passenger_name").notNull(),
+    passengerPhone: text("passenger_phone"),
+    /** en_attente_paiement, confirmee, annulee, expiree, effectuee. */
+    status: text("status").notNull().default("en_attente_paiement"),
+    holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
+    /** Clé envoyée par le formulaire : un double clic ne crée pas deux réservations. */
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("nav_bookings_idem_idx").on(t.createdBy, t.idempotencyKey),
+    index("nav_bookings_departure_idx").on(t.departureId),
+    index("nav_bookings_user_idx").on(t.userId),
+    index("nav_bookings_status_idx").on(t.status),
+    check("nav_bookings_seats_chk", sql`${t.seats} between 1 and 20`),
+  ],
+);
+
+/** Places attribuées. L'index unique partiel interdit d'attribuer deux fois un même siège actif. */
+export const navBookingSeats = pgTable(
+  "nav_booking_seats",
+  {
+    id: id(),
+    departureId: uuid("departure_id")
+      .notNull()
+      .references(() => navDepartures.id, { onDelete: "restrict" }),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => navBookings.id, { onDelete: "cascade" }),
+    seatNumber: integer("seat_number").notNull(),
+    /** verrouille (paiement en attente), confirme, libere. */
+    status: text("status").notNull().default("verrouille"),
+    holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("nav_booking_seats_active_idx").on(t.departureId, t.seatNumber).where(sql`${t.status} in ('verrouille', 'confirme')`),
+    index("nav_booking_seats_booking_idx").on(t.bookingId),
+    check("nav_booking_seats_number_chk", sql`${t.seatNumber} >= 1`),
+  ],
+);
+
+export const navBookingHistory = pgTable(
+  "nav_booking_history",
+  {
+    id: id(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => navBookings.id, { onDelete: "cascade" }),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status").notNull(),
+    note: text("note"),
+    byUserId: uuid("by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("nav_booking_history_booking_idx").on(t.bookingId)],
+);
+
+/** Billet : un par place confirmée. Le QR porte un jeton signé (HMAC), jamais stocké en clair. */
+export const navTickets = pgTable(
+  "nav_tickets",
+  {
+    id: id(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => navBookings.id, { onDelete: "restrict" }),
+    departureId: uuid("departure_id")
+      .notNull()
+      .references(() => navDepartures.id, { onDelete: "restrict" }),
+    seatNumber: integer("seat_number").notNull(),
+    /** Code court à saisir par le chauffeur si le scan est impossible. */
+    code: text("code").notNull().unique(),
+    /** valide, utilise, absent, annule. */
+    status: text("status").notNull().default("valide"),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    usedBy: uuid("used_by").references(() => users.id, { onDelete: "set null" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("nav_tickets_seat_idx").on(t.departureId, t.seatNumber).where(sql`${t.status} in ('valide', 'utilise')`),
+    index("nav_tickets_booking_idx").on(t.bookingId),
+  ],
+);
+
+/** Chaque tentative de contrôle d'un billet, quel qu'en soit le résultat. */
+export const navTicketValidations = pgTable(
+  "nav_ticket_validations",
+  {
+    id: id(),
+    ticketId: uuid("ticket_id").references(() => navTickets.id, { onDelete: "set null" }),
+    departureId: uuid("departure_id")
+      .notNull()
+      .references(() => navDepartures.id, { onDelete: "cascade" }),
+    byUserId: uuid("by_user_id").references(() => users.id, { onDelete: "set null" }),
+    /** qr ou code. */
+    method: text("method").notNull(),
+    /** valide, deja_utilise, annule, inexistant, mauvais_depart, non_confirme. */
+    result: text("result").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("nav_ticket_validations_departure_idx").on(t.departureId)],
+);
+
+/**
+ * Transaction de paiement d'une réservation. Au lancement, seule la confirmation par
+ * rapprochement administratif (§14.1) est possible : qui, quand, quel moyen, quelle référence.
+ */
+export const navPaymentTransactions = pgTable(
+  "nav_payment_transactions",
+  {
+    id: id(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => navBookings.id, { onDelete: "restrict" }),
+    /** rapprochement, wave, orange_money… */
+    provider: text("provider").notNull(),
+    amount: integer("amount").notNull(),
+    currency: text("currency").notNull().default("XOF"),
+    /** en_attente, confirme, echoue, annule. */
+    status: text("status").notNull().default("en_attente"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    /** Moyen déclaré lors du rapprochement (wave, orange_money, virement…). */
+    method: text("method"),
+    /** Référence de la transaction chez le prestataire ou du virement. */
+    externalReference: text("external_reference"),
+    confirmedVia: text("confirmed_via"),
+    confirmedBy: uuid("confirmed_by").references(() => users.id, { onDelete: "set null" }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("nav_payment_tx_booking_idx").on(t.bookingId),
+    uniqueIndex("nav_payment_tx_external_idx").on(t.method, t.externalReference).where(sql`${t.externalReference} is not null and ${t.status} = 'confirme'`),
+    check("nav_payment_tx_amount_chk", sql`${t.amount} >= 0`),
+  ],
+);
+
+/** Notifications reçues des prestataires : un événement rejoué n'est traité qu'une fois. */
+export const navPaymentWebhooks = pgTable(
+  "nav_payment_webhooks",
+  {
+    id: id(),
+    provider: text("provider").notNull(),
+    eventId: text("event_id").notNull(),
+    signatureValid: boolean("signature_valid").notNull(),
+    /** Corps brut du prestataire, conservé tel quel comme preuve. */
+    payload: jsonb("payload"),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("nav_payment_webhooks_event_idx").on(t.provider, t.eventId)],
 );

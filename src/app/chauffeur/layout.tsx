@@ -19,6 +19,7 @@ export default async function DriverLayout({ children }: LayoutProps<"/chauffeur
       user={{ name: user.fullName, subtitle: "Chauffeur" }}
       mobileNav={[
         { href: "/chauffeur", label: "Missions", icon: "missions", exact: true },
+        { href: "/chauffeur/navette", label: "Navette", icon: "navette" },
         { href: "/chauffeur/saisie", label: "Saisir", icon: "quick", primary: true },
         { href: "/chauffeur/dossier", label: "Dossier", icon: "staff" },
       ]}
@@ -26,6 +27,7 @@ export default async function DriverLayout({ children }: LayoutProps<"/chauffeur
         {
           items: [
             { href: "/chauffeur", label: "Mes missions", icon: "missions", exact: true },
+            { href: "/chauffeur/navette", label: "Navette : départs et contrôle", icon: "navette" },
             { href: "/chauffeur/saisie", label: "Saisie rapide", icon: "quick" },
             { href: "/chauffeur/notifications", label: "Notifications", icon: "bell", badge: unread },
             { href: "/chauffeur/dossier", label: "Mon dossier RH", icon: "staff" },

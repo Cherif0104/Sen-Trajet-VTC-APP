@@ -51,6 +51,7 @@ import {
   Eraser,
   Zap,
   ListTodo,
+  BusFront,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -103,6 +104,7 @@ const ICONS = {
   corrections: Eraser,
   quick: Zap,
   todo: ListTodo,
+  navette: BusFront,
 } as const;
 export type IconName = keyof typeof ICONS;
 

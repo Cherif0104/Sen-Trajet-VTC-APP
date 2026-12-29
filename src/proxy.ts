@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["/espace", "/proprietaire", "/chauffeur", "/admin"];
+const PROTECTED = ["/espace", "/proprietaire", "/chauffeur", "/admin", "/gestion-navette"];
+/** Pages voyageur de la navette : connexion par téléphone + PIN sur /navette/connexion. */
+const NAVETTE_PROTECTED = ["/navette/mes-billets", "/navette/reserver"];
 
 // Une fois NEXT_PUBLIC_SITE_URL réglé sur le domaine, l'adresse *.vercel.app de production y redirige (une seule adresse indexée).
 const CANONICAL_HOST = (() => {
@@ -18,6 +20,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(`https://${CANONICAL_HOST}${pathname}${search}`, 308);
   }
   const isProtected = PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+  if (NAVETTE_PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`)) && !request.cookies.has("st_session")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/navette/connexion";
+    url.search = `?next=${encodeURIComponent(pathname + search)}`;
+    return NextResponse.redirect(url);
+  }
 
   if (isProtected && !request.cookies.has("st_session")) {
     const url = request.nextUrl.clone();

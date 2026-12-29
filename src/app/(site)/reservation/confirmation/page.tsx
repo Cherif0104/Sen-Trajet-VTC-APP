@@ -24,7 +24,7 @@ export default async function ConfirmationPage({ searchParams }: PageProps<"/res
             </div>
           )}
           <p className="text-graphite/80">
-            Un accusé de réception vous est envoyé par e-mail. Notre équipe vérifie la disponibilité et vous recontacte rapidement. Votre demande
+            Notre équipe vérifie la disponibilité et vous recontacte rapidement. Votre demande
             n&apos;est pas encore une réservation confirmée.
           </p>
           <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">

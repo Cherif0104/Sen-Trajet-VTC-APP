@@ -8,7 +8,7 @@ import { getDb, schema, type DB } from "./db";
 import { attachQuoteDeposits } from "./deposits";
 import { draftNumber, markCustomerClient, nextReference, notifyUser, queueEmail } from "./core";
 import { getSettings } from "./settings";
-import { emailLayout } from "./email";
+import { emailLayout, type EmailOutcome } from "./email";
 import { fcfa, fdate } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
 
@@ -82,7 +82,7 @@ export const shareUrl = (token: string) => `${SITE_URL}/f/${token}`;
 export async function deliverInvoice(invoiceId: string, opts: { email: boolean }) {
   const conn = await getDb();
   const [inv] = await conn.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
-  if (!inv || inv.status === "brouillon" || inv.status === "annulee") return { emailed: false, url: null };
+  if (!inv || inv.status === "brouillon" || inv.status === "annulee") return { emailed: false, email: null, url: null };
   let token = inv.shareToken;
   if (!token) {
     token = newShareToken();
@@ -92,11 +92,11 @@ export async function deliverInvoice(invoiceId: string, opts: { email: boolean }
   await markCustomerClient(conn, inv.customerId);
   await notifyUser(conn, c?.userId, `Facture ${inv.number}`, `${fcfa(inv.total)} TTC${inv.dueAt ? `, échéance ${fdate(inv.dueAt)}` : ""}`, `/espace/factures/${inv.id}`);
   const url = shareUrl(token);
-  let emailed = false;
+  let email: EmailOutcome | null = null;
   if (opts.email && c?.email) {
     const rest = Math.max(inv.total - inv.amountPaid, 0);
     const access = await customerAccessForSend(c.id, null);
-    await queueEmail(
+    email = await queueEmail(
       c.email,
       `Facture ${inv.number} — SENTRAJET PREMIUM`,
       emailLayout(
@@ -111,10 +111,10 @@ export async function deliverInvoice(invoiceId: string, opts: { email: boolean }
         { label: "Télécharger la facture", url },
       ),
     );
-    emailed = true;
   }
+  const emailed = email === "envoye";
   if (emailed) await conn.update(schema.invoices).set({ sentAt: new Date() }).where(eq(schema.invoices.id, inv.id));
-  return { emailed, url };
+  return { emailed, email, url };
 }
 
 /** Recalcule le réglé et le statut d'une facture émise à partir des encaissements réels. */

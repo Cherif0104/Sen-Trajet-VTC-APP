@@ -6,16 +6,20 @@ import { getDb, schema } from "./db";
  * Envoie un e-mail de la file. Sans RESEND_API_KEY, l'e-mail reste consultable
  * dans le back-office (statut « simulé ») et aucun envoi externe n'est tenté.
  */
-export async function sendQueuedEmail(id: string) {
+/** Ce qui s'est réellement passé : « simule » et « echec » ne sont pas des envois. « ignore » : aucun destinataire réel. */
+export type EmailOutcome = "envoye" | "simule" | "echec" | "ignore";
+
+export async function sendQueuedEmail(id: string): Promise<EmailOutcome> {
   const db = await getDb();
   const [mail] = await db.select().from(schema.emailOutbox).where(eq(schema.emailOutbox.id, id)).limit(1);
-  if (!mail || mail.status === "envoye") return;
+  if (!mail) return "echec";
+  if (mail.status === "envoye") return "envoye";
 
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!key || !from) {
     await db.update(schema.emailOutbox).set({ status: "simule" }).where(eq(schema.emailOutbox.id, id));
-    return;
+    return "simule";
   }
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -26,11 +30,27 @@ export async function sendQueuedEmail(id: string) {
     });
     if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 300)}`);
     await db.update(schema.emailOutbox).set({ status: "envoye", sentAt: new Date(), error: null }).where(eq(schema.emailOutbox.id, id));
+    return "envoye";
   } catch (e) {
     await db
       .update(schema.emailOutbox)
       .set({ status: "echec", error: e instanceof Error ? e.message : String(e) })
       .where(eq(schema.emailOutbox.id, id));
+    return "echec";
+  }
+}
+
+/** Message affiché après une tentative d'envoi : ne dit « envoyé » que si le prestataire a accepté l'e-mail. */
+export function emailOutcomeText(outcome: EmailOutcome, sentText: string): string {
+  switch (outcome) {
+    case "envoye":
+      return sentText;
+    case "simule":
+      return "E-mail NON envoyé : l'envoi d'e-mails n'est pas configuré (il reste visible dans Paramètres, rubrique E-mails). Partagez le lien par WhatsApp ou SMS.";
+    case "echec":
+      return "L'envoi de l'e-mail a échoué (détail dans Paramètres, rubrique E-mails). Partagez le lien par WhatsApp ou SMS.";
+    case "ignore":
+      return "Aucun e-mail envoyé : le destinataire n'a pas d'adresse e-mail réelle. Partagez le lien par WhatsApp ou SMS.";
   }
 }
 

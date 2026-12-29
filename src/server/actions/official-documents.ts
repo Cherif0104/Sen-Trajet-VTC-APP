@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { audit, draftNumber, nextReference, queueEmail } from "../core";
-import { emailLayout } from "../email";
+import { emailLayout, emailOutcomeText } from "../email";
 import { getSettings } from "../settings";
 import { adminAction, buttonAction, oneOf, req, str, UserError } from "../admin/util";
 import { officialShareUrl, type OfficialDoc } from "../official-documents";
@@ -160,7 +160,7 @@ export const emailOfficialDocument = buttonAction(PERM, async (user, fd) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new UserError("Indiquez une adresse e-mail valide pour le destinataire.");
   doc = await issue(doc, user.id);
   const title = doc.content.title || OFFICIAL_KINDS[doc.kind as OfficialKind].label;
-  await queueEmail(
+  const sent = await queueEmail(
     to,
     `${title} ${doc.number} — SENTRAJET PREMIUM`,
     emailLayout(`${title} ${doc.number}`, [
@@ -171,10 +171,10 @@ export const emailOfficialDocument = buttonAction(PERM, async (user, fd) => {
     ].filter(Boolean), { label: "Ouvrir le document (PDF)", url: officialShareUrl(doc.shareToken!) }),
   );
   const db = await getDb();
-  await db.update(schema.officialDocuments).set({ status: "envoye", sentAt: new Date(), updatedAt: new Date() }).where(eq(schema.officialDocuments.id, doc.id));
-  await audit(user.id, "official.email", "official_document", doc.id, { to });
+  if (sent === "envoye") await db.update(schema.officialDocuments).set({ status: "envoye", sentAt: new Date(), updatedAt: new Date() }).where(eq(schema.officialDocuments.id, doc.id));
+  await audit(user.id, "official.email", "official_document", doc.id, { to, outcome: sent });
   revalidatePath(`/admin/documents/${doc.id}`);
-  return { ok: true, message: `Document envoyé par e-mail à ${to}.` };
+  return { ok: true, message: emailOutcomeText(sent, `Document envoyé par e-mail à ${to}.`) };
 });
 
 export const duplicateOfficialDocument = buttonAction(PERM, async (user, fd) => {

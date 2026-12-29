@@ -54,6 +54,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         { href: "/admin/devis/marche", label: "Prix du marché", icon: "reports", perm: "quotes.manage" },
         { href: "/admin/devis/tarifs", label: "Paramètres tarifaires", icon: "settings", perm: "quotes.manage" },
         { href: "/admin/missions", label: "Missions et trajets", icon: "missions", perm: "missions.manage" },
+        { href: "/gestion-navette", label: "Navette Dakar–Thiès", icon: "navette", perm: "navette.view" },
         { href: "/admin/colis", label: "Colis", icon: "parcels", perm: "missions.manage" },
         { href: "/admin/rentabilite", label: "Rentabilité", icon: "profit", perm: ["missions.manage", "reports.view"] },
         { href: "/admin/clients", label: "Clients (CRM)", icon: "customers", perm: "customers.manage" },

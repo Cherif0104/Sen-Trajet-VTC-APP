@@ -12,7 +12,7 @@ import { customerAccessForSend } from "../access";
 import { accessLines } from "@/lib/whatsapp";
 import { getDb, schema } from "../db";
 import { audit, markCustomerClient, nextReference, notifyUser, queueEmail } from "../core";
-import { emailLayout } from "../email";
+import { emailLayout, emailOutcomeText } from "../email";
 import { getSettings } from "../settings";
 import { adminAction, buttonAction, datetimeOrNull, dateOrNull, int, oneOf, req, str, UserError } from "../admin/util";
 import { bumpVehicleMileage } from "../missions";
@@ -180,7 +180,7 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
     revalidatePath(`/admin/devis/${id}`);
     return { ok: true, message: "Devis marqué comme envoyé. Le client n'a pas d'e-mail : transmettez-lui le PDF par WhatsApp ou en main propre." };
   }
-  await queueEmail(
+  const sent = await queueEmail(
     email,
     `${resend ? "Devis mis à jour" : "Votre devis"} ${q.number} — SENTRAJET PREMIUM`,
     emailLayout(`${resend ? "Devis mis à jour" : "Votre devis"} ${q.number}`, [
@@ -196,7 +196,7 @@ export const sendQuote = buttonAction("quotes.manage", async (user, fd) => {
   revalidatePath(`/admin/devis/${id}`);
   if (q.requestId) revalidatePath(`/admin/demandes/${q.requestId}`);
   revalidatePath("/espace", "layout");
-  return { ok: true, message: "Devis envoyé au client par e-mail." };
+  return { ok: true, message: emailOutcomeText(sent, "Devis envoyé au client par e-mail.") };
 });
 
 export const setQuoteStatus = buttonAction("quotes.manage", async (user, fd) => {

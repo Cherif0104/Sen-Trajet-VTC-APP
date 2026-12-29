@@ -14,6 +14,10 @@ export const ROLES = [
   { value: "client", label: "Client" },
   { value: "proprietaire", label: "Propriétaire partenaire" },
   { value: "chauffeur", label: "Chauffeur" },
+  { value: "navette_admin", label: "Administrateur NAVETTE" },
+  { value: "navette_commercial", label: "Responsable commercial NAVETTE" },
+  { value: "navette_agent", label: "Agent NAVETTE (réservations et paiements)" },
+  { value: "navette_exploitation", label: "Responsable exploitation NAVETTE" },
 ] as const;
 export type Role = (typeof ROLES)[number]["value"];
 export const STAFF_ROLES: Role[] = ["super_admin", "admin", "commercial", "flotte", "financier", "rh", "mecanicien", "employe"];

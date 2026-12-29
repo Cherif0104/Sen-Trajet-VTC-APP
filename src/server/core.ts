@@ -3,11 +3,12 @@ import { randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, schema, type DB } from "./db";
-import { EMAIL_FOOTER, emailFooter, sendQueuedEmail } from "./email";
+import { EMAIL_FOOTER, emailFooter, sendQueuedEmail, type EmailOutcome } from "./email";
 import { getSettings } from "./settings";
 import { STAFF_ROLES } from "@/lib/domain";
 import { can, type Permission } from "@/lib/permissions";
 import { DRAFT_PREFIX } from "@/lib/file-names";
+import { isTechnicalEmail } from "@/lib/navette";
 import { findCustomer } from "./customers";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -27,6 +28,8 @@ const PREFIX: Record<string, string> = {
   official_agr: "AGR",
   official_cot: "COT",
   official_let: "LET",
+  navette_booking: "NAV",
+  navette_departure: "DEP",
 };
 
 export async function nextReference(conn: Conn, key: keyof typeof PREFIX): Promise<string> {
@@ -89,11 +92,17 @@ export async function notifyStaff(conn: Conn, permission: Permission, title: str
     .values(staff.map((s) => ({ userId: s.id, title, body: body ?? null, link: link ?? null })));
 }
 
-export async function queueEmail(to: string, subject: string, html: string) {
+/** Met l'e-mail en file et tente l'envoi. Les adresses techniques (comptes navette sans e-mail) sont écartées. */
+export async function queueEmail(to: string, subject: string, html: string): Promise<EmailOutcome> {
+  const recipients = to
+    .split(",")
+    .map((r) => r.trim())
+    .filter((r) => r && !isTechnicalEmail(r));
+  if (!recipients.length) return "ignore";
   const db = await getDb();
   if (html.includes(EMAIL_FOOTER)) html = html.replace(EMAIL_FOOTER, emailFooter((await getSettings()).company));
-  const [row] = await db.insert(schema.emailOutbox).values({ to, subject, html }).returning({ id: schema.emailOutbox.id });
-  await sendQueuedEmail(row.id).catch(() => {});
+  const [row] = await db.insert(schema.emailOutbox).values({ to: recipients.join(","), subject, html }).returning({ id: schema.emailOutbox.id });
+  return sendQueuedEmail(row.id).catch((): EmailOutcome => "echec");
 }
 
 export async function adminEmails(): Promise<string[]> {

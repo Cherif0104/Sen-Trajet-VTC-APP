@@ -12,6 +12,18 @@ Elle réunit dans une seule application Next.js :
 - **Back-office ERP/CRM** (`/admin`) : tableau de bord, demandes, devis, missions, clients, messages, véhicules, catégories, équipements, maintenance, chauffeurs, propriétaires et propositions, contrats, factures et paiements, finances et dépenses, rapports et exports (CSV, PDF), avis clients (modération et signalements), statistiques du catalogue (consultations, demandes et conversion par véhicule), contenus du site, partenaires, témoignages, utilisateurs et rôles, paramètres, journal d'audit.
 - **Workflows** : page « À traiter » (prochaines étapes de chaque dossier, de la demande à l'encaissement), menu « Créer » et palette Ctrl K, envoi des devis, factures, demandes d'acompte et de paiement Wave par WhatsApp, demandes de validation ou de facturation confiées à un agent, génération des accès aux espaces client, propriétaire et chauffeur.
 
+## SEN TRAJET NAVETTE (Dakar–Thiès, en test)
+
+Navette à la place, en cours de construction sur la branche `cursor/navette-dakar-thies-1bf8` :
+
+- **Voyageurs** (`/navette`) : connexion par téléphone + PIN, choix du départ et des arrêts, blocage des places, consignes de paiement, billets électroniques avec QR code signé.
+- **Back-office** (`/gestion-navette`) : départs, réservations, rapprochement des paiements, lignes et arrêts, horaires, véhicules, paramètres.
+- **Chauffeurs** (`/chauffeur/navette`) : contrôle des billets à bord (caméra ou code), départ effectif, clôture avec absents. Pas de vente ni d'encaissement.
+
+Seul le **rapprochement administratif** des paiements est actif ; Wave et Orange Money par API sont affichés « non connectée ». Aucun SMS n'est envoyé. Les réglages par défaut et leur justification sont dans [`docs/navette-defauts-retenus.md`](docs/navette-defauts-retenus.md), le parcours de test dans [`docs/guide-test-navette.md`](docs/guide-test-navette.md). En local, le voyageur de test est **70 000 01 01** (PIN **2468**) et les comptes `*.navette@demo.sentrajet.sn` utilisent `Demo2026!`.
+
+Un déploiement hors production qui pointerait vers la base de production n'y applique aucune migration et tourne sur une base en mémoire isolée (voir `scripts/migrate.ts` et `src/server/db/index.ts`).
+
 ## Stack
 
 Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Drizzle ORM, PostgreSQL (Supabase) en production, PGlite en local, pdf-lib pour les devis et factures, Resend pour les e-mails.

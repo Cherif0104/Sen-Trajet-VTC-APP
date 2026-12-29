@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { audit, computeTotals, nextReference } from "@/server/core";
 import { assertPeriodOpen } from "@/server/accounting";
+import { emailOutcomeText } from "@/server/email";
 import { deliverInvoice, invoiceOfMission, invoicePaid, newShareToken, revalidateInvoice, statusForPaid, syncInvoice } from "@/server/billing";
 import { UserError, adminAction, buttonAction, bool, int, oneOf, req, str } from "@/server/admin/util";
 import { splitSchedule } from "@/lib/installments";
@@ -71,7 +72,10 @@ export const sendInvoice = buttonAction("invoices.manage", async (user, fd) => {
   if (!r.url) throw new UserError("Seule une facture émise peut être envoyée.");
   await audit(user.id, "invoice.send", "invoice", id, { emailed: r.emailed });
   revalidatePath(`/admin/factures/${id}`);
-  return { ok: true, message: r.emailed ? "Facture envoyée par e-mail et disponible dans l'espace client." : "Le client n'a pas d'e-mail : partagez le lien de téléchargement (WhatsApp ou SMS)." };
+  return {
+    ok: true,
+    message: r.email ? emailOutcomeText(r.email, "Facture envoyée par e-mail et disponible dans l'espace client.") : "Le client n'a pas d'e-mail : partagez le lien de téléchargement (WhatsApp ou SMS).",
+  };
 });
 
 /** Échéancier accordé au client : tranches égales générées, ou saisies une à une. */

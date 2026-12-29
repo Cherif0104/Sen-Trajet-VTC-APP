@@ -10,7 +10,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { audit, draftNumber, nextReference, notifyUser, queueEmail } from "../core";
 import { isDraftNumber } from "@/lib/file-names";
-import { emailLayout } from "../email";
+import { emailLayout, emailOutcomeText } from "../email";
 import { storeFile, validateFile } from "../files";
 import { employeeOfUser, openApproval } from "../approvals";
 import { readProof, storeExpenseProof } from "../proof";
@@ -219,7 +219,12 @@ export const issueInvoice = buttonAction("invoices.manage", async (user, fd) => 
   const sent = await deliverInvoice(id, { email: fd.get("send") !== "0" });
   await audit(user.id, "invoice.issue", "invoice", id);
   revalidateInvoice(id);
-  return { ok: true, message: sent.emailed ? `Facture ${number} émise et envoyée au client.` : `Facture ${number} émise. Le client n'a pas d'e-mail : partagez le lien depuis la fiche.` };
+  return {
+    ok: true,
+    message: sent.email
+      ? `Facture ${number} émise. ${emailOutcomeText(sent.email, "Envoyée au client par e-mail.")}`
+      : `Facture ${number} émise. Le client n'a pas d'e-mail : partagez le lien depuis la fiche.`,
+  };
 });
 
 export const cancelInvoice = buttonAction("invoices.manage", async (user, fd) => {

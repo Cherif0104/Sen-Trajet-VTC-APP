@@ -11,7 +11,7 @@ import { adminEmails, audit, linkCustomer, nextReference, notifyStaff, queueEmai
 import { emailLayout } from "../email";
 import { fail, zodErrors, type ActionState } from "@/lib/action-state";
 import { ACCOUNT_TYPES, SERVICE_OPTIONS, serviceLabel } from "@/lib/domain";
-import { homeFor } from "@/lib/permissions";
+import { can, homeFor } from "@/lib/permissions";
 import { SITE_URL } from "@/lib/site";
 import { fdate } from "@/lib/format";
 import { conflictText, vehicleConflicts } from "../availability";
@@ -408,7 +408,8 @@ export async function login(_prev: ActionState, fd: FormData): Promise<ActionSta
   await createSession(u.id);
   await audit(u.id, "auth.login", "user", u.id);
   const home = homeFor(u.role);
-  const safeNext = next.startsWith(`${home}/`) || next === home ? (/(\.\.|\\|\/\/|%2e|%2f|%5c)/i.test(next) ? home : next) : home;
+  const allowed = [home, "/navette", ...(can(u.role, "navette.view") ? ["/gestion-navette"] : [])];
+  const safeNext = allowed.some((p) => next.startsWith(`${p}/`) || next === p) ? (/(\.\.|\\|\/\/|%2e|%2f|%5c)/i.test(next) ? home : next) : home;
   redirect(u.mustChangePassword ? `/premiere-connexion?next=${encodeURIComponent(safeNext)}` : safeNext);
 }
 
