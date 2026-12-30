@@ -122,6 +122,11 @@ export const navetteSettingsSchema = z.object({
    * Hors production : autorisée. En production : fermée tant que ce paramètre est faux.
    */
   allowUnverifiedPhoneSignupInProduction: z.boolean(),
+  /**
+   * §5.1 — longueur des nouveaux codes PIN (4 par défaut). Un passage à 6 ne s'applique qu'aux codes
+   * créés ou changés ensuite : les codes existants restent valables à la connexion.
+   */
+  pinLength: z.union([z.literal(4), z.literal(6)]),
 });
 export type NavetteSettings = z.infer<typeof navetteSettingsSchema>;
 
@@ -144,6 +149,7 @@ export const NAVETTE_DEFAULTS: NavetteSettings = {
   supportPhone: "",
   referenceTimes: { aller: "04:30", retour: "17:30" },
   allowUnverifiedPhoneSignupInProduction: false,
+  pinLength: 4,
 };
 
 export function mergeNavetteSettings(raw: unknown): NavetteSettings {
@@ -206,4 +212,16 @@ export function ftime(value: Date | string): string {
 export function fday(value: Date | string): string {
   const d = typeof value === "string" ? new Date(value.length === 10 ? `${value}T12:00:00Z` : value) : value;
   return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(d);
+}
+
+/** Étiquette courte d'un jour de service : « Aujourd'hui », « Demain » ou « jeu. 31 déc. ». */
+export function dayChip(serviceDate: string, today: string): string {
+  if (serviceDate === today) return "Aujourd'hui";
+  if (serviceDate === addDays(today, 1)) return "Demain";
+  return new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${serviceDate}T12:00:00Z`));
+}
+
+/** Villes de départ et d'arrivée d'un sens. */
+export function directionCities(direction: string): { from: string; to: string } {
+  return direction === "retour" ? { from: "Dakar", to: "Thiès" } : { from: "Thiès", to: "Dakar" };
 }

@@ -7,7 +7,7 @@ import { getDb, schema, type DB } from "@/server/db";
 import { cancelBooking, confirmByReconciliation, holdSeats, takenSeats } from "@/server/navette/booking";
 import { closeDeparture, ticketQrPayload, validateTicket, verifyQrPayload } from "@/server/navette/tickets";
 import { assignDeparture, generateDepartures, openDeparture } from "@/server/navette/departures";
-import { checkPin, lockDelayMinutes, loginWithPin, registerByPhone } from "@/server/navette/identity";
+import { changePin, checkPin, lockDelayMinutes, loginWithPin, registerByPhone } from "@/server/navette/identity";
 import { recordWebhookEvent, verifyHmacSignature } from "@/server/navette/payments";
 import { queueEmail } from "@/server/core";
 import { describeDatabaseUrl, nonProductionOnProductionDb } from "@/server/db/target";
@@ -277,6 +277,27 @@ describe("navette — compte téléphone et PIN", () => {
     expect(() => checkPin("1234")).toThrow();
     expect(() => checkPin("12a4")).toThrow();
     expect(() => checkPin("4826")).not.toThrow();
+    expect(() => checkPin("482619", 6)).not.toThrow();
+    expect(() => checkPin("4826", 6)).toThrow(/6 chiffres/);
+    expect(() => checkPin("123456", 6)).toThrow();
+    expect(() => checkPin("999999", 6)).toThrow();
+  });
+
+  it("applique la longueur de PIN configurée aux nouveaux comptes", async () => {
+    const six = { ...NAVETTE_DEFAULTS, pinLength: 6 as const };
+    await expect(registerByPhone(db, { phone: "77 000 00 33", firstName: "Client", lastName: "Test", pin: "4826", settings: six, production: false })).rejects.toThrow(/6 chiffres/);
+    await registerByPhone(db, { phone: "77 000 00 33", firstName: "Client", lastName: "Test", pin: "482619", settings: six, production: false });
+    expect((await loginWithPin(db, { phone: "770000033", pin: "482619", ip: null })).ok).toBe(true);
+  });
+
+  it("change le PIN seulement avec le code actuel", async () => {
+    const u = await registerByPhone(db, { phone: "77 000 00 44", firstName: "Client", lastName: "Test", pin: "5937", settings: NAVETTE_DEFAULTS, production: false });
+    await expect(changePin(db, { userId: u.id, currentPin: "0001", newPin: "8264", length: 4 })).rejects.toThrow(/incorrect/);
+    await expect(changePin(db, { userId: u.id, currentPin: "5937", newPin: "1111", length: 4 })).rejects.toThrow(/facile/);
+    await expect(changePin(db, { userId: u.id, currentPin: "5937", newPin: "5937", length: 4 })).rejects.toThrow(/différent/);
+    await changePin(db, { userId: u.id, currentPin: "5937", newPin: "8264", length: 4 });
+    expect((await loginWithPin(db, { phone: "770000044", pin: "5937", ip: null })).ok).toBe(false);
+    expect((await loginWithPin(db, { phone: "770000044", pin: "8264", ip: null })).ok).toBe(true);
   });
 
   it("n'ouvre pas l'inscription non vérifiée en production par défaut", async () => {

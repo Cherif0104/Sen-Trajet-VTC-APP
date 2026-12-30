@@ -1,5 +1,5 @@
 import { Card, PageHeader } from "@/components/app/ui";
-import { ActionForm, CheckboxField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
+import { ActionForm, CheckboxField, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms";
 import { requirePermission } from "@/server/auth";
 import { getNavetteSettings } from "@/server/navette/common";
 import { providerStatuses } from "@/server/navette/payments";
@@ -62,8 +62,18 @@ export default async function NavetteSettingsPage() {
             <TextField label="Téléphone de l'assistance" name="supportPhone" defaultValue={s.supportPhone} />
           </div>
         </Card>
-        <Card title="Inscription">
-          <div className="p-4 md:p-5">
+        <Card title="Inscription et code PIN">
+          <div className="space-y-4 p-4 md:p-5">
+            <SelectField
+              label="Longueur du code PIN"
+              name="pinLength"
+              defaultValue={String(s.pinLength)}
+              options={[
+                { value: "4", label: "4 chiffres (cahier des charges)" },
+                { value: "6", label: "6 chiffres" },
+              ]}
+              hint="S'applique aux codes créés ou changés ensuite. Les codes existants restent valables."
+            />
             <CheckboxField
               name="allowUnverifiedPhoneSignupInProduction"
               defaultChecked={s.allowUnverifiedPhoneSignupInProduction}

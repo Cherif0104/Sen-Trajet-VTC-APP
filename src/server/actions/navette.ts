@@ -21,7 +21,7 @@ import {
 } from "@/lib/navette";
 import { assertNavetteWritable, getNavetteSettings, loadNavetteSettings, NAVETTE_SETTINGS_KEY } from "../navette/common";
 import { cancelBooking, confirmByReconciliation, holdSeats } from "../navette/booking";
-import { attachCustomer, loginWithPin, registerByPhone } from "../navette/identity";
+import { attachCustomer, changePin, loginWithPin, registerByPhone } from "../navette/identity";
 import { assignDeparture, cancelDeparture, generateDepartures, openDeparture } from "../navette/departures";
 import { closeDeparture, startDeparture, validateTicket, type ValidationOutcome } from "../navette/tickets";
 
@@ -60,7 +60,7 @@ async function clientIp() {
 }
 
 const safeNavetteNext = (next: string | null) =>
-  next && /^\/navette(\/[\w\-/?=&]*)?$/.test(next) && !/(\.\.|\/\/)/.test(next) ? next : "/navette/mes-billets";
+  next && /^\/navette(\/[\w\-/?=&]*)?$/.test(next) && !/(\.\.|\/\/)/.test(next) ? next : "/navette";
 
 /* ───────── Voyageur : compte téléphone + PIN ───────── */
 
@@ -107,6 +107,16 @@ export async function navetteLogout() {
   await destroySession();
   redirect("/navette");
 }
+
+export const changeMyPin = navAction(anyUser, async (user, fd) => {
+  if (user.role !== "client") throw new UserError("Le code PIN ne concerne que les comptes voyageurs.");
+  const newPin = str(fd, "newPin") ?? "";
+  if (newPin !== (str(fd, "confirmPin") ?? "")) throw new UserError("Les deux nouveaux codes ne correspondent pas.", { cause: "confirmPin" });
+  const settings = await getNavetteSettings();
+  await changePin(await getDb(), { userId: user.id, currentPin: str(fd, "currentPin") ?? "", newPin, length: settings.pinLength });
+  await audit(user.id, "navette.pin_change", "user", user.id);
+  return { ok: true, message: "Code PIN modifié." };
+});
 
 /* ───────── Voyageur : réservation ───────── */
 
@@ -161,6 +171,7 @@ export const saveNavetteSettings = navAction(withPermission("navette.settings"),
     supportPhone: str(fd, "supportPhone") ?? "",
     referenceTimes: { aller: str(fd, "timeAller") ?? "", retour: str(fd, "timeRetour") ?? "" },
     allowUnverifiedPhoneSignupInProduction: bool(fd, "allowUnverifiedPhoneSignupInProduction"),
+    pinLength: int(fd, "pinLength") ?? NAVETTE_DEFAULTS.pinLength,
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0];

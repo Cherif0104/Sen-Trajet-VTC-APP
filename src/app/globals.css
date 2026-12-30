@@ -18,6 +18,10 @@
   /* Or lisible sur fond clair (contraste AA). */
   --color-gold-deep: #8f6a1a;
   --color-mist: #f5f5f5;
+  /* Blanc cassé de l'application navette (§5.1). */
+  --color-ivory: #f6f3ec;
+  --animate-shake: shake 0.4s ease-in-out;
+  --animate-sheet-up: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   --color-graphite: #252525;
 
   --color-sidebar-ring: var(--sidebar-ring);
@@ -151,5 +155,46 @@
   padding-inline: 1.25rem;
   @media (width >= 48rem) {
     padding-inline: 2rem;
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }

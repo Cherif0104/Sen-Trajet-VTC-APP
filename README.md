@@ -16,7 +16,12 @@ Elle réunit dans une seule application Next.js :
 
 Navette à la place, en cours de construction sur la branche `cursor/navette-dakar-thies-1bf8` :
 
-- **Voyageurs** (`/navette`) : connexion par téléphone + PIN, choix du départ et des arrêts, blocage des places, consignes de paiement, billets électroniques avec QR code signé.
+- **Voyageurs** (`/navette`) : application installable à part (PWA « SEN TRAJET Navette », portée `/navette`), avec :
+  - une présentation au premier lancement ;
+  - une connexion par téléphone et PIN en cases (4 chiffres, réglable à 6) ;
+  - le choix du départ et des arrêts, le blocage des places et les consignes de paiement ;
+  - des billets électroniques avec QR code signé, affichés en plein écran.
+  - Pour régénérer les icônes : `node scripts/navette-icons.mjs`.
 - **Back-office** (`/gestion-navette`) : départs, réservations, rapprochement des paiements, lignes et arrêts, horaires, véhicules, paramètres.
 - **Chauffeurs** (`/chauffeur/navette`) : contrôle des billets à bord (caméra ou code), départ effectif, clôture avec absents. Pas de vente ni d'encaissement.
 

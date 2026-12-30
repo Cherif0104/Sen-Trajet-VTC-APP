@@ -23,13 +23,53 @@ Ce guide décrit comment tester la navette Dakar–Thiès sur le lien de test (d
 
 Pour changer de profil, déconnectez-vous ou ouvrez une fenêtre de navigation privée.
 
+## Installer l'application Navette
+
+La navette est une application à part entière : **SEN TRAJET Navette**, avec sa propre icône (logo et bandeau « NAVETTE »). Elle s'installe depuis `/navette` uniquement et n'embarque ni le site de location ni le back-office. Une fois installée, elle s'ouvre en plein écran, sans barre d'adresse.
+
+**Android (Chrome)**
+1. Ouvrez le lien de test sur `/navette`.
+2. Touchez **Installer** dans la carte « Installer l'application » de l'accueil. Elle n'apparaît que si Chrome autorise l'installation. À défaut, passez par le menu **⋮ › Installer l'application** (ou « Ajouter à l'écran d'accueil »).
+3. Confirmez. L'icône **Navette** apparaît sur l'écran d'accueil.
+
+**iPhone (Safari obligatoire)**
+1. Ouvrez le lien de test sur `/navette` **dans Safari**. Chrome sur iPhone ne permet pas l'installation.
+2. Touchez **Partager** (carré avec une flèche), puis **Sur l'écran d'accueil**, puis **Ajouter**. La carte « Installer l'application » de l'accueil ouvre une fiche qui rappelle ces trois gestes.
+3. L'icône **Navette** apparaît sur l'écran d'accueil.
+
+**Limites à connaître**
+- **Lien de test protégé.** Le lien Preview est protégé par Vercel (« Vercel Authentication »). Le téléphone doit être connecté à un compte Vercel de l'équipe, ou bien on partage un lien d'accès : bouton **Share** du déploiement dans Vercel. Sinon, l'application installée affiche la page de connexion Vercel. Cette limite disparaîtra en production ou si la protection est désactivée pour les Preview.
+- **iPhone.**
+  - Apple ne propose pas de bouton d'installation automatique : il faut suivre les gestes manuels.
+  - L'application installée garde ses propres données : après l'installation, il faut se reconnecter une fois.
+- **Hors connexion.** Sans réseau, l'application affiche « Pas de connexion » avec un bouton **Réessayer**. Seuls les fichiers statiques (icônes, styles, scripts) sont gardés en cache. Les pages, les réservations et les billets ne sont jamais stockés hors ligne : il faut donc du réseau pour afficher un billet.
+
 ## Parcours 1 — Le voyageur réserve (téléphone conseillé)
 
-1. Ouvrez `/navette`. Choisissez le sens (Thiès → Dakar ou Dakar → Thiès), puis un départ.
-2. Connectez-vous avec **70 000 01 01** et le PIN **2468**. Vous pouvez aussi créer un compte avec un autre numéro sénégalais (par exemple 70 000 01 09) et un PIN de 4 chiffres non trivial.
-3. Choisissez l'arrêt de montée, l'arrêt de descente et le nombre de places, puis **Bloquer mes places**.
-4. La page de la réservation affiche la référence (`NAV-…`), le montant et les consignes de paiement. Les places restent bloquées 60 minutes.
-5. Vous pouvez annuler vous-même une réservation non payée (jusqu'à 2 h avant le départ).
+1. **Premier lancement.** Une présentation en 3 écrans s'affiche une seule fois (bouton **Passer** en haut à droite). On peut la revoir depuis **Compte › Revoir la présentation**.
+2. **Accueil « Où allez-vous ? ».**
+   - Le bouton ⇅ inverse le sens (Thiès → Dakar ou Dakar → Thiès).
+   - Les pastilles **Aujourd'hui**, **Demain**, etc. choisissent le jour.
+   - Touchez ensuite un départ. Un départ dont la réservation est fermée ou qui est complet est signalé comme tel.
+3. **Connexion.** Saisissez le numéro **70 000 01 01**, puis le PIN **2468** dans les 4 cases. La connexion part dès la 4ᵉ case remplie.
+   - Les cases acceptent le collage d'un code entier.
+   - La touche Effacer revient à la case précédente.
+   - **Afficher** montre les chiffres.
+4. **Inscription (facultatif).**
+   - Depuis la connexion, choisissez **Créer un compte**, puis saisissez un autre numéro sénégalais fictif (par exemple 70 000 01 09), votre prénom et votre nom.
+   - Choisissez ensuite un code de 4 chiffres non trivial : 1234, 0000 ou 2580 sont refusés.
+   - Confirmez-le, puis acceptez l'utilisation du numéro.
+   - Si les deux codes diffèrent, les cases tremblent et se vident.
+5. **Réservation.** Choisissez l'arrêt de montée et l'arrêt de descente (listes en volet bas), le nombre de places et le nom du passager, puis le grand bouton **Bloquer N place(s)**.
+6. **La réservation** affiche la référence (`NAV-…`), qu'on peut copier, ainsi que le montant et les consignes de paiement.
+   - Les places restent bloquées 60 minutes.
+   - Vous pouvez annuler vous-même une réservation non payée, jusqu'à 2 h avant le départ.
+7. **Mes billets.** Une fois le paiement confirmé (parcours 2), touchez un billet : il s'ouvre en plein écran avec un grand QR code. Sur les téléphones compatibles, l'écran reste allumé.
+8. **Compte.**
+   - **Changer mon code PIN** demande le code actuel, puis le nouveau code deux fois.
+   - On y trouve aussi les conditions de voyage, la présentation, l'installation (si l'application n'est pas encore installée) et la déconnexion.
+
+**Longueur du PIN.** Par défaut, le PIN fait 4 chiffres, comme le prévoit le cahier des charges. L'administrateur navette peut passer à 6 chiffres dans **Paramètres › Inscription et code PIN**. Ce choix s'applique aux nouveaux comptes et aux codes modifiés. Les comptes existants gardent leur code de 4 chiffres : l'écran de connexion propose alors « Mon code a 4 chiffres ».
 
 ## Parcours 2 — L'agent confirme le paiement
 

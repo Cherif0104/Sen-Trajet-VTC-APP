@@ -7,17 +7,16 @@ import { hashPassword, verifyPassword } from "../password";
 import { findCustomer } from "../customers";
 import { UserError } from "../admin/util";
 import { assertNavetteWritable, type Conn } from "./common";
-import { formatSenegalPhone, normalizeSenegalPhone, phoneOnlyEmail, type NavetteSettings } from "@/lib/navette";
+import { NAVETTE_DEFAULTS, formatSenegalPhone, normalizeSenegalPhone, phoneOnlyEmail, type NavetteSettings } from "@/lib/navette";
+import { isTrivialPin } from "@/lib/pin-input";
 
 export const PIN_MAX_FAILURES = 5;
 /** Au-delà de ce nombre d'échecs depuis une même adresse IP en 15 minutes, la connexion par PIN est suspendue. */
 export const PIN_MAX_FAILURES_PER_IP = 20;
 
-const TRIVIAL_PINS = new Set(["0000", "1111", "2222", "3333", "4444", "5555", "6666", "7777", "8888", "9999", "1234", "4321", "0123", "9876", "1212", "2580"]);
-
-export function checkPin(pin: string) {
-  if (!/^\d{4}$/.test(pin)) throw new UserError("Le PIN comporte exactement 4 chiffres.", { cause: "password" });
-  if (TRIVIAL_PINS.has(pin)) throw new UserError("Ce PIN est trop facile à deviner : choisissez-en un autre.", { cause: "password" });
+export function checkPin(pin: string, length: number = NAVETTE_DEFAULTS.pinLength, field = "password") {
+  if (!new RegExp(`^\\d{${length}}$`).test(pin)) throw new UserError(`Le code PIN comporte exactement ${length} chiffres.`, { cause: field });
+  if (isTrivialPin(pin)) throw new UserError("Ce code est trop facile à deviner : choisissez-en un autre.", { cause: field });
 }
 
 /** Verrouillage progressif : 15 min au 5e échec, puis le double à chaque nouvel échec (24 h au plus). */
@@ -46,7 +45,7 @@ export async function registerByPhone(
   const lastName = input.lastName.trim();
   if (firstName.length < 2) throw new UserError("Indiquez votre prénom.", { cause: "firstName" });
   if (lastName.length < 2) throw new UserError("Indiquez votre nom.", { cause: "lastName" });
-  checkPin(input.pin);
+  checkPin(input.pin, input.settings.pinLength);
   const fullName = `${firstName} ${lastName}`;
   return db.transaction(async (tx) => {
     const [exists] = await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.phoneE164, phone));
@@ -123,4 +122,28 @@ export async function loginWithPin(db: DB, input: { phone: string; pin: string; 
   }
   await db.update(schema.users).set({ pinFailedCount: 0, pinLockedUntil: null }).where(eq(schema.users.id, u.id));
   return { ok: true, userId: u.id };
+}
+
+/** Changement du code PIN : le code actuel est exigé, et ses échecs comptent comme ceux de la connexion. */
+export async function changePin(db: DB, input: { userId: string; currentPin: string; newPin: string; length: number; now?: Date }) {
+  assertNavetteWritable();
+  const now = input.now ?? new Date();
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.id, input.userId));
+  if (!u || !u.pinHash) throw new UserError("Ce compte ne se connecte pas par code PIN.");
+  if (u.pinLockedUntil && u.pinLockedUntil > now) throw new UserError("Trop d'essais : réessayez plus tard.", { cause: "currentPin" });
+  if (!(await verifyPassword(input.currentPin, u.pinHash))) {
+    const failures = u.pinFailedCount + 1;
+    const delay = lockDelayMinutes(failures);
+    await db
+      .update(schema.users)
+      .set({ pinFailedCount: failures, pinLockedUntil: delay ? new Date(now.getTime() + delay * 60_000) : null })
+      .where(eq(schema.users.id, u.id));
+    throw new UserError(delay ? `Trop d'essais : compte bloqué ${delay} minutes.` : "Code actuel incorrect.", { cause: "currentPin" });
+  }
+  checkPin(input.newPin, input.length, "newPin");
+  if (input.newPin === input.currentPin) throw new UserError("Choisissez un code différent de l'actuel.", { cause: "newPin" });
+  await db
+    .update(schema.users)
+    .set({ pinHash: await hashPassword(input.newPin), pinFailedCount: 0, pinLockedUntil: null, updatedAt: now })
+    .where(eq(schema.users.id, u.id));
 }

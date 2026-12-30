@@ -10,10 +10,13 @@ export type ActionState = {
 
 export const initialState: ActionState = {};
 
+/** Champs jamais renvoyés au navigateur après une erreur : mots de passe et codes PIN. */
+const SECRET_FIELD = /^(password|confirm|currentPin|newPin|confirmPin)$/;
+
 export function formValues(fd: FormData): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of fd.entries()) {
-    if (typeof v === "string" && !k.startsWith("$") && k !== "password" && k !== "confirm") out[k] = v;
+    if (typeof v === "string" && !k.startsWith("$") && !SECRET_FIELD.test(k)) out[k] = v;
   }
   return out;
 }

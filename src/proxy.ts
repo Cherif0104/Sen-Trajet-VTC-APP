@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PROTECTED = ["/espace", "/proprietaire", "/chauffeur", "/admin", "/gestion-navette"];
 /** Pages voyageur de la navette : connexion par téléphone + PIN sur /navette/connexion. */
-const NAVETTE_PROTECTED = ["/navette/mes-billets", "/navette/reserver"];
+const NAVETTE_PROTECTED = ["/navette/mes-billets", "/navette/reserver", "/navette/compte"];
 
 // Une fois NEXT_PUBLIC_SITE_URL réglé sur le domaine, l'adresse *.vercel.app de production y redirige (une seule adresse indexée).
 const CANONICAL_HOST = (() => {

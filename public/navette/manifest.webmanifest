@@ -1,8 +1,8 @@
 {
-  "name": "SEN TRAJET NAVETTE — Navette Dakar–Thiès",
+  "id": "/navette",
+  "name": "SEN TRAJET Navette",
   "short_name": "Navette",
   "description": "Réservez votre place dans la navette Thiès ↔ Dakar et présentez votre billet QR au chauffeur.",
-  "id": "/navette",
   "start_url": "/navette",
   "scope": "/navette",
   "display": "standalone",
@@ -10,10 +10,14 @@
   "background_color": "#080808",
   "theme_color": "#080808",
   "lang": "fr",
+  "dir": "ltr",
+  "categories": ["travel", "transportation"],
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/navette/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/navette/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/navette/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "shortcuts": [{ "name": "Mes billets", "url": "/navette/mes-billets" }]
+  "shortcuts": [
+    { "name": "Mes billets", "url": "/navette/mes-billets", "icons": [{ "src": "/navette/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
 }

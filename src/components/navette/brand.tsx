@@ -1,20 +1,15 @@
+import Image from "next/image";
 import Link from "next/link";
-import { BusFront } from "lucide-react";
-import { NAVETTE_BRAND } from "@/lib/navette";
 import { cn } from "@/lib/utils";
 
-/** Marque SEN TRAJET NAVETTE : palette SEN TRAJET (noir, or), identité propre par le nom et le pictogramme. */
-export function NavetteWordmark({ className, href = "/navette" }: { className?: string; href?: string }) {
+/** Marque de l'application : pictogramme SEN TRAJET et nom « Navette ». */
+export function AppMark({ className, tone = "light" }: { className?: string; tone?: "light" | "dark" }) {
   return (
-    <Link href={href} className={cn("flex items-center gap-2.5", className)} aria-label={`${NAVETTE_BRAND.name} — accueil`}>
-      <span className="grid size-9 place-items-center rounded-xl bg-gold text-ink">
-        <BusFront className="size-5" />
-      </span>
-      <span className="leading-tight">
-        <span className="block text-[0.95rem] font-extrabold tracking-wide text-white">
-          SEN TRAJET <span className="text-gold">NAVETTE</span>
-        </span>
-        <span className="block text-[0.7rem] text-white/60">{NAVETTE_BRAND.service}</span>
+    <Link href="/navette" className={cn("flex items-center gap-2.5", className)} aria-label="SEN TRAJET Navette — accueil">
+      <Image src="/navette/icons/icon-192.png" alt="" width={36} height={36} className="size-9 rounded-xl" priority />
+      <span className="leading-none">
+        <span className={cn("block text-[0.65rem] font-semibold tracking-[0.18em]", tone === "dark" ? "text-white/60" : "text-graphite/55")}>SEN TRAJET</span>
+        <span className={cn("mt-0.5 block text-base font-extrabold", tone === "dark" ? "text-white" : "text-ink")}>Navette</span>
       </span>
     </Link>
   );
